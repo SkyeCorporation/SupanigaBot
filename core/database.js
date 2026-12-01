@@ -7,7 +7,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { DATABASE_DIR } from "./paths.js";
 import { normalizeNumber } from "./number.js";
-import { applyExp, expToNext, roundMoney } from "./level.js";
+import { applyExp, expToNext, roundMoney, MAX_LEVEL } from "./level.js";
 
 let db = null;
 
@@ -142,6 +142,13 @@ export const usersData = {
       .prepare("UPDATE users SET level=?, exp=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?")
       .run(next.level, next.exp, u.nomor);
     return { user: await this.get(u.nomor), leveledUp: next.leveledUp };
+  },
+  /** Atur level secara langsung (EXP direset ke 0). */
+  async setLevel(nomor, level) {
+    const u = await this.getOrCreate(nomor);
+    const value = Math.min(MAX_LEVEL, Math.max(1, Math.trunc(Number(level) || 1)));
+    getDb().prepare("UPDATE users SET level=?, exp=0, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(value, u.nomor);
+    return this.get(u.nomor);
   },
   /**
    * Transfer uang antar user secara atomik.
