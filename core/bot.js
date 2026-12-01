@@ -2,7 +2,9 @@
  * Koneksi WhatsApp (Baileys) + QR ke dashboard.
  */
 import fs from "node:fs";
-import makeWASocket, { Browsers, DisconnectReason, useMultiFileAuthState } from "baileys";
+import makeWASocket, {
+  Browsers, DisconnectReason, useMultiFileAuthState, fetchLatestBaileysVersion, fetchLatestWaWebVersion,
+} from "baileys";
 import pino from "pino";
 import QRCode from "qrcode";
 import { SESSION_DIR } from "./paths.js";
@@ -13,7 +15,55 @@ import { pnJidToNumber } from "./number.js";
 
 let sock = null;
 let reconnectTimer = null;
-let manualLogout = false;
+let generation = 0; // naik setiap kali socket lama harus diabaikan
+let starting = false;
+let failures = 0; // gagal sambung beruntun (untuk jeda bertahap)
+
+// Versi WhatsApp Web. Versi bawaan Baileys cepat kedaluwarsa; begitu ditolak server
+// (kode 405) QR tidak pernah muncul, jadi versi terbaru diambil saat menyambung.
+const VERSION_TTL_MS = 6 * 60 * 60 * 1000;
+const VERSION_TIMEOUT_MS = 8000;
+let waVersion = null;
+let waVersionAt = 0;
+
+export function isValidWaVersion(v) {
+  return Array.isArray(v) && v.length === 3 && v.every((n) => Number.isInteger(n) && n >= 0);
+}
+
+async function resolveWaVersion() {
+  if (waVersion && Date.now() - waVersionAt < VERSION_TTL_MS) return waVersion;
+  for (const fetcher of [fetchLatestWaWebVersion, fetchLatestBaileysVersion]) {
+    try {
+      const result = await fetcher({ signal: AbortSignal.timeout(VERSION_TIMEOUT_MS) });
+      if (result?.isLatest && isValidWaVersion(result.version)) {
+        waVersion = result.version;
+        waVersionAt = Date.now();
+        log.info(`Versi WhatsApp Web: ${waVersion.join(".")}`);
+        return waVersion;
+      }
+    } catch {
+      /* coba sumber berikutnya */
+    }
+  }
+  if (!waVersion) log.warn("Gagal mengambil versi WhatsApp Web terbaru, memakai versi bawaan.");
+  return waVersion; // null → Baileys memakai versi bawaannya
+}
+
+/** Jeda sambung ulang: 2 dtk, 4 dtk, 8 dtk … maksimal 30 dtk. */
+export function reconnectDelay(attempt) {
+  return Math.min(30000, 2000 * 2 ** Math.max(0, attempt - 1));
+}
+
+function scheduleStart(delay) {
+  clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(() => {
+    startBot().catch((err) => {
+      log.error(`Gagal memulai bot: ${err.message}`);
+      failures += 1;
+      scheduleStart(reconnectDelay(failures));
+    });
+  }, delay);
+}
 
 export function getSocket() {
   return sock;
@@ -21,43 +71,71 @@ export function getSocket() {
 
 export async function startBot() {
   clearTimeout(reconnectTimer);
-  fs.mkdirSync(SESSION_DIR, { recursive: true });
-  const { state: auth, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
+  if (starting) return sock;
+  starting = true;
+  const gen = ++generation;
+  try {
+    setState({ status: "connecting" });
+    log.system("Menghubungkan ke WhatsApp…");
 
-  setState({ status: "connecting" });
-  log.system("Menghubungkan ke WhatsApp…");
+    const version = await resolveWaVersion();
+    if (gen !== generation) return sock; // dibatalkan (mis. logout) saat menunggu
 
-  sock = makeWASocket({
-    auth,
-    logger: pino({ level: "silent" }),
-    browser: Browsers.ubuntu("Chrome"),
-    markOnlineOnConnect: false,
-    syncFullHistory: false,
-    generateHighQualityLinkPreview: false,
-    cachedGroupMetadata: async (jid) => cachedGroupMetadata(jid),
+    fs.mkdirSync(SESSION_DIR, { recursive: true });
+    const { state: auth, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
+    if (gen !== generation) return sock;
+
+    sock = makeWASocket({
+      auth,
+      ...(version ? { version } : {}),
+      logger: pino({ level: "silent" }),
+      browser: Browsers.ubuntu("Chrome"),
+      markOnlineOnConnect: false,
+      syncFullHistory: false,
+      generateHighQualityLinkPreview: false,
+      cachedGroupMetadata: async (jid) => cachedGroupMetadata(jid),
+    });
+    attachEvents(sock, gen, saveCreds);
+    return sock;
+  } finally {
+    starting = false;
+  }
+}
+
+function attachEvents(current, gen, saveCreds) {
+  const stale = () => gen !== generation || current !== sock;
+
+  // Socket lama tidak boleh menulis ulang kredensial setelah sesi dihapus.
+  current.ev.on("creds.update", () => {
+    if (stale()) return;
+    saveCreds().catch((err) => log.error(`Gagal menyimpan sesi: ${err.message}`));
   });
-  const current = sock;
 
-  sock.ev.on("creds.update", saveCreds);
-
-  sock.ev.on("connection.update", async (update) => {
-    if (current !== sock) return;
+  current.ev.on("connection.update", async (update) => {
+    if (stale()) return;
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
-      const dataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 360, color: { dark: "#05070d", light: "#ffffff" } });
-      setState({ status: "qr", qr: dataUrl, qrUpdatedAt: Date.now() });
-      log.info("QR Code baru tersedia — scan lewat Dashboard Web (WhatsApp > Perangkat tertaut).");
-      QRCode.toString(qr, { type: "terminal", small: true }).then(rawTerminal).catch(() => {});
+      try {
+        const dataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 360, color: { dark: "#05070d", light: "#ffffff" } });
+        if (stale()) return;
+        failures = 0;
+        setState({ status: "qr", qr: dataUrl, qrUpdatedAt: Date.now() });
+        log.info("QR Code baru tersedia — scan lewat Dashboard Web (WhatsApp > Perangkat tertaut).");
+        QRCode.toString(qr, { type: "terminal", small: true }).then(rawTerminal).catch(() => {});
+      } catch (err) {
+        log.error(`Gagal membuat gambar QR: ${err.message}`);
+      }
     }
 
     if (connection === "open") {
-      const botNumber = pnJidToNumber(sock.user?.id) || null;
+      failures = 0;
+      const botNumber = pnJidToNumber(current.user?.id) || null;
       setState({
         status: "connected",
         qr: null,
         botNumber,
-        botName: sock.user?.name || sock.user?.verifiedName || null,
+        botName: current.user?.name || current.user?.verifiedName || null,
         connectedAt: Date.now(),
       });
       log.success(`Terhubung sebagai ${botNumber || "bot"}${state.botName ? ` (${state.botName})` : ""}`);
@@ -65,32 +143,42 @@ export async function startBot() {
 
     if (connection === "close") {
       const code = lastDisconnect?.error?.output?.statusCode;
-      setState({ status: "disconnected", connectedAt: null });
-      if (code === DisconnectReason.loggedOut || manualLogout) {
-        manualLogout = false;
+      generation += 1; // socket ini selesai
+      setState({ status: "disconnected", connectedAt: null, qr: null });
+
+      if (code === DisconnectReason.loggedOut) {
         log.warn("Sesi WhatsApp keluar. Menghapus sesi & membuat QR baru…");
         resetSession();
+        failures = 0;
         setState({ botNumber: null, botName: null });
-        reconnectTimer = setTimeout(startBot, 1500);
-      } else {
-        const delay = code === DisconnectReason.restartRequired ? 500 : 4000;
-        log.warn(`Koneksi terputus (kode ${code ?? "?"}). Menyambung ulang dalam ${Math.round(delay / 1000)} detik…`);
-        reconnectTimer = setTimeout(startBot, delay);
+        scheduleStart(1500);
+        return;
       }
+      if (code === DisconnectReason.restartRequired) {
+        scheduleStart(500);
+        return;
+      }
+      failures += 1;
+      if (code === 405) {
+        // Versi WhatsApp Web ditolak server → ambil ulang versi terbaru.
+        waVersionAt = 0;
+        log.warn("WhatsApp menolak versi klien (kode 405). Mengambil versi terbaru lalu mencoba lagi…");
+      }
+      const delay = reconnectDelay(failures);
+      log.warn(`Koneksi terputus (kode ${code ?? "?"}). Menyambung ulang dalam ${Math.round(delay / 1000)} detik…`);
+      scheduleStart(delay);
     }
   });
 
-  sock.ev.on("messages.upsert", async ({ messages, type }) => {
+  current.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify") return;
     for (const m of messages) {
       handleMessage(current, m).catch((err) => log.error(`Handler error: ${err.message}`));
     }
   });
 
-  sock.ev.on("groups.update", (updates) => updates.forEach((u) => u.id && invalidateGroup(u.id)));
-  sock.ev.on("group-participants.update", (u) => u.id && invalidateGroup(u.id));
-
-  return sock;
+  current.ev.on("groups.update", (updates) => updates.forEach((u) => u.id && invalidateGroup(u.id)));
+  current.ev.on("group-participants.update", (u) => u.id && invalidateGroup(u.id));
 }
 
 function resetSession() {
@@ -101,26 +189,35 @@ function resetSession() {
   }
 }
 
-/** Logout dari WhatsApp lalu munculkan QR baru (dipanggil dari dashboard). */
+/**
+ * Logout dari WhatsApp lalu munculkan QR baru (dipanggil dari dashboard).
+ * Tidak bergantung pada event "close": sesi selalu dihapus dan QR baru selalu
+ * diminta, juga saat bot sedang gagal menyambung atau socket sudah mati.
+ */
 export async function logoutBot() {
-  if (sock && state.status === "connected") {
-    manualLogout = true;
-    try {
-      await sock.logout();
-    } catch {
-      /* event close akan menangani reset */
-    }
-    return;
-  }
   const old = sock;
-  sock = null; // abaikan event dari socket lama
-  try {
-    old?.end?.(undefined);
-  } catch {
-    /* sudah tertutup */
-  }
-  resetSession();
-  setState({ status: "connecting", botNumber: null, botName: null, qr: null });
+  const wasConnected = state.status === "connected";
+  generation += 1; // abaikan semua event dari socket lama
+  sock = null;
   clearTimeout(reconnectTimer);
-  reconnectTimer = setTimeout(startBot, 1000);
+  setState({ status: "connecting", botNumber: null, botName: null, qr: null, connectedAt: null });
+
+  if (old) {
+    if (wasConnected) {
+      // Beri tahu WhatsApp agar perangkat tertaut dicabut; jangan menunggu selamanya.
+      await Promise.race([
+        old.logout().catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 5000)),
+      ]);
+    }
+    try {
+      old.end?.(undefined);
+    } catch {
+      /* sudah tertutup */
+    }
+  }
+
+  resetSession();
+  failures = 0;
+  scheduleStart(500);
 }
