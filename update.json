@@ -4,12 +4,12 @@
   "codename": "PenguinEsdeath",
   "updatedAt": "2026-12-02",
   "updates": [
-    "Alpha Tester di dashboard: uji command sebagai Admin-Tester (ID 0, Lv 999, role admin)",
-    "status & whois hanya kirim gambar kartu (tanpa caption)",
+    "Perbaikan login dashboard: token Bearer + cookie proxy-safe (fix tidak bisa login)",
+    "Alpha Tester di dashboard (Admin-Tester ID 0 / Lv 999)",
+    "status, whois, dan .z hanya mengirim gambar tanpa caption",
     "Command .c gi — informasi grup formal tanpa emot",
-    "Command .rhist — hapus riwayat Esdeath AI per nomor pengirim",
-    "Logo app diganti ke penguin glossy biru",
-    "Grafik 3D dinamis di halaman admin (2D tetap ada)",
-    "Emote website diganti icon/teks (icon.svg)"
+    "Command .rhist — hapus riwayat Esdeath AI per nomor",
+    "Esdeath Luxion agentic: shell, baca/tulis/pindah file, coding loop hingga selesai",
+    "Logo penguin glossy + grafik 3D dinamis di admin"
   ]
 }

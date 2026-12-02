@@ -40,6 +40,13 @@ function passwordMatches(input, expected) {
 }
 
 function getToken(req) {
+  const auth = String(req.headers.authorization || "");
+  const bearer = auth.match(/^Bearer\s+([a-f0-9]+)$/i);
+  if (bearer) return bearer[1];
+  const headerToken = String(req.headers["x-dashboard-token"] || "").trim();
+  if (/^[a-f0-9]{32,}$/i.test(headerToken)) return headerToken;
+  const queryToken = String(req.query?.token || "").trim();
+  if (/^[a-f0-9]{32,}$/i.test(queryToken)) return queryToken;
   const header = req.headers.cookie || "";
   const m = header.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([a-f0-9]+)`));
   return m?.[1] || null;
@@ -61,11 +68,19 @@ function requireAuth(req, res, next) {
   res.status(401).json({ error: "unauthorized" });
 }
 
+function requestHost(req) {
+  const forwarded = String(req.get("x-forwarded-host") || "").split(",")[0].trim();
+  return (forwarded || req.get("host") || "").toLowerCase();
+}
+
 function requireSameOrigin(req, res, next) {
   const origin = req.get("origin");
-  if (!origin) return res.status(403).json({ error: "Origin header wajib untuk operasi edit." });
+  // Beberapa klien (EventSource, form internal, proxy) tidak mengirim Origin — izinkan bila sudah autentikasi cookie/token.
+  if (!origin) return next();
   try {
-    if (new URL(origin).origin !== `${req.protocol}://${req.get("host")}`) {
+    const originHost = new URL(origin).host.toLowerCase();
+    const host = requestHost(req);
+    if (originHost && host && originHost !== host) {
       return res.status(403).json({ error: "Origin tidak diizinkan." });
     }
   } catch {
@@ -115,10 +130,20 @@ export function startWeb() {
     failures.delete(ip);
     const token = crypto.randomBytes(32).toString("hex");
     sessions.set(token, Date.now() + SESSION_MS);
-    const secure = req.secure ? "; Secure" : "";
-    res.setHeader("Set-Cookie", `${COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_MS / 1000}${secure}`);
+    const forwardedProto = String(req.get("x-forwarded-proto") || "").split(",")[0].trim().toLowerCase();
+    const isHttps = req.secure || forwardedProto === "https";
+    // Cookie + token di body: beberapa proxy/hosting memblokir cookie cross-site; frontend menyimpan token sebagai cadangan.
+    const cookieFlags = [
+      `${COOKIE}=${token}`,
+      "HttpOnly",
+      "Path=/",
+      "SameSite=Lax",
+      `Max-Age=${SESSION_MS / 1000}`,
+    ];
+    if (isHttps) cookieFlags.push("Secure");
+    res.setHeader("Set-Cookie", cookieFlags.join("; "));
     log.info("Login dashboard berhasil");
-    res.json({ ok: true });
+    res.json({ ok: true, token, expiresIn: SESSION_MS });
   });
 
   app.post("/api/logout", (req, res) => {

@@ -4,6 +4,16 @@ Bot WhatsApp Node.js (Baileys) + Dashboard admin + Esdeath AI.
 
 ## Fitur baru (branch PenguinEsdeath)
 
+### Login dashboard
+- Login memakai cookie + token cadangan (localStorage / Bearer / query EventSource).
+- Lebih tahan proxy HTTPS (X-Forwarded-Proto / Host).
+
+### Esdeath agentic (khusus Luxion)
+- Tools: `jalankan_shell`, `list_path`, `baca_file`, `tulis_file`, `pindah_file`, `hapus_path` (+ status/uang/level).
+- Coding loop hingga cek shell/sintaks berhasil (maks. putaran agent dinaikkan).
+
+## Fitur baru (branch PenguinEsdeath)
+
 ### Dashboard Admin
 - **Alpha Tester**: tombol/halaman di webview admin untuk mencoba berbagai command bot. Akun virtual: ID `0`, nama `Admin-Tester`, Level `999`, uang `0`, role admin. Hasil balasan ditampilkan di dashboard (tidak dikirim ke WhatsApp).
 - **Logo**: memakai logo penguin glossy biru yang disediakan (file `assets/penguin-logo.png`).

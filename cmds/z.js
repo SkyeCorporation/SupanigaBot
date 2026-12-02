@@ -116,6 +116,7 @@ module.exports = {
       uptime: fmtUptime(utils.uptime()), users, commands: commands.length,
     };
     const png = svgToPng(buildSvg(data));
-    await api.sendMessage({ image: Buffer.from(png), caption: `${data.project || "Supaniga"} ${data.version || ""}`.trim() });
+    // Hanya gambar, tanpa caption teks
+    await api.sendMessage({ image: Buffer.from(png) });
   },
 };

@@ -111,10 +111,28 @@
     requestAnimationFrame(step);
   }
 
+  const TOKEN_KEY = "penguin_dashboard_token";
+  function getStoredToken() {
+    try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; }
+  }
+  function setStoredToken(token) {
+    try {
+      if (token) localStorage.setItem(TOKEN_KEY, token);
+      else localStorage.removeItem(TOKEN_KEY);
+    } catch { /* ignore */ }
+  }
+
   async function api(url, opts = {}) {
-    const res = await fetch(url, { credentials: "same-origin", headers: { "Content-Type": "application/json" }, ...opts });
+    const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+    const token = getStoredToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+      headers["X-Dashboard-Token"] = token;
+    }
+    const res = await fetch(url, { credentials: "same-origin", ...opts, headers });
     const type = res.headers.get("content-type") || "";
     const data = type.includes("application/json") ? await res.json() : null;
+    if (res.status === 401) setStoredToken("");
     return { ok: res.ok, status: res.status, data };
   }
 
@@ -225,7 +243,7 @@
   }
 
   function connectStream() {
-    state.es?.close(); const es = state.es = new EventSource("/api/stream");
+    state.es?.close(); const tok = getStoredToken(); const es = state.es = new EventSource(tok ? `/api/stream?token=${encodeURIComponent(tok)}` : "/api/stream");
     es.addEventListener("log", (ev) => pushLog(JSON.parse(ev.data)));
     es.addEventListener("status", (ev) => { const s = JSON.parse(ev.data); if (state.overview) state.overview.status = s; renderStatus(s); });
     es.addEventListener("system", (ev) => renderSystem(JSON.parse(ev.data)));
@@ -242,14 +260,22 @@
       const r = await api("/api/login", { method: "POST", body: JSON.stringify({ password: $("#password").value }) });
       if (!r.data) { setOffline(true); err.textContent = "Server bot tidak terhubung. Pastikan bot berjalan (npm start)."; return; }
       setOffline(false);
-      if (r.ok && r.data.ok) { $("#password").value = ""; showApp(); }
-      else { err.textContent = r.data?.error || "Sandi salah."; const card = document.querySelector(".login-card"); card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake"); }
+      if (r.ok && r.data.ok) {
+        if (r.data.token) setStoredToken(r.data.token);
+        $("#password").value = "";
+        showApp();
+      } else {
+        setStoredToken("");
+        err.textContent = r.data?.error || "Sandi salah.";
+        const card = document.querySelector(".login-card");
+        card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake");
+      }
     } catch { err.textContent = "Tidak bisa menghubungi server."; } finally { btn.disabled = false; }
   });
 
   window.addEventListener("penguin:unauthorized", () => showLogin());
   window.PenguinToast = toast;
-  $("#logoutBtn")?.addEventListener("click", async () => { await api("/api/logout", { method: "POST" }); showLogin(); });
+  $("#logoutBtn")?.addEventListener("click", async () => { await api("/api/logout", { method: "POST" }); setStoredToken(""); showLogin(); });
   $("#waLogoutBtn")?.addEventListener("click", async () => { if (!confirm("Logout sesi WhatsApp? Bot akan membuat QR Code baru.")) return; const r = await api("/api/wa/logout", { method: "POST" }); toast(r.ok ? "Sesi dihapus, menunggu QR baru…" : "Gagal logout sesi"); });
   $("#reloadBtn")?.addEventListener("click", async () => { const r = await api("/api/cmds/reload", { method: "POST" }); if (r.ok) { renderCommands(r.data.commands, state.overview?.prefix || "."); toast(`${r.data.total} command dimuat ulang`); } else toast("Gagal reload command"); });
 
@@ -280,7 +306,8 @@
     shellState.index = Math.max(0, Math.min(h.length, shellState.index + (e.key === "ArrowUp" ? -1 : 1)));
     e.target.value = h[shellState.index] || "";
   });
-  $("#shellClear")?.addEventListener("click", () => { $("#shellOutput").innerHTML = ""; });\n
+  $("#shellClear")?.addEventListener("click", () => { $("#shellOutput").innerHTML = ""; });
+
   // Alpha Tester
   $("#alphaRun")?.addEventListener("click", async () => {
     const input = $("#alphaInput");
