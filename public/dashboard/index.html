@@ -32,13 +32,7 @@
     <section id="login" class="login">
       <div class="login-card glass reveal">
         <div class="logo-ring">
-          <svg class="penguin" viewBox="0 0 64 64" aria-hidden="true">
-            <ellipse cx="32" cy="36" rx="19" ry="23" fill="currentColor" opacity=".95" />
-            <ellipse cx="32" cy="40" rx="12" ry="17" fill="var(--belly)" />
-            <circle cx="26" cy="24" r="3.2" fill="var(--belly)" /><circle cx="38" cy="24" r="3.2" fill="var(--belly)" />
-            <circle cx="26.6" cy="24.4" r="1.5" fill="var(--bg)" /><circle cx="37.4" cy="24.4" r="1.5" fill="var(--bg)" />
-            <path d="M28 29 L32 33 L36 29 Z" fill="var(--accent-2)" />
-          </svg>
+          <img class="logo-png" src="/assets/penguin-logo.png" alt="Supaniga Penguin" width="72" height="72" />
         </div>
         <p class="eyebrow mono">// secure access</p>
         <h1 class="login-title">Supaniga MX's</h1>
@@ -70,12 +64,7 @@
       <header class="topbar glass">
         <div class="brand">
           <div class="brand-mark">
-            <svg class="penguin" viewBox="0 0 64 64" aria-hidden="true">
-              <ellipse cx="32" cy="36" rx="19" ry="23" fill="currentColor" />
-              <ellipse cx="32" cy="40" rx="12" ry="17" fill="var(--belly)" />
-              <circle cx="26.6" cy="24.4" r="2" fill="var(--bg)" /><circle cx="37.4" cy="24.4" r="2" fill="var(--bg)" />
-              <path d="M28 29 L32 33 L36 29 Z" fill="var(--accent-2)" />
-            </svg>
+            <img class="logo-png" src="/assets/penguin-logo.png" alt="Supaniga" width="40" height="40" />
           </div>
           <div>
             <div class="brand-name">Supaniga MX's</div>
@@ -122,7 +111,7 @@
             <div class="qr-frame">
               <img id="qrImg" alt="QR Code WhatsApp" hidden />
               <div id="qrConnected" class="qr-connected" hidden>
-                <div class="check">✓</div>
+                <div class="check">OK</div>
                 <div class="mono" id="qrConnectedNumber">terhubung</div>
               </div>
               <div id="qrLoading" class="qr-loading"><span class="spinner"></span><span class="mono">menyiapkan…</span></div>
@@ -145,6 +134,10 @@
             <div class="gauge" data-key="disk"><svg viewBox="0 0 120 120"><circle class="g-track" cx="60" cy="60" r="50"/><circle class="g-bar" cx="60" cy="60" r="50"/></svg><div class="g-label"><b class="mono">0%</b><span>Disk</span></div></div>
           </div>
           <canvas id="spark" class="spark" height="60"></canvas>
+          <div class="chart3d-wrap">
+            <canvas id="chart3d" width="320" height="180"></canvas>
+            <p class="mono muted sm">Grafik 3D dinamis (CPU/RAM history)</p>
+          </div>
           <dl class="specs mono" id="specs"></dl>
         </article>
 
@@ -185,7 +178,7 @@
             </div>
           </div>
           <div class="console mono" id="console" role="log" aria-live="polite"></div>
-          <p class="console-note mono">🔒 Nomor WhatsApp orang lain otomatis disensor — hanya nomor bot yang terhubung yang ditampilkan.</p>
+          <p class="console-note mono">[LOCK] Nomor WhatsApp orang lain otomatis disensor — hanya nomor bot yang terhubung yang ditampilkan.</p>
         </article>
 
         <!-- SHELL -->
@@ -267,11 +260,25 @@
           <p class="console-note mono">Sesi WhatsApp, file .env, database, .git, dan node_modules dilindungi dan tidak ditampilkan. File JavaScript dan JSON diperiksa sintaksnya sebelum disimpan.</p>
         </article>
 
+        <!-- ALPHA TESTER -->
+        <article class="card glass span-12 reveal" id="alphaCard">
+          <div class="card-head">
+            <h3>Alpha Tester</h3>
+            <span class="mono tag">ID 0 · Admin-Tester · Lv 999</span>
+          </div>
+          <p class="hero-sub">Uji command bot sebagai akun virtual Admin-Tester (role admin). Hasil ditampilkan di bawah tanpa mengirim ke WhatsApp.</p>
+          <div class="alpha-row">
+            <input id="alphaInput" class="shell-input mono" type="text" placeholder=".menu  atau  status  atau  c gi" autocomplete="off" />
+            <button class="btn btn-primary sm" id="alphaRun" type="button">Jalankan</button>
+          </div>
+          <pre id="alphaOut" class="alpha-out mono" hidden></pre>
+        </article>
+
         <!-- COMMANDS -->
         <article class="card glass span-8 reveal">
           <div class="card-head">
             <h3>Command <span class="mono muted" id="cmdCount"></span></h3>
-            <button class="btn btn-ghost sm" id="reloadBtn" type="button">↻ Reload</button>
+            <button class="btn btn-ghost sm" id="reloadBtn" type="button">Reload</button>
           </div>
           <div class="cmd-grid" id="cmdGrid"></div>
         </article>

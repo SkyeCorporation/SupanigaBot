@@ -26,15 +26,8 @@ async function sendStatusCard({ api, user, title, config, utils, roleLabel }) {
       avatarUrl,
       title,
     });
-    const caption = [
-      `*${title === "WHOIS" ? "Informasi User" : "Status User"}*`,
-      `Nama: ${user.nama}`,
-      `ID: ${user.userID}`,
-      `Saldo: ${formatMoney(user.money)}`,
-      `Level: ${user.level} (EXP ${user.exp}/${user.expToNext})`,
-      `Role: ${role}`,
-    ].join("\n");
-    return await api.reply({ image, caption });
+    // Kirim hanya gambar kartu status, tanpa teks caption
+    return await api.reply({ image });
   } finally {
     await api.typing?.(false);
   }

@@ -243,6 +243,68 @@ export function startWeb() {
     res.json({ ok: true, total, commands: publicCommands() });
   });
 
+  // Alpha Tester: jalankan command sebagai user virtual Admin-Tester (ID 0, role admin)
+  app.post("/api/alpha-test", requireAuth, requireSameOrigin, async (req, res) => {
+    try {
+      const raw = String(req.body?.command || "").trim();
+      if (!raw) return res.status(400).json({ ok: false, error: "Command kosong" });
+      const prefix = config.prefix || ".";
+      const body = raw.startsWith(prefix) ? raw.slice(prefix.length).trim() : raw;
+      const [name, ...args] = body.split(/\s+/);
+      const { commands } = await import("./commands.js");
+      const command = commands.get(String(name || "").toLowerCase());
+      if (!command) return res.json({ ok: false, error: `Command "${name}" tidak ditemukan` });
+
+      const replies = [];
+      const mockApi = {
+        reply: async (content) => {
+          if (typeof content === "string") replies.push({ type: "text", text: content });
+          else if (content && content.image) replies.push({ type: "image", caption: content.caption || "(gambar status)" });
+          else if (content && content.sticker) replies.push({ type: "sticker" });
+          else replies.push({ type: "other", data: content });
+          return { key: { id: "alpha-" + Date.now() } };
+        },
+        sendMessage: async (c) => mockApi.reply(c),
+        typing: async () => {},
+        profilePictureUrl: async () => null,
+      };
+      const virtualUser = {
+        userID: 0,
+        nama: "Admin-Tester",
+        nomor: "0",
+        money: 0,
+        level: 999,
+        exp: 0,
+        expToNext: 99900,
+        status: { banned: false },
+      };
+      const event = {
+        chatJid: "alpha@s.whatsapp.net",
+        senderNumber: "0",
+        senderName: "Admin-Tester",
+        isGroup: false,
+        body: raw,
+      };
+      await command.onStart({
+        api: mockApi,
+        event,
+        args,
+        user: virtualUser,
+        group: null,
+        role: 3,
+        config,
+        prefix,
+        commandName: command.config.name,
+        usersData,
+        groupsData,
+        utils: { normalizeNumber: (n) => String(n || "").replace(/\D/g, ""), ROLE_NAMES: { 0: "User", 1: "Premium", 2: "Moderator Bot", 3: "Admin Bot" } },
+      });
+      res.json({ ok: true, command: command.config.name, replies });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message || String(error) });
+    }
+  });
+
   app.get("/api/stream", requireAuth, (req, res) => {
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
     const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -265,6 +327,7 @@ export function startWeb() {
     res.status(error.status || 400).json({ error: error.message || "Permintaan tidak valid." });
   });
 
+  app.use("/assets", express.static(path.join(ROOT, "assets"), { maxAge: "7d" }));
   app.use("/dashboard", express.static(DASHBOARD_DIR, {
     index: "index.html",
     maxAge: "1h",

@@ -244,3 +244,42 @@ body.fm-locked { overflow: hidden; }
   .fm-card.fm-full .fm { height: auto; }
   .fm-card.fm-full { overflow: auto; }
 }
+
+/* Alpha Tester */
+.alpha-row { display: flex; gap: 8px; margin: 12px 0; }
+.alpha-row input { flex: 1; }
+.alpha-out {
+  background: rgba(0,0,0,.35);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: .8rem;
+  margin-top: 8px;
+}
+.chart3d-wrap {
+  margin-top: 12px;
+  text-align: center;
+}
+#chart3d {
+  width: 100%;
+  max-width: 360px;
+  height: 180px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(15,23,42,.8), rgba(2,6,23,.9));
+  border: 1px solid var(--border);
+}
+.meta-ico { opacity: .85; }
+.brand-mark img.logo-png {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 50%;
+}
+.logo-ring img.logo-png {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}

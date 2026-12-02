@@ -1,13 +1,15 @@
 {
   "project": "Supaniga MX's Penguin",
   "version": "1.0.0 Pro",
-  "codename": "EsdeathFour",
-  "updatedAt": "2026-11-25",
+  "codename": "PenguinEsdeath",
+  "updatedAt": "2026-12-02",
   "updates": [
-    "Command .z: kartu info sistem & update bot",
-    "Editor file bot di dashboard admin",
-    "Kartu status user dengan level dan EXP",
-    "Kolase PIN & Pixiv bernomor tema space-tech",
-    "YTA mengirim audio lengkap lalu dihapus"
+    "Alpha Tester di dashboard: uji command sebagai Admin-Tester (ID 0, Lv 999, role admin)",
+    "status & whois hanya kirim gambar kartu (tanpa caption)",
+    "Command .c gi — informasi grup formal tanpa emot",
+    "Command .rhist — hapus riwayat Esdeath AI per nomor pengirim",
+    "Logo app diganti ke penguin glossy biru",
+    "Grafik 3D dinamis di halaman admin (2D tetap ada)",
+    "Emote website diganti icon/teks (icon.svg)"
   ]
 }

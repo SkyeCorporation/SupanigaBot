@@ -27,8 +27,8 @@ module.exports = {
     name: "c",
     aliases: ["cardinal"],
     cooldown: 3,
-    description: "Cardinal: registrasi grup, moderasi user/grup, dan pemuatan command",
-    usage: "c gr/ugr [GID] | ban/unban <ID user> | gban/ungban | cmdload [config.name]",
+    description: "Cardinal: registrasi grup, info grup, moderasi user/grup, dan pemuatan command",
+    usage: "c gr/ugr/gi [GID] | ban/unban <ID user> | gban/ungban | cmdload [config.name]",
     category: "Admin",
     price: 0,
     role: 2,
@@ -79,10 +79,30 @@ module.exports = {
       return api.reply(`Grup *${group.groupName}* (GID ${group.gid}) ${action === "gban" ? "dibanned" : "sudah tidak dibanned"}.${action === "gban" && reason ? `\nAlasan: ${reason}` : ""}`);
     }
 
+    if (action === "gi") {
+      const group = await findGroup(context, "gi", target);
+      if (!group) return;
+      const regist = group.status?.regist ? "Terdaftar" : "Tidak terdaftar";
+      const banned = group.status?.banned ? "Ya" : "Tidak";
+      const reason = group.status?.bannedReason ? `\nAlasan banned: ${group.status.bannedReason}` : "";
+      const lines = [
+        "INFORMASI GRUP",
+        "──────────────",
+        `Nama     : ${group.groupName}`,
+        `GID      : ${group.gid}`,
+        `Group ID : ${group.groupID}`,
+        `Status   : ${regist}`,
+        `Banned   : ${banned}${reason}`,
+        `Dibuat   : ${group.createdAt || "—"}`,
+      ];
+      return api.reply(lines.join("\n"));
+    }
+
     return api.reply([
-      "*Cardinal*",
+      "Cardinal",
       `${prefix}c gr [ID bot grup]`,
       `${prefix}c ugr [ID bot grup]`,
+      `${prefix}c gi [ID bot grup]`,
       `${prefix}c ban <ID bot user> [alasan]`,
       `${prefix}c unban <ID bot user>`,
       `${prefix}c gban [alasan]`,

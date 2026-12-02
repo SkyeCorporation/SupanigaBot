@@ -191,7 +191,7 @@
 
   function renderCommands(list, prefix) {
     $("#cmdCount").textContent = `(${list.length})`;
-    $("#cmdGrid").innerHTML = list.map((c) => `<div class="cmd"><div class="cmd-top"><span class="cmd-name">${esc(prefix)}${esc(c.name)}</span><span class="role role-${c.role}">R${c.role} · ${ROLE_NAMES[c.role] || "User"}</span></div><div class="cmd-desc">${esc(c.description || "—")}</div><div class="cmd-meta"><span>⏱ ${c.cooldown}s</span><span>💰 ${c.price ? Number(c.price).toLocaleString("id-ID") : "gratis"}</span>${c.aliases?.length ? `<span>↪ ${esc(c.aliases.join(", "))}</span>` : ""}</div></div>`).join("");
+    $("#cmdGrid").innerHTML = list.map((c) => `<div class="cmd"><div class="cmd-top"><span class="cmd-name">${esc(prefix)}${esc(c.name)}</span><span class="role role-${c.role}">R${c.role} · ${ROLE_NAMES[c.role] || "User"}</span></div><div class="cmd-desc">${esc(c.description || "—")}</div><div class="cmd-meta"><span class="meta-ico">CD ${c.cooldown}s</span><span class="meta-ico">${c.price ? Number(c.price).toLocaleString("id-ID") : "gratis"}</span>${c.aliases?.length ? `<span class="meta-ico">alias: ${esc(c.aliases.join(", "))}</span>` : ""}</div></div>`).join("");
   }
 
   function lineHtml(e) {
@@ -280,7 +280,67 @@
     shellState.index = Math.max(0, Math.min(h.length, shellState.index + (e.key === "ArrowUp" ? -1 : 1)));
     e.target.value = h[shellState.index] || "";
   });
-  $("#shellClear")?.addEventListener("click", () => { $("#shellOutput").innerHTML = ""; });
+  $("#shellClear")?.addEventListener("click", () => { $("#shellOutput").innerHTML = ""; });\n
+  // Alpha Tester
+  $("#alphaRun")?.addEventListener("click", async () => {
+    const input = $("#alphaInput");
+    const out = $("#alphaOut");
+    const cmd = (input?.value || "").trim();
+    if (!cmd) return toast("Isi command dulu");
+    out.hidden = false;
+    out.textContent = "Menjalankan…";
+    try {
+      const r = await api("/api/alpha-test", { method: "POST", body: JSON.stringify({ command: cmd }) });
+      if (!r.ok) { out.textContent = "Error: " + (r.data?.error || r.status); return; }
+      const lines = (r.data.replies || []).map((x) => {
+        if (x.type === "text") return x.text;
+        if (x.type === "image") return "[GAMBAR] " + (x.caption || "");
+        if (x.type === "sticker") return "[STICKER]";
+        return JSON.stringify(x);
+      });
+      out.textContent = lines.length ? lines.join("\n\n") : "(tidak ada balasan teks)";
+    } catch (e) {
+      out.textContent = "Gagal: " + e.message;
+    }
+  });
+  $("#alphaInput")?.addEventListener("keydown", (e) => { if (e.key === "Enter") $("#alphaRun")?.click(); });
+
+  // Grafik 3D sederhana (canvas, animasi bar 3D-style)
+  (function chart3d() {
+    const c = $("#chart3d");
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    let t = 0;
+    const bars = 8;
+    function draw() {
+      const w = c.width, h = c.height;
+      ctx.clearRect(0, 0, w, h);
+      const hist = state.cpuHistory || [];
+      for (let i = 0; i < bars; i++) {
+        const v = hist[hist.length - bars + i] ?? (30 + 20 * Math.sin(t / 20 + i));
+        const bh = Math.max(8, (v / 100) * (h - 40));
+        const x = 30 + i * ((w - 50) / bars);
+        const y = h - 20 - bh;
+        // simple isometric
+        ctx.fillStyle = `hsla(${190 + i * 8}, 80%, ${45 + (v/5)}%, 0.85)`;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 18, y - 8);
+        ctx.lineTo(x + 36, y);
+        ctx.lineTo(x + 36, y + bh);
+        ctx.lineTo(x + 18, y + bh + 8);
+        ctx.lineTo(x, y + bh);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.15)";
+        ctx.stroke();
+      }
+      t++;
+      requestAnimationFrame(draw);
+    }
+    draw();
+  })();
+
 
   function setOffline(off) { state.online = !off; $("#offlineNote").hidden = !off; }
 
