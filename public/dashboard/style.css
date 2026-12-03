@@ -547,3 +547,206 @@ body.fm-locked { overflow: hidden; }
     linear-gradient(180deg, rgba(15,23,42,.9), rgba(2,6,23,.95));
   border: 1px solid var(--border);
 }
+
+
+
+/* ========== Alpha Lab — professional WhatsApp lab ========== */
+.alpha-lab .card-head { margin-bottom: 12px; }
+.wa-group {
+  display: flex;
+  flex-direction: column;
+  height: min(560px, 70vh);
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  background: #0b141a;
+  box-shadow: 0 12px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);
+}
+.wa-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: #1f2c34;
+  border-bottom: 1px solid rgba(255,255,255,.06);
+}
+.wa-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: .8rem;
+  color: #06202a;
+  background: linear-gradient(145deg, #22d3ee, #818cf8);
+  flex: none;
+}
+.wa-meta { flex: 1; min-width: 0; }
+.wa-title {
+  font-size: .95rem;
+  font-weight: 650;
+  color: #e9edef;
+  line-height: 1.2;
+}
+.wa-sub {
+  font-size: .72rem;
+  color: #8696a0;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wa-badges { display: flex; gap: 6px; flex: none; }
+.wa-badge {
+  font-family: var(--font-mono);
+  font-size: .62rem;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: #67e8f9;
+  background: rgba(34,211,238,.1);
+  border: 1px solid rgba(34,211,238,.25);
+}
+.wa-badge.warn {
+  color: #fbbf24;
+  background: rgba(251,191,36,.1);
+  border-color: rgba(251,191,36,.28);
+}
+.wa-stream {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 12px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background:
+    linear-gradient(rgba(11,20,26,.92), rgba(11,20,26,.92)),
+    radial-gradient(circle at 20% 10%, rgba(34,211,238,.05), transparent 40%);
+}
+.wa-sys {
+  align-self: center;
+  max-width: 85%;
+  margin: 8px 0;
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: .72rem;
+  color: #8696a0;
+  background: rgba(32, 44, 51, .9);
+  text-align: center;
+  line-height: 1.35;
+}
+.wa-row {
+  display: flex;
+  width: 100%;
+  margin: 2px 0;
+}
+.wa-row.me { justify-content: flex-end; }
+.wa-row.bot { justify-content: flex-start; }
+.wa-bubble {
+  max-width: min(360px, 78%);
+  padding: 6px 9px 4px;
+  border-radius: 10px;
+  position: relative;
+  box-shadow: 0 1px 0.5px rgba(0,0,0,.18);
+}
+.wa-bubble.me {
+  background: #005c4b;
+  border-top-right-radius: 2px;
+  color: #e9edef;
+}
+.wa-bubble.bot {
+  background: #202c33;
+  border-top-left-radius: 2px;
+  color: #e9edef;
+}
+.wa-name {
+  font-size: .7rem;
+  font-weight: 650;
+  margin-bottom: 2px;
+  color: #53bdeb;
+}
+.wa-bubble.me .wa-name { color: #06cf9c; }
+.wa-text {
+  font-size: .9rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.wa-time {
+  display: block;
+  text-align: right;
+  font-size: .62rem;
+  color: rgba(233,237,239,.55);
+  margin-top: 3px;
+  line-height: 1;
+}
+.wa-media {
+  margin: 2px 0 2px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0b141a;
+}
+.wa-preview {
+  display: block;
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+  vertical-align: middle;
+  background: #111b21;
+}
+.wa-cap {
+  margin-top: 4px;
+  font-size: .82rem;
+  white-space: pre-wrap;
+}
+.wa-err {
+  color: #f87171;
+  font-size: .82rem;
+  padding: 6px 2px;
+}
+.wa-compose {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  background: #1f2c34;
+  border-top: 1px solid rgba(255,255,255,.05);
+}
+.wa-input {
+  flex: 1;
+  height: 42px;
+  border-radius: 24px;
+  border: none;
+  outline: none;
+  padding: 0 16px;
+  background: #2a3942;
+  color: #e9edef;
+  font-size: .9rem;
+}
+.wa-input::placeholder { color: #8696a0; }
+.wa-send {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  background: linear-gradient(145deg, #00a884, #028066);
+  color: #fff;
+  font-size: 1rem;
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-shadow: 0 2px 8px rgba(0,168,132,.35);
+}
+.wa-send:hover { filter: brightness(1.08); }
+.wa-prefix { display: none !important; }
+
+.chart3d-wrap { margin-top: 8px; text-align: center; }
+#chart3d {
+  width: 100%;
+  height: 180px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(15,23,42,.85), rgba(2,6,23,.95));
+}
+.chart-toolbar, .chart-modes, .chart-mode-btn { display: none !important; }

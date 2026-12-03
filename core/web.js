@@ -23,6 +23,21 @@ import {
 const COOKIE = "penguin_sid";
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const sessions = new Map(); // token -> expiresAt
+const alphaMediaStore = new Map(); // id -> { buffer, mime, at }
+const ALPHA_MEDIA_TTL_MS = 15 * 60 * 1000;
+function pruneAlphaMedia() {
+  const now = Date.now();
+  for (const [id, item] of alphaMediaStore) {
+    if (now - item.at > ALPHA_MEDIA_TTL_MS) alphaMediaStore.delete(id);
+  }
+}
+function storeAlphaMedia(buffer, mime = "image/jpeg") {
+  pruneAlphaMedia();
+  const id = crypto.randomBytes(12).toString("hex");
+  alphaMediaStore.set(id, { buffer, mime, at: Date.now() });
+  return id;
+}
+
 const failures = new Map(); // ip -> { count, until }
 
 export const APP_INFO = {
@@ -268,7 +283,16 @@ export function startWeb() {
     res.json({ ok: true, total, commands: publicCommands() });
   });
 
-  // Alpha Tester: uji command sebagai Admin-Tester di chat grup virtual (preview ImgBB untuk attachment)
+  app.get("/api/alpha-media/:id", requireAuth, (req, res) => {
+    pruneAlphaMedia();
+    const item = alphaMediaStore.get(String(req.params.id || ""));
+    if (!item) return res.status(404).json({ error: "Media tidak ditemukan atau sudah kedaluwarsa." });
+    res.setHeader("Content-Type", item.mime || "image/jpeg");
+    res.setHeader("Cache-Control", "private, max-age=60");
+    res.send(item.buffer);
+  });
+
+    // Alpha Tester: uji command sebagai Admin-Tester di chat grup virtual (preview ImgBB untuk attachment)
   app.post("/api/alpha-test", requireAuth, requireSameOrigin, async (req, res) => {
     try {
       const raw = String(req.body?.command || "").trim();
@@ -290,38 +314,42 @@ export function startWeb() {
       const { uploadToImgbb } = await import("./imgbb.js");
       const replies = [];
 
+      function toImageBuffer(image) {
+        if (!image) return null;
+        if (Buffer.isBuffer(image)) return image;
+        if (image instanceof Uint8Array) return Buffer.from(image);
+        if (typeof image === "string" && image.startsWith("data:")) {
+          const b64 = image.split(",")[1] || "";
+          return Buffer.from(b64, "base64");
+        }
+        if (image && image.data) return toImageBuffer(image.data);
+        return null;
+      }
+
       async function pushImage(image, caption) {
-        // Data URL selalu tersedia untuk preview di dashboard (tanpa bergantung jaringan ImgBB).
-        let dataUrl = "";
-        let buf = null;
+        const buf = toImageBuffer(image);
+        if (!buf?.length) {
+          replies.push({ type: "image", caption: caption || "(gambar)", error: "Buffer gambar kosong" });
+          return;
+        }
+        const mime = buf[0] === 0x89 ? "image/png" : buf[0] === 0x47 ? "image/gif" : "image/jpeg";
+        const id = storeAlphaMedia(buf, mime);
+        const localUrl = `/api/alpha-media/${id}`;
+
+        // Opsional: mirror ke ImgBB (tidak memblokir preview lokal)
+        let remoteUrl = "";
         try {
-          if (Buffer.isBuffer(image)) buf = image;
-          else if (image instanceof Uint8Array) buf = Buffer.from(image);
-          else if (typeof image === "string" && image.startsWith("data:")) dataUrl = image;
-          else if (image && image.data) buf = Buffer.isBuffer(image.data) ? image.data : Buffer.from(image.data);
-          if (buf?.length) {
-            const mime = buf[0] === 0x89 ? "image/png" : buf[0] === 0x47 ? "image/gif" : "image/jpeg";
-            dataUrl = `data:${mime};base64,${buf.toString("base64")}`;
-          }
+          const up = await uploadToImgbb(buf);
+          if (up.ok) remoteUrl = up.url;
         } catch { /* ignore */ }
 
-        let remote = null;
-        try {
-          const up = await uploadToImgbb(buf || image);
-          if (up.ok) remote = { url: up.url, thumb: up.thumb || up.url };
-        } catch { /* ImgBB opsional */ }
-
-        if (dataUrl || remote?.url) {
-          replies.push({
-            type: "image",
-            dataUrl: dataUrl || undefined,
-            url: remote?.url || dataUrl,
-            thumb: remote?.thumb || dataUrl,
-            caption: caption || "",
-          });
-        } else {
-          replies.push({ type: "image", caption: caption || "(gambar)", error: "Gagal membuat preview gambar" });
-        }
+        replies.push({
+          type: "image",
+          url: localUrl,
+          remoteUrl: remoteUrl || undefined,
+          caption: caption || "",
+          bytes: buf.length,
+        });
       }
 
       const mockApi = {
@@ -359,25 +387,29 @@ export function startWeb() {
         isGroup: true,
         body: raw.startsWith(prefix) ? raw : (prefix + body),
       };
-      await command.onStart({
-        api: mockApi,
-        event,
-        args,
-        user: virtualUser,
-        group: { groupID: event.chatJid, groupName: "Alpha Lab // SEC", gid: 0, status: { regist: true, banned: false } },
-        role: 3,
-        config,
-        prefix,
-        commandName: command.config.name,
-        usersData,
-        groupsData,
-        commands: (await import("./commands.js")).commandList,
-        utils: {
-          normalizeNumber: (n) => String(n || "").replace(/\D/g, ""),
-          ROLE_NAMES: { 0: "User", 1: "Premium", 2: "Moderator Bot", 3: "Admin Bot" },
-          uptime: () => process.uptime() * 1000,
-        },
-      });
+      try {
+        await command.onStart({
+          api: mockApi,
+          event,
+          args,
+          user: virtualUser,
+          group: { groupID: event.chatJid, groupName: "Alpha Lab // SEC", gid: 0, status: { regist: true, banned: false } },
+          role: 3,
+          config,
+          prefix,
+          commandName: command.config.name,
+          usersData,
+          groupsData,
+          commands: (await import("./commands.js")).commandList,
+          utils: {
+            normalizeNumber: (n) => String(n || "").replace(/\D/g, ""),
+            ROLE_NAMES: { 0: "User", 1: "Premium", 2: "Moderator Bot", 3: "Admin Bot" },
+            uptime: () => process.uptime() * 1000,
+          },
+        });
+      } catch (cmdErr) {
+        replies.push({ type: "text", text: `Error command: ${cmdErr.message || cmdErr}` });
+      }
       res.json({ ok: true, command: command.config.name, replies });
     } catch (error) {
       res.status(500).json({ ok: false, error: error.message || String(error) });

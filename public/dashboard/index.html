@@ -133,17 +133,10 @@
             <div class="gauge" data-key="ram"><svg viewBox="0 0 120 120"><circle class="g-track" cx="60" cy="60" r="50"/><circle class="g-bar" cx="60" cy="60" r="50"/></svg><div class="g-label"><b class="mono">0%</b><span>RAM</span></div></div>
             <div class="gauge" data-key="disk"><svg viewBox="0 0 120 120"><circle class="g-track" cx="60" cy="60" r="50"/><circle class="g-bar" cx="60" cy="60" r="50"/></svg><div class="g-label"><b class="mono">0%</b><span>Disk</span></div></div>
           </div>
-          <div class="chart-toolbar">
-            <span class="mono muted sm">CPU history</span>
-            <div class="chart-modes">
-              <button type="button" class="chart-mode-btn" id="chartMode2d">2D</button>
-              <button type="button" class="chart-mode-btn active" id="chartMode3d">3D</button>
-            </div>
-          </div>
           <canvas id="spark" class="spark" height="60"></canvas>
           <div class="chart3d-wrap">
             <canvas id="chart3d" width="640" height="200"></canvas>
-            <p class="mono muted sm" id="chart3dLabel">Grafik 3D dinamis (CPU history)</p>
+            <p class="mono muted sm">CPU history — spark 2D + bar 3D</p>
           </div>
           <dl class="specs mono" id="specs"></dl>
         </article>
@@ -275,24 +268,23 @@
           </div>
           <div class="wa-group">
             <header class="wa-header">
-              <div class="wa-avatar">AL</div>
+              <div class="wa-avatar" aria-hidden="true">AL</div>
               <div class="wa-meta">
                 <div class="wa-title">Alpha Lab // SEC</div>
-                <div class="wa-sub mono">3 participants · end-to-end simulated · Admin-Tester #0 Lv999</div>
+                <div class="wa-sub">online · sandbox group · Admin-Tester #0</div>
               </div>
-              <div class="wa-badges mono">
+              <div class="wa-badges">
                 <span class="wa-badge">E2E</span>
-                <span class="wa-badge warn">SANDBOX</span>
+                <span class="wa-badge warn">LAB</span>
               </div>
             </header>
             <div class="wa-stream" id="alphaStream" aria-live="polite">
-              <div class="wa-sys mono">session opened · commands run as Admin-Tester · attachments mirror via ImgBB</div>
+              <div class="wa-sys">Perintah dijalankan sebagai Admin-Tester. Lampiran gambar ditampilkan di sini.</div>
             </div>
-            <div class="wa-compose">
-              <span class="wa-prefix mono" id="alphaPrefix">.</span>
-              <input id="alphaInput" class="wa-input mono" type="text" placeholder="status · z · whois 1 · c gi · esdeath halo" autocomplete="off" />
-              <button class="btn btn-primary sm" id="alphaRun" type="button">Kirim</button>
-            </div>
+            <form class="wa-compose" id="alphaForm" autocomplete="off">
+              <input id="alphaInput" class="wa-input" type="text" placeholder="Ketik perintah, contoh: status" />
+              <button class="wa-send" id="alphaRun" type="submit" title="Kirim">➤</button>
+            </form>
           </div>
         </article>
 

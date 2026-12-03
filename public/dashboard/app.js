@@ -308,124 +308,151 @@
   });
   $("#shellClear")?.addEventListener("click", () => { $("#shellOutput").innerHTML = ""; });
 
-  // Alpha Lab — cyber WA group command tester
+  // Alpha Lab — WhatsApp-style command tester
   function alphaTime() {
     return new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false });
   }
-  function alphaAppend(html) {
+  function alphaAppend(node) {
     const stream = $("#alphaStream");
     if (!stream) return;
-    stream.insertAdjacentHTML("beforeend", html);
+    if (typeof node === "string") stream.insertAdjacentHTML("beforeend", node);
+    else stream.appendChild(node);
     stream.scrollTop = stream.scrollHeight;
   }
-  function alphaBubble(side, name, bodyHtml) {
-    return `<div class="wa-bubble ${side}"><div class="wa-name">${esc(name)}</div>${bodyHtml}<span class="wa-time">${alphaTime()}</span></div>`;
+  function alphaBubble(side, name, bodyNode) {
+    const wrap = document.createElement("div");
+    wrap.className = `wa-row ${side}`;
+    const bubble = document.createElement("div");
+    bubble.className = `wa-bubble ${side}`;
+    const nm = document.createElement("div");
+    nm.className = "wa-name";
+    nm.textContent = name;
+    bubble.appendChild(nm);
+    if (typeof bodyNode === "string") {
+      const t = document.createElement("div");
+      t.className = "wa-text";
+      t.textContent = bodyNode;
+      bubble.appendChild(t);
+    } else if (bodyNode) {
+      bubble.appendChild(bodyNode);
+    }
+    const tm = document.createElement("span");
+    tm.className = "wa-time";
+    tm.textContent = alphaTime();
+    bubble.appendChild(tm);
+    wrap.appendChild(bubble);
+    return wrap;
   }
-  $("#alphaRun")?.addEventListener("click", async () => {
-    const input = $("#alphaInput");
-    const cmd = (input?.value || "").trim();
-    if (!cmd) return toast("Isi command dulu");
-    alphaAppend(alphaBubble("me", "Admin-Tester", `<div>${esc(cmd)}</div>`));
-    input.value = "";
-    alphaAppend(`<div class="wa-sys mono">exec · sandbox · ${esc(cmd.slice(0, 48))}</div>`);
+  function alphaSys(text) {
+    const el = document.createElement("div");
+    el.className = "wa-sys";
+    el.textContent = text;
+    return el;
+  }
+  async function runAlphaCommand(cmd) {
+    const token = getStoredToken();
+    alphaAppend(alphaBubble("me", "Admin-Tester", cmd));
+    alphaAppend(alphaSys(`Menjalankan ${cmd}`));
     try {
       const r = await api("/api/alpha-test", { method: "POST", body: JSON.stringify({ command: cmd }) });
       if (!r.ok) {
-        alphaAppend(alphaBubble("bot", "Penguin", `<div class="wa-err">${esc(r.data?.error || `HTTP ${r.status}`)}</div>`));
+        alphaAppend(alphaBubble("bot", "Penguin", r.data?.error || `HTTP ${r.status}`));
         return;
       }
       const replies = r.data.replies || [];
       if (!replies.length) {
-        alphaAppend(alphaBubble("bot", "Penguin", `<div class="muted">(tidak ada balasan)</div>`));
+        alphaAppend(alphaBubble("bot", "Penguin", "(tidak ada balasan)"));
         return;
       }
       for (const x of replies) {
         if (x.type === "text") {
-          alphaAppend(alphaBubble("bot", "Penguin", `<div>${esc(x.text || "")}</div>`));
+          alphaAppend(alphaBubble("bot", "Penguin", String(x.text || "")));
         } else if (x.type === "image") {
-          const src = x.dataUrl || x.thumb || x.url;
-          if (src) {
-            const cap = x.caption ? `<div class="wa-cap">${esc(x.caption)}</div>` : "";
-            // data: URL tidak di-escape penuh agar base64 utuh; URL http di-escape atribut
-            const safeSrc = String(src).startsWith("data:") ? src.replace(/"/g, "") : esc(src);
-            alphaAppend(alphaBubble("bot", "Penguin", `<div class="wa-media"><img class="wa-preview" src="${safeSrc}" alt="status card" loading="lazy" /></div>${cap}`));
+          const body = document.createElement("div");
+          body.className = "wa-media";
+          if (x.url) {
+            const img = document.createElement("img");
+            img.className = "wa-preview";
+            img.alt = "Kartu status";
+            // Token via query agar <img> terautentikasi
+            const src = x.url.includes("?") ? `${x.url}&token=${encodeURIComponent(token || "")}` : `${x.url}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+            img.src = src;
+            img.loading = "lazy";
+            img.onerror = () => {
+              img.replaceWith(Object.assign(document.createElement("div"), {
+                className: "wa-err",
+                textContent: x.error || "Gagal memuat gambar preview",
+              }));
+            };
+            body.appendChild(img);
           } else {
-            alphaAppend(alphaBubble("bot", "Penguin", `<div class="wa-err">gambar: ${esc(x.error || "tidak ada preview")}</div>`));
+            const err = document.createElement("div");
+            err.className = "wa-err";
+            err.textContent = x.error || "Gambar tidak tersedia";
+            body.appendChild(err);
           }
+          if (x.caption) {
+            const cap = document.createElement("div");
+            cap.className = "wa-cap";
+            cap.textContent = x.caption;
+            body.appendChild(cap);
+          }
+          alphaAppend(alphaBubble("bot", "Penguin", body));
         } else if (x.type === "sticker") {
-          alphaAppend(alphaBubble("bot", "Penguin", `<div>[sticker]</div>`));
+          alphaAppend(alphaBubble("bot", "Penguin", "[sticker]"));
         } else {
-          alphaAppend(alphaBubble("bot", "Penguin", `<div>${esc(String(x.data || JSON.stringify(x)))}</div>`));
+          alphaAppend(alphaBubble("bot", "Penguin", String(x.data || JSON.stringify(x))));
         }
       }
     } catch (e) {
-      alphaAppend(alphaBubble("bot", "Penguin", `<div class="wa-err">${esc(e.message)}</div>`));
+      alphaAppend(alphaBubble("bot", "Penguin", e.message || String(e)));
     }
+  }
+  $("#alphaForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = $("#alphaInput");
+    const cmd = (input?.value || "").trim();
+    if (!cmd) return toast("Isi command dulu");
+    input.value = "";
+    runAlphaCommand(cmd);
   });
-  $("#alphaInput")?.addEventListener("keydown", (e) => { if (e.key === "Enter") $("#alphaRun")?.click(); });
+  // fallback jika form belum ada
+  $("#alphaRun")?.addEventListener("click", (e) => {
+    if (e.target?.closest("form")) return;
+    const input = $("#alphaInput");
+    const cmd = (input?.value || "").trim();
+    if (!cmd) return toast("Isi command dulu");
+    input.value = "";
+    runAlphaCommand(cmd);
+  });
 
-  // Grafik 2D / 3D — tombol toggle
-  (function chartsToggle() {
-    const spark = $("#spark");
-    const c3 = $("#chart3d");
-    const btn2d = $("#chartMode2d");
-    const btn3d = $("#chartMode3d");
-    let mode = localStorage.getItem("penguin_chart_mode") || "3d";
+  // Grafik 3D (tetap tampil bersama spark 2D, tanpa tombol mode)
+  (function chart3d() {
+    const c = $("#chart3d");
+    if (!c) return;
     let t = 0;
-    let raf = 0;
-
-    function setMode(next) {
-      mode = next;
-      try { localStorage.setItem("penguin_chart_mode", mode); } catch {}
-      if (spark) spark.style.display = mode === "2d" ? "block" : "none";
-      if (c3) c3.parentElement && (c3.parentElement.style.display = mode === "3d" ? "block" : "none");
-      btn2d?.classList.toggle("active", mode === "2d");
-      btn3d?.classList.toggle("active", mode === "3d");
-      if (mode === "2d") {
-        cancelAnimationFrame(raf);
-        if (typeof drawSpark === "function") try { drawSpark(); } catch {}
-      } else {
-        loop3d();
-      }
-    }
-
-    function draw3dFrame() {
-      if (!c3 || mode !== "3d") return;
-      const ctx = c3.getContext("2d");
+    function draw() {
+      const ctx = c.getContext("2d");
       const dpr = Math.min(devicePixelRatio || 1, 2);
-      const cssW = c3.clientWidth || 320;
-      const cssH = 200;
-      if (c3.width !== Math.floor(cssW * dpr) || c3.height !== Math.floor(cssH * dpr)) {
-        c3.width = Math.floor(cssW * dpr);
-        c3.height = Math.floor(cssH * dpr);
+      const cssW = c.clientWidth || 320;
+      const cssH = 180;
+      if (c.width !== Math.floor(cssW * dpr) || c.height !== Math.floor(cssH * dpr)) {
+        c.width = Math.floor(cssW * dpr);
+        c.height = Math.floor(cssH * dpr);
       }
-      const w = c3.width, h = c3.height;
+      const w = c.width, h = c.height;
       ctx.clearRect(0, 0, w, h);
-
-      // floor grid
-      ctx.strokeStyle = "rgba(34,211,238,0.08)";
-      ctx.lineWidth = 1 * dpr;
-      for (let i = 0; i < 8; i++) {
-        const y = h * 0.72 + i * 6 * dpr;
-        ctx.beginPath();
-        ctx.moveTo(20 * dpr, y);
-        ctx.lineTo(w - 20 * dpr, y - 10 * dpr);
-        ctx.stroke();
-      }
-
       const hist = state.cpuHistory || [];
       const bars = 10;
       const gap = w / (bars + 2);
       for (let i = 0; i < bars; i++) {
         const v = hist[hist.length - bars + i] ?? (28 + 22 * Math.sin(t / 18 + i * 0.7));
-        const depth = 14 * dpr;
-        const bw = gap * 0.55;
-        const bh = Math.max(12 * dpr, (v / 100) * (h * 0.55));
+        const depth = 12 * dpr;
+        const bw = gap * 0.5;
+        const bh = Math.max(10 * dpr, (v / 100) * (h * 0.52));
         const x = gap * (i + 1);
         const y = h * 0.78 - bh;
         const hue = 195 + i * 7;
-
-        // right face
         ctx.fillStyle = `hsla(${hue}, 75%, 28%, 0.95)`;
         ctx.beginPath();
         ctx.moveTo(x + bw, y);
@@ -434,8 +461,6 @@
         ctx.lineTo(x + bw, y + bh);
         ctx.closePath();
         ctx.fill();
-
-        // top face
         ctx.fillStyle = `hsla(${hue}, 85%, 62%, 0.95)`;
         ctx.beginPath();
         ctx.moveTo(x, y);
@@ -444,34 +469,16 @@
         ctx.lineTo(x + bw, y);
         ctx.closePath();
         ctx.fill();
-
-        // front face
         const grd = ctx.createLinearGradient(x, y, x, y + bh);
         grd.addColorStop(0, `hsla(${hue}, 90%, 55%, 0.98)`);
         grd.addColorStop(1, `hsla(${hue}, 80%, 32%, 0.98)`);
         ctx.fillStyle = grd;
         ctx.fillRect(x, y, bw, bh);
-
-        // glow edge
-        ctx.strokeStyle = `hsla(${hue}, 100%, 70%, 0.35)`;
-        ctx.strokeRect(x, y, bw, bh);
       }
       t++;
+      requestAnimationFrame(draw);
     }
-
-    function loop3d() {
-      cancelAnimationFrame(raf);
-      const tick = () => {
-        draw3dFrame();
-        if (mode === "3d") raf = requestAnimationFrame(tick);
-      };
-      raf = requestAnimationFrame(tick);
-    }
-
-    btn2d?.addEventListener("click", () => setMode("2d"));
-    btn3d?.addEventListener("click", () => setMode("3d"));
-    setMode(mode);
-    addEventListener("resize", () => { if (mode === "3d") draw3dFrame(); });
+    draw();
   })();
 
 
