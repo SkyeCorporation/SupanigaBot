@@ -245,20 +245,128 @@ body.fm-locked { overflow: hidden; }
   .fm-card.fm-full { overflow: auto; }
 }
 
-/* Alpha Tester */
-.alpha-row { display: flex; gap: 8px; margin: 12px 0; }
-.alpha-row input { flex: 1; }
-.alpha-out {
-  background: rgba(0,0,0,.35);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px;
-  max-height: 240px;
-  overflow: auto;
-  white-space: pre-wrap;
-  font-size: .8rem;
-  margin-top: 8px;
+/* Alpha Lab — cyber WhatsApp group */
+.alpha-lab .card-head { margin-bottom: 10px; }
+.wa-group {
+  border: 1px solid rgba(34, 211, 238, .25);
+  border-radius: 14px;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, rgba(6, 18, 28, .95), rgba(3, 8, 16, .98)),
+    repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(34,211,238,.03) 3px);
+  box-shadow: inset 0 0 40px rgba(34, 211, 238, .05), 0 0 0 1px rgba(0,0,0,.4);
 }
+.wa-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: linear-gradient(90deg, rgba(8, 30, 40, .95), rgba(10, 20, 36, .9));
+  border-bottom: 1px solid rgba(34, 211, 238, .2);
+}
+.wa-avatar {
+  width: 40px; height: 40px; border-radius: 12px;
+  display: grid; place-items: center;
+  font-weight: 700; font-size: .85rem;
+  background: linear-gradient(135deg, #22d3ee, #6366f1);
+  color: #041018;
+  box-shadow: 0 0 16px rgba(34, 211, 238, .45);
+}
+.wa-meta { flex: 1; min-width: 0; }
+.wa-title { font-weight: 650; letter-spacing: .02em; }
+.wa-sub { font-size: .72rem; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wa-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.wa-badge {
+  font-size: .65rem; padding: 3px 7px; border-radius: 999px;
+  border: 1px solid rgba(34, 211, 238, .35);
+  color: #67e8f9; background: rgba(34, 211, 238, .08);
+}
+.wa-badge.warn { color: #fbbf24; border-color: rgba(251, 191, 36, .4); background: rgba(251, 191, 36, .08); }
+.wa-stream {
+  height: min(420px, 52vh);
+  overflow: auto;
+  padding: 14px 12px 18px;
+  display: flex; flex-direction: column; gap: 10px;
+  scrollbar-width: thin;
+}
+.wa-sys {
+  align-self: center;
+  font-size: .7rem;
+  opacity: .65;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.04);
+  border: 1px solid rgba(255,255,255,.06);
+  text-align: center;
+  max-width: 92%;
+}
+.wa-bubble {
+  max-width: min(520px, 88%);
+  padding: 8px 11px 6px;
+  border-radius: 12px;
+  position: relative;
+  line-height: 1.45;
+  font-size: .86rem;
+  word-break: break-word;
+}
+.wa-bubble.me {
+  align-self: flex-end;
+  background: linear-gradient(160deg, rgba(14, 90, 80, .85), rgba(8, 50, 48, .9));
+  border: 1px solid rgba(45, 212, 191, .25);
+  border-bottom-right-radius: 4px;
+}
+.wa-bubble.bot {
+  align-self: flex-start;
+  background: linear-gradient(160deg, rgba(18, 28, 48, .95), rgba(10, 16, 30, .95));
+  border: 1px solid rgba(99, 102, 241, .28);
+  border-bottom-left-radius: 4px;
+}
+.wa-bubble .wa-name {
+  font-size: .68rem;
+  font-weight: 650;
+  margin-bottom: 3px;
+  color: #67e8f9;
+  font-family: var(--font-mono);
+}
+.wa-bubble.bot .wa-name { color: #a5b4fc; }
+.wa-bubble .wa-time {
+  display: block;
+  text-align: right;
+  font-size: .62rem;
+  opacity: .55;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+}
+.wa-bubble img.wa-preview {
+  display: block;
+  max-width: 100%;
+  width: min(280px, 100%);
+  border-radius: 10px;
+  margin: 4px 0;
+  border: 1px solid rgba(255,255,255,.08);
+  background: #000;
+}
+.wa-bubble .wa-err { color: #fb7185; font-size: .78rem; }
+.wa-compose {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid rgba(34, 211, 238, .18);
+  background: rgba(4, 10, 18, .9);
+}
+.wa-prefix {
+  opacity: .7; font-size: .85rem; min-width: 1ch;
+}
+.wa-input {
+  flex: 1;
+  background: rgba(255,255,255,.04);
+  border: 1px solid rgba(34, 211, 238, .22);
+  border-radius: 999px;
+  padding: 10px 14px;
+  color: inherit;
+  outline: none;
+}
+.wa-input:focus { border-color: rgba(34, 211, 238, .55); box-shadow: 0 0 0 3px rgba(34, 211, 238, .12); }
+
 .chart3d-wrap {
   margin-top: 12px;
   text-align: center;

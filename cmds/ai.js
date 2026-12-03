@@ -577,7 +577,7 @@ module.exports = {
     aliases: ["ai"],
     cooldown: 3,
     description: "Berbincang atau menganalisis gambar bersama Esdeath AI dengan ekspresi stiker",
-    usage: "esdeath <pesan>, kirim gambar dengan command, atau balas jawaban Esdeath",
+    usage: "esdeath <pesan> (bisa tanpa prefix), kirim gambar, atau balas jawaban Esdeath",
     category: "AI",
     price: 0,
     role: 0,

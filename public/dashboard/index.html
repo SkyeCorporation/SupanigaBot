@@ -260,18 +260,33 @@
           <p class="console-note mono">Sesi WhatsApp, file .env, database, .git, dan node_modules dilindungi dan tidak ditampilkan. File JavaScript dan JSON diperiksa sintaksnya sebelum disimpan.</p>
         </article>
 
-        <!-- ALPHA TESTER -->
-        <article class="card glass span-12 reveal" id="alphaCard">
+        <!-- ALPHA TESTER — cyber WA group lab -->
+        <article class="card glass span-12 reveal alpha-lab" id="alphaCard">
           <div class="card-head">
-            <h3>Alpha Tester</h3>
-            <span class="mono tag">ID 0 · Admin-Tester · Lv 999</span>
+            <h3>Alpha Lab // SEC</h3>
+            <span class="mono tag">GRP · encrypted · ID0 Admin-Tester</span>
           </div>
-          <p class="hero-sub">Uji command bot sebagai akun virtual Admin-Tester (role admin). Hasil ditampilkan di bawah tanpa mengirim ke WhatsApp.</p>
-          <div class="alpha-row">
-            <input id="alphaInput" class="shell-input mono" type="text" placeholder=".menu  atau  status  atau  c gi" autocomplete="off" />
-            <button class="btn btn-primary sm" id="alphaRun" type="button">Jalankan</button>
+          <div class="wa-group">
+            <header class="wa-header">
+              <div class="wa-avatar">AL</div>
+              <div class="wa-meta">
+                <div class="wa-title">Alpha Lab // SEC</div>
+                <div class="wa-sub mono">3 participants · end-to-end simulated · Admin-Tester #0 Lv999</div>
+              </div>
+              <div class="wa-badges mono">
+                <span class="wa-badge">E2E</span>
+                <span class="wa-badge warn">SANDBOX</span>
+              </div>
+            </header>
+            <div class="wa-stream" id="alphaStream" aria-live="polite">
+              <div class="wa-sys mono">session opened · commands run as Admin-Tester · attachments mirror via ImgBB</div>
+            </div>
+            <div class="wa-compose">
+              <span class="wa-prefix mono" id="alphaPrefix">.</span>
+              <input id="alphaInput" class="wa-input mono" type="text" placeholder="status · z · whois 1 · c gi · esdeath halo" autocomplete="off" />
+              <button class="btn btn-primary sm" id="alphaRun" type="button">Kirim</button>
+            </div>
           </div>
-          <pre id="alphaOut" class="alpha-out mono" hidden></pre>
         </article>
 
         <!-- COMMANDS -->

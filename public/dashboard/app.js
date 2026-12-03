@@ -308,26 +308,55 @@
   });
   $("#shellClear")?.addEventListener("click", () => { $("#shellOutput").innerHTML = ""; });
 
-  // Alpha Tester
+  // Alpha Lab — cyber WA group command tester
+  function alphaTime() {
+    return new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+  function alphaAppend(html) {
+    const stream = $("#alphaStream");
+    if (!stream) return;
+    stream.insertAdjacentHTML("beforeend", html);
+    stream.scrollTop = stream.scrollHeight;
+  }
+  function alphaBubble(side, name, bodyHtml) {
+    return `<div class="wa-bubble ${side}"><div class="wa-name">${esc(name)}</div>${bodyHtml}<span class="wa-time">${alphaTime()}</span></div>`;
+  }
   $("#alphaRun")?.addEventListener("click", async () => {
     const input = $("#alphaInput");
-    const out = $("#alphaOut");
     const cmd = (input?.value || "").trim();
     if (!cmd) return toast("Isi command dulu");
-    out.hidden = false;
-    out.textContent = "Menjalankan…";
+    alphaAppend(alphaBubble("me", "Admin-Tester", `<div>${esc(cmd)}</div>`));
+    input.value = "";
+    alphaAppend(`<div class="wa-sys mono">exec · sandbox · ${esc(cmd.slice(0, 48))}</div>`);
     try {
       const r = await api("/api/alpha-test", { method: "POST", body: JSON.stringify({ command: cmd }) });
-      if (!r.ok) { out.textContent = "Error: " + (r.data?.error || r.status); return; }
-      const lines = (r.data.replies || []).map((x) => {
-        if (x.type === "text") return x.text;
-        if (x.type === "image") return "[GAMBAR] " + (x.caption || "");
-        if (x.type === "sticker") return "[STICKER]";
-        return JSON.stringify(x);
-      });
-      out.textContent = lines.length ? lines.join("\n\n") : "(tidak ada balasan teks)";
+      if (!r.ok) {
+        alphaAppend(alphaBubble("bot", "Penguin", `<div class="wa-err">${esc(r.data?.error || `HTTP ${r.status}`)}</div>`));
+        return;
+      }
+      const replies = r.data.replies || [];
+      if (!replies.length) {
+        alphaAppend(alphaBubble("bot", "Penguin", `<div class="muted">(tidak ada balasan)</div>`));
+        return;
+      }
+      for (const x of replies) {
+        if (x.type === "text") {
+          alphaAppend(alphaBubble("bot", "Penguin", `<div>${esc(x.text || "")}</div>`));
+        } else if (x.type === "image") {
+          if (x.url) {
+            const cap = x.caption ? `<div>${esc(x.caption)}</div>` : "";
+            alphaAppend(alphaBubble("bot", "Penguin", `<img class="wa-preview" src="${esc(x.url)}" alt="preview" loading="lazy" />${cap}`));
+          } else {
+            alphaAppend(alphaBubble("bot", "Penguin", `<div class="wa-err">gambar: ${esc(x.error || "tidak ada preview")}</div>`));
+          }
+        } else if (x.type === "sticker") {
+          alphaAppend(alphaBubble("bot", "Penguin", `<div>[sticker]</div>`));
+        } else {
+          alphaAppend(alphaBubble("bot", "Penguin", `<div>${esc(String(x.data || JSON.stringify(x)))}</div>`));
+        }
+      }
     } catch (e) {
-      out.textContent = "Gagal: " + e.message;
+      alphaAppend(alphaBubble("bot", "Penguin", `<div class="wa-err">${esc(e.message)}</div>`));
     }
   });
   $("#alphaInput")?.addEventListener("keydown", (e) => { if (e.key === "Enter") $("#alphaRun")?.click(); });

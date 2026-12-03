@@ -76,8 +76,17 @@ export async function handleMessage(sock, msg) {
   const content = normalizeMessageContent(msg.message);
   const text = getText(content).trim();
   const prefix = config.prefix;
-  const isCommand = text.startsWith(prefix);
-  const body = isCommand ? text.slice(prefix.length).trim() : "";
+  // Esdeath bisa dipanggil tanpa prefix: "esdeath <prompt>" / "Esdeath <prompt>"
+  const esdeathBare = !text.startsWith(prefix) && /^esdeath(?:\s|$)/i.test(text);
+  const isCommand = text.startsWith(prefix) || esdeathBare;
+  let body = "";
+  if (esdeathBare) {
+    body = text.replace(/^esdeath\s*/i, "").trim();
+    // Nama command tetap "esdeath"; sisa teks jadi args (boleh kosong untuk prompt media saja)
+    body = body ? `esdeath ${body}` : "esdeath";
+  } else if (text.startsWith(prefix)) {
+    body = text.slice(prefix.length).trim();
+  }
   if (isCommand && !body) return;
   const [rawName, ...args] = body ? body.split(/\s+/) : [];
   const commandName = rawName?.toLowerCase();

@@ -268,30 +268,54 @@ export function startWeb() {
     res.json({ ok: true, total, commands: publicCommands() });
   });
 
-  // Alpha Tester: jalankan command sebagai user virtual Admin-Tester (ID 0, role admin)
+  // Alpha Tester: uji command sebagai Admin-Tester di chat grup virtual (preview ImgBB untuk attachment)
   app.post("/api/alpha-test", requireAuth, requireSameOrigin, async (req, res) => {
     try {
       const raw = String(req.body?.command || "").trim();
       if (!raw) return res.status(400).json({ ok: false, error: "Command kosong" });
       const prefix = config.prefix || ".";
-      const body = raw.startsWith(prefix) ? raw.slice(prefix.length).trim() : raw;
+      // Dukung "esdeath ..." tanpa prefix di tester
+      let body = raw;
+      if (/^esdeath(?:\s|$)/i.test(raw) && !raw.startsWith(prefix)) {
+        const rest = raw.replace(/^esdeath\s*/i, "").trim();
+        body = rest ? `esdeath ${rest}` : "esdeath";
+      } else if (raw.startsWith(prefix)) {
+        body = raw.slice(prefix.length).trim();
+      }
       const [name, ...args] = body.split(/\s+/);
       const { commands } = await import("./commands.js");
       const command = commands.get(String(name || "").toLowerCase());
       if (!command) return res.json({ ok: false, error: `Command "${name}" tidak ditemukan` });
 
+      const { uploadToImgbb } = await import("./imgbb.js");
       const replies = [];
+
+      async function pushImage(image, caption) {
+        const up = await uploadToImgbb(image);
+        if (up.ok) {
+          replies.push({ type: "image", url: up.url, thumb: up.thumb || up.url, caption: caption || "" });
+        } else {
+          replies.push({ type: "image", caption: caption || "(gambar)", error: up.error || "gagal upload ImgBB" });
+        }
+      }
+
       const mockApi = {
         reply: async (content) => {
           if (typeof content === "string") replies.push({ type: "text", text: content });
-          else if (content && content.image) replies.push({ type: "image", caption: content.caption || "(gambar status)" });
-          else if (content && content.sticker) replies.push({ type: "sticker" });
-          else replies.push({ type: "other", data: content });
+          else if (content && content.image) await pushImage(content.image, content.caption || "");
+          else if (content && content.sticker) replies.push({ type: "sticker", text: "(sticker)" });
+          else if (content && typeof content === "object") replies.push({ type: "other", data: String(content.text || content) });
+          else replies.push({ type: "other", data: String(content) });
           return { key: { id: "alpha-" + Date.now() } };
         },
-        sendMessage: async (c) => mockApi.reply(c),
+        sendMessage: async (c) => {
+          if (c && c.image) await pushImage(c.image, c.caption || "");
+          else return mockApi.reply(c);
+          return { key: { id: "alpha-" + Date.now() } };
+        },
         typing: async () => {},
         profilePictureUrl: async () => null,
+        downloadMedia: async () => null,
       };
       const virtualUser = {
         userID: 0,
@@ -304,25 +328,30 @@ export function startWeb() {
         status: { banned: false },
       };
       const event = {
-        chatJid: "alpha@s.whatsapp.net",
+        chatJid: "120363alpha@g.us",
         senderNumber: "0",
         senderName: "Admin-Tester",
-        isGroup: false,
-        body: raw,
+        isGroup: true,
+        body: raw.startsWith(prefix) ? raw : (prefix + body),
       };
       await command.onStart({
         api: mockApi,
         event,
         args,
         user: virtualUser,
-        group: null,
+        group: { groupID: event.chatJid, groupName: "Alpha Lab // SEC", gid: 0, status: { regist: true, banned: false } },
         role: 3,
         config,
         prefix,
         commandName: command.config.name,
         usersData,
         groupsData,
-        utils: { normalizeNumber: (n) => String(n || "").replace(/\D/g, ""), ROLE_NAMES: { 0: "User", 1: "Premium", 2: "Moderator Bot", 3: "Admin Bot" } },
+        commands: (await import("./commands.js")).commandList,
+        utils: {
+          normalizeNumber: (n) => String(n || "").replace(/\D/g, ""),
+          ROLE_NAMES: { 0: "User", 1: "Premium", 2: "Moderator Bot", 3: "Admin Bot" },
+          uptime: () => process.uptime() * 1000,
+        },
       });
       res.json({ ok: true, command: command.config.name, replies });
     } catch (error) {

@@ -2,14 +2,12 @@
   "project": "Supaniga MX's Penguin",
   "version": "1.0.0 Pro",
   "codename": "PenguinEsdeath",
-  "updatedAt": "2026-12-02",
+  "updatedAt": "2026-12-03",
   "updates": [
-    "Perbaikan login dashboard: token Bearer + cookie proxy-safe (fix tidak bisa login)",
-    "Alpha Tester di dashboard (Admin-Tester ID 0 / Lv 999)",
-    "status, whois, dan .z hanya mengirim gambar tanpa caption",
-    "Command .c gi — informasi grup formal tanpa emot",
-    "Command .rhist — hapus riwayat Esdeath AI per nomor",
-    "Esdeath Luxion agentic: shell, baca/tulis/pindah file, coding loop hingga selesai",
-    "Logo penguin glossy + grafik 3D dinamis di admin"
+    "Esdeath bisa dipanggil tanpa prefix: esdeath <prompt> / Esdeath <prompt>",
+    "Alpha Lab: tester bergaya grup WhatsApp cyber-sec + preview ImgBB untuk status/z/whois",
+    "Command .imgup — upload gambar ke ImgBB",
+    "Perbaikan login dashboard (token + cookie proxy-safe)",
+    "status, whois, .z hanya gambar; .c gi; .rhist; agentic Luxion (shell/file/coding loop)"
   ]
 }
