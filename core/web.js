@@ -291,11 +291,36 @@ export function startWeb() {
       const replies = [];
 
       async function pushImage(image, caption) {
-        const up = await uploadToImgbb(image);
-        if (up.ok) {
-          replies.push({ type: "image", url: up.url, thumb: up.thumb || up.url, caption: caption || "" });
+        // Data URL selalu tersedia untuk preview di dashboard (tanpa bergantung jaringan ImgBB).
+        let dataUrl = "";
+        let buf = null;
+        try {
+          if (Buffer.isBuffer(image)) buf = image;
+          else if (image instanceof Uint8Array) buf = Buffer.from(image);
+          else if (typeof image === "string" && image.startsWith("data:")) dataUrl = image;
+          else if (image && image.data) buf = Buffer.isBuffer(image.data) ? image.data : Buffer.from(image.data);
+          if (buf?.length) {
+            const mime = buf[0] === 0x89 ? "image/png" : buf[0] === 0x47 ? "image/gif" : "image/jpeg";
+            dataUrl = `data:${mime};base64,${buf.toString("base64")}`;
+          }
+        } catch { /* ignore */ }
+
+        let remote = null;
+        try {
+          const up = await uploadToImgbb(buf || image);
+          if (up.ok) remote = { url: up.url, thumb: up.thumb || up.url };
+        } catch { /* ImgBB opsional */ }
+
+        if (dataUrl || remote?.url) {
+          replies.push({
+            type: "image",
+            dataUrl: dataUrl || undefined,
+            url: remote?.url || dataUrl,
+            thumb: remote?.thumb || dataUrl,
+            caption: caption || "",
+          });
         } else {
-          replies.push({ type: "image", caption: caption || "(gambar)", error: up.error || "gagal upload ImgBB" });
+          replies.push({ type: "image", caption: caption || "(gambar)", error: "Gagal membuat preview gambar" });
         }
       }
 

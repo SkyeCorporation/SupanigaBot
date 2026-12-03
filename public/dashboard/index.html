@@ -133,10 +133,17 @@
             <div class="gauge" data-key="ram"><svg viewBox="0 0 120 120"><circle class="g-track" cx="60" cy="60" r="50"/><circle class="g-bar" cx="60" cy="60" r="50"/></svg><div class="g-label"><b class="mono">0%</b><span>RAM</span></div></div>
             <div class="gauge" data-key="disk"><svg viewBox="0 0 120 120"><circle class="g-track" cx="60" cy="60" r="50"/><circle class="g-bar" cx="60" cy="60" r="50"/></svg><div class="g-label"><b class="mono">0%</b><span>Disk</span></div></div>
           </div>
+          <div class="chart-toolbar">
+            <span class="mono muted sm">CPU history</span>
+            <div class="chart-modes">
+              <button type="button" class="chart-mode-btn" id="chartMode2d">2D</button>
+              <button type="button" class="chart-mode-btn active" id="chartMode3d">3D</button>
+            </div>
+          </div>
           <canvas id="spark" class="spark" height="60"></canvas>
           <div class="chart3d-wrap">
-            <canvas id="chart3d" width="320" height="180"></canvas>
-            <p class="mono muted sm">Grafik 3D dinamis (CPU/RAM history)</p>
+            <canvas id="chart3d" width="640" height="200"></canvas>
+            <p class="mono muted sm" id="chart3dLabel">Grafik 3D dinamis (CPU history)</p>
           </div>
           <dl class="specs mono" id="specs"></dl>
         </article>
