@@ -67,6 +67,8 @@ async function toOpenAIMessages(body) {
   const messages = [];
   const system = (body.systemInstruction?.parts || []).map((part) => part.text || "").join("\n").trim();
   if (system) messages.push({ role: "system", content: system });
+  // Gemini function responses only contain the function name. Keep IDs in order
+  // so repeated calls to the same function in a loop map to their own response.
   const toolIds = new Map();
   let callIndex = 0;
 
@@ -76,7 +78,8 @@ async function toOpenAIMessages(body) {
     const toolResponses = parts.filter((part) => part.functionResponse);
     if (toolResponses.length) {
       for (const part of toolResponses) {
-        const callId = toolIds.get(part.functionResponse.name);
+        const ids = toolIds.get(part.functionResponse.name);
+        const callId = ids?.shift();
         if (callId) messages.push({ role: "tool", tool_call_id: callId, content: JSON.stringify(part.functionResponse.response || {}) });
       }
       continue;
@@ -87,8 +90,11 @@ async function toOpenAIMessages(body) {
     if (functionCalls.length && role === "assistant") {
       const tool_calls = functionCalls.map((part) => {
         const id = `call_${++callIndex}`;
-        toolIds.set(part.functionCall.name, id);
-        return { id, type: "function", function: { name: part.functionCall.name, arguments: JSON.stringify(part.functionCall.args || {}) } };
+        const name = part.functionCall.name;
+        const ids = toolIds.get(name) || [];
+        ids.push(id);
+        toolIds.set(name, ids);
+        return { id, type: "function", function: { name, arguments: JSON.stringify(part.functionCall.args || {}) } };
       });
       messages.push({ role: "assistant", ...(text ? { content: text } : { content: null }), tool_calls });
       continue;
