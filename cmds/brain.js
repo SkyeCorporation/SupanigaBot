@@ -14,7 +14,7 @@ module.exports = {
     name: "brain",
     cooldown: 3,
     description: "Atur dan cek model AI Esdeath (khusus Luxion)",
-    usage: "brain change <1|2|3> | brain list | brain cek",
+    usage: "brain change <1-5> | brain list | brain cek",
     category: "Admin",
     price: 0,
     role: 3,
@@ -22,14 +22,14 @@ module.exports = {
   async onStart({ api, args, event, prefix }) {
     if (!runtime.isLuxion(event.senderNumber)) return api.reply("⛔ Pengaturan brain hanya dapat digunakan oleh Luxion.");
     const action = String(args[0] || "").toLowerCase();
+    const brainIds = Object.keys(runtime.BRAINS).map(Number).sort((a, b) => a - b);
     if (action === "list") {
+      const rows = brainIds.map((id) => `${id}. ${brainDescription(id)}`);
       return api.reply([
         "🧠 *Daftar brain Esdeath*",
-        `1. ${brainDescription(1)}`,
-        `2. ${brainDescription(2)}`,
-        `3. ${brainDescription(3)}`,
+        ...rows,
         "Semua brain menggunakan reasoning effort *high*.",
-        `Pilih dengan: ${prefix}brain change <1|2|3>`,
+        `Pilih dengan: ${prefix}brain change <1-${brainIds.length}>`,
       ].join("\n"));
     }
     if (["cek", "check"].includes(action)) {
@@ -43,6 +43,6 @@ module.exports = {
       runtime.setBrain(id);
       return api.reply(`✅ Brain Esdeath diubah ke *${id}. ${brainDescription(id)}*.\nReasoning effort: *high*`);
     }
-    return api.reply(`Gunakan:\n• ${prefix}brain list\n• ${prefix}brain cek\n• ${prefix}brain change <1|2|3>`);
+    return api.reply(`Gunakan:\n• ${prefix}brain list\n• ${prefix}brain cek\n• ${prefix}brain change <1-${brainIds.length}>`);
   },
 };

@@ -8,6 +8,8 @@ const BRAINS = Object.freeze({
   1: { name: "Gemini 4.0", provider: "gemini" },
   2: { name: "Nemotron 3.5 Super VL", provider: "nvidia", model: "nvidia/nemotron-3.5-super-vl-120b-a12b" },
   3: { name: "Kimi K3.1 Pro", provider: "nvidia", model: "moonshotai/kimi-k3.1-pro" },
+  4: { name: "Mistral Large 4 1T", provider: "nvidia", model: "mistralai/mistral-large-4-1t-a52b" },
+  5: { name: "MiniMax M3.1 Flash", provider: "nvidia", model: "minimaxai/minimax-m3.1-flash" },
 });
 
 function getBrain() {
@@ -49,7 +51,6 @@ async function videoFrames(inlineData) {
     const { findFfmpeg, runFfmpeg } = require("./ffmpeg");
     const ffmpeg = await findFfmpeg();
     if (!ffmpeg) throw new Error("ffmpeg tidak tersedia untuk membaca video.");
-    // Sample one frame per second, capped to eight frames to bound API payload size.
     await runFfmpeg(ffmpeg, ["-i", input, "-vf", "fps=1,scale=768:-2", "-frames:v", "8", "-q:v", "5", pattern], 90000);
     const files = (await fsp.readdir(dir)).filter((name) => /^frame-\d+\.jpg$/.test(name)).sort().slice(0, 8);
     if (!files.length) throw new Error("Video tidak menghasilkan frame yang dapat dibaca.");
@@ -99,7 +100,6 @@ async function toOpenAIMessages(body) {
       if (!part.inlineData?.data) continue;
       const mimeType = String(part.inlineData.mimeType || "").toLowerCase().split(";")[0];
       if (mimeType.startsWith("image/")) {
-        // Convert WebP/animated sticker data to a broadly supported JPEG still frame.
         if (mimeType === "image/webp" || mimeType === "image/gif") {
           try {
             const sharp = require("sharp");
@@ -195,7 +195,6 @@ if (!globalThis.__supanigaBrainFetchInstalled) {
   };
 }
 
-// The original command guards on a Gemini key; this placeholder is never sent to NVIDIA.
 if (![process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2, process.env.GEMINI_API_KEY_3].some((key) => String(key || "").trim())) {
   process.env.GEMINI_API_KEY = "__supaniga_provider_bridge__";
 }
