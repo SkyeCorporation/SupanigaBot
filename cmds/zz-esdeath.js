@@ -2,9 +2,9 @@ const base = require("./ai.js");
 const runtime = require("./lib/brain-runtime.cjs");
 const { normalizeMessageContent } = require("baileys");
 
-// Coding and shell tools are only included by ai.js for Luxion. Add explicit
-// agent-loop guidance at the provider boundary so Gemini and every bridged
-// model receive the same instructions without changing the shared AI command.
+// The shared ai.js agent loop and tool declarations are used by every selected
+// provider. Add the same execution policy at the Gemini request boundary so it
+// also reaches NVIDIA/OpenAI-compatible brain modes through brain-runtime.cjs.
 if (!globalThis.__supanigaLuxionAgentPolicyInstalled) {
   globalThis.__supanigaLuxionAgentPolicyInstalled = true;
   const providerFetch = globalThis.fetch.bind(globalThis);
@@ -16,15 +16,15 @@ if (!globalThis.__supanigaLuxionAgentPolicyInstalled) {
 
     try {
       const body = JSON.parse(init.body);
-      // Coding/status function declarations are only attached for Luxion.
+      // The coding tools are only attached by ai.js for Luxion.
       if (body.tools?.some((group) => (group.functionDeclarations || []).length)) {
         const parts = body.systemInstruction?.parts || [];
         parts.push({ text: [
-          "AGENT MODE KHUSUS LUXION: Untuk permintaan coding atau perubahan project, kerjakan sungguhan dengan tools, jangan hanya memberi contoh atau instruksi.",
-          "Lakukan agent loop berulang: pahami struktur dengan list_path, baca file terkait dengan baca_file, rencanakan perubahan, tulis atau pindahkan file dengan tools yang tersedia, lalu periksa hasilnya dengan baca_file dan jalankan pemeriksaan/test yang relevan melalui jalankan_shell. Ulangi perbaikan dan pemeriksaan sampai selesai atau sampai jelas ada hambatan; jangan berhenti setelah hanya membaca atau menulis.",
-          "Gunakan path relatif terhadap root project dan tools file manager yang tersedia; hormati seluruh path yang dilindungi. Jangan mengklaim perubahan atau test berhasil jika belum dilakukan.",
-          "Shell hanya untuk pekerjaan project yang diminta Luxion dan pemeriksaan yang diperlukan. Jika memakai shell, balasan akhir kepada Luxion harus singkat dan hanya berisi hasil/kesimpulan shell yang relevan (misalnya test/syntax lulus atau gagal dan alasan ringkas), tanpa roleplay, pembukaan, atau penjelasan yang tidak terkait.",
-          "Untuk permintaan status/WHOIS, panggil lihat_status dengan user_id yang sesuai; jangan menggantinya dengan jawaban teks saja.",
+          "AGENTIC CODING MODE KHUSUS LUXION. Kamu memiliki tool list_path, baca_file, tulis_file, pindah_file, hapus_path, jalankan_shell, dan tool status/data yang tercantum. Gunakan tool sungguhan untuk mengerjakan permintaan, bukan hanya memberi contoh kode atau instruksi manual.",
+          "Kerjakan end-to-end dengan loop: jelajahi direktori/path yang relevan, baca file sebelum mengubahnya, rencanakan singkat, lakukan perubahan melalui tools, kemudian baca/cek ulang dan jalankan pemeriksaan atau test yang relevan lewat shell. Setelah hasil tool diterima, lanjutkan ke langkah berikutnya dan ulangi sampai pekerjaan selesai atau ada hambatan nyata. Jangan berhenti setelah satu tool call jika pekerjaan belum selesai; jangan mengarang hasil atau mengklaim test lulus tanpa menjalankannya.",
+          "Pilih shell kapan pun memang membantu memahami, mengubah, atau memverifikasi project. Jalankan command di root project, gunakan path project yang diminta, dan ikuti batas waktu/output shell serta perlindungan path yang sudah diterapkan aplikasi. Jangan meminta konfirmasi di antara langkah-langkah rutin dari permintaan Luxion.",
+          "Setelah memakai shell, balasan akhir kepada Luxion harus berupa kesimpulan singkat berdasarkan hasil command saja: sebutkan hasil pemeriksaan/test dan kegagalan atau hambatan jika ada. Jangan tempel seluruh stdout/stderr, command, atau log panjang ke chat. Jika ada perubahan file, sebutkan file yang diubah secara ringkas.",
+          "Untuk permintaan status atau WHOIS, panggil tool lihat_status dengan user_id yang sesuai agar kartu benar-benar dikirim; jangan hanya menjelaskan status dalam teks.",
         ].join(" ") });
         body.systemInstruction = { ...(body.systemInstruction || {}), parts };
         return providerFetch(input, { ...init, body: JSON.stringify(body) });
