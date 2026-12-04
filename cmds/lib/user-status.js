@@ -1,7 +1,4 @@
-/**
- * Kirim kartu status user (dipakai .status dan .whois).
- */
-const { renderProfileCard, formatMoney } = require("./profile-card");
+const { getAvatar } = require("./avatar-store.cjs");
 
 function roleName(user, config, normalizeNumber) {
   const inList = (list) => Array.isArray(list) && list.some((value) => normalizeNumber(value) === user.nomor);
@@ -14,7 +11,8 @@ async function sendStatusCard({ api, user, title, config, utils, roleLabel }) {
   const role = roleLabel || roleName(user, config, utils.normalizeNumber);
   await api.typing?.(true);
   try {
-    const avatarUrl = await api.profilePictureUrl(user.nomor).catch(() => null);
+    const customAvatar = await getAvatar(user.nomor).catch(() => null);
+    const avatarUrl = customAvatar || await api.profilePictureUrl(user.nomor).catch(() => null);
     const image = await renderProfileCard({
       name: user.nama,
       userID: user.userID,
@@ -26,11 +24,11 @@ async function sendStatusCard({ api, user, title, config, utils, roleLabel }) {
       avatarUrl,
       title,
     });
-    // Kirim hanya gambar kartu status, tanpa teks caption
     return await api.reply({ image });
   } finally {
     await api.typing?.(false);
   }
 }
 
+const { renderProfileCard } = require("./profile-card");
 module.exports = { sendStatusCard, roleName };
