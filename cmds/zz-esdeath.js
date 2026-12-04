@@ -1,5 +1,6 @@
 const base = require("./ai.js");
 const runtime = require("./lib/brain-runtime.cjs");
+const { normalizeMessageContent } = require("baileys");
 
 function ready(api) {
   const id = runtime.getBrain();
@@ -14,16 +15,35 @@ function ready(api) {
   return true;
 }
 
+function exposeStickerAsImage(event, key) {
+  const envelope = event[key];
+  if (!envelope?.message) return;
+  const content = normalizeMessageContent(envelope.message);
+  const sticker = content?.stickerMessage;
+  if (!sticker) return;
+  event[key] = {
+    ...envelope,
+    message: { imageMessage: { ...sticker, mimetype: "image/webp" } },
+  };
+}
+
+function prepareMedia(event) {
+  exposeStickerAsImage(event, "mediaMessage");
+  exposeStickerAsImage(event, "quotedMediaMessage");
+}
+
 module.exports = {
   ...base,
   config: { ...base.config, name: "esdeath", aliases: ["ai"] },
   hasPendingReply: (...args) => base.hasPendingReply?.(...args) || false,
   async onReply(payload) {
     if (!ready(payload.api)) return true;
+    prepareMedia(payload.event);
     return base.onReply(payload);
   },
   async onStart(payload) {
     if (!ready(payload.api)) return;
+    prepareMedia(payload.event);
     return base.onStart(payload);
   },
 };
