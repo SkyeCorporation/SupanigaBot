@@ -464,6 +464,59 @@ function startTyping(api) {
   };
 }
 
+
+/** Kartu ringkasan shell loop (khusus Luxion) — dikirim setelah jawaban AI. */
+async function renderShellLoopImage(shells, conclusion) {
+  const { svgToPng, esc, fontSafe, FONTS } = require("./lib/render");
+  const W = 1100;
+  const rows = [];
+  const maxShells = Math.min(shells.length, 8);
+  for (let i = 0; i < maxShells; i++) {
+    const s = shells[i];
+    const status = s.ok ? "OK" : "FAIL";
+    const cmd = fontSafe(s.command || "", 90, "(command)");
+    const out = fontSafe(String(s.output || "").replace(/\s+/g, " "), 100, "-");
+    const meta = `exit ${s.code ?? "?"} · ${s.durationMs ?? 0}ms · ${status}`;
+    rows.push({ cmd, out, meta, ok: !!s.ok });
+  }
+  const conc = fontSafe(String(conclusion || "").replace(/\s+/g, " "), 220, "Selesai.");
+  const rowH = 78;
+  const headerH = 100;
+  const concH = 110;
+  const H = headerH + rows.length * rowH + concH + 40;
+  let y = 88;
+  let body = "";
+  for (const r of rows) {
+    const color = r.ok ? "#3dff9a" : "#ff6b7a";
+    body += `<rect x="40" y="${y - 28}" width="${W - 80}" height="${rowH - 10}" rx="12" fill="#0d1a2e" stroke="${color}" stroke-opacity="0.45"/>`;
+    body += `<text x="58" y="${y}" font-family="${FONTS.mono}" font-size="18" fill="${color}">$ ${esc(r.cmd)}</text>`;
+    body += `<text x="58" y="${y + 24}" font-family="${FONTS.body}" font-size="15" fill="#9eb6d4">${esc(r.meta)}</text>`;
+    body += `<text x="58" y="${y + 44}" font-family="${FONTS.body}" font-size="14" fill="#c5d4e8">${esc(r.out)}</text>`;
+    y += rowH;
+  }
+  body += `<rect x="40" y="${y}" width="${W - 80}" height="${concH - 16}" rx="12" fill="#122033" stroke="#4da3ff" stroke-opacity="0.5"/>`;
+  body += `<text x="58" y="${y + 28}" font-family="${FONTS.display}" font-size="16" fill="#4da3ff">KESIMPULAN</text>`;
+  body += `<text x="58" y="${y + 56}" font-family="${FONTS.body}" font-size="18" fill="#e8f1ff">${esc(conc)}</text>`;
+  if (shells.length > maxShells) {
+    body += `<text x="58" y="${y + 82}" font-family="${FONTS.body}" font-size="13" fill="#7a93b0">+${shells.length - maxShells} command lain tidak ditampilkan</text>`;
+  }
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#060d18"/><stop offset="1" stop-color="#0a1628"/>
+    </linearGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#bg)"/>
+  <rect x="0" y="0" width="8" height="${H}" fill="#4da3ff"/>
+  <text x="40" y="42" font-family="${FONTS.display}" font-weight="700" font-size="26" fill="#4da3ff">ESDEATH AGENT · SHELL LOOP</text>
+  <text x="40" y="68" font-family="${FONTS.body}" font-size="15" fill="#7a93b0">${shells.length} command · khusus Luxion</text>
+  ${body}
+</svg>`;
+  return svgToPng(svg);
+}
+
+
 async function respond({ api, event, args = [] }) {
   if (!geminiKeys().length) return api.reply("Esdeath belum dikonfigurasi. Admin perlu mengisi GEMINI_API_KEY di environment hosting.");
 
@@ -507,7 +560,8 @@ async function respond({ api, event, args = [] }) {
     };
     if (isLuxion) body.tools = [{ functionDeclarations: LUXION_TOOLS }];
     let result = await callGemini(body);
-    // Mode agentic khusus Luxion: jalankan function call sampai model memberi jawaban teks.
+    // Mode agentic khusus Luxion (semua brain): tool loop + catat shell untuk kartu gambar.
+    const shellLog = [];
     for (let round = 0; isLuxion && round < MAX_AGENT_ROUNDS; round++) {
       const parts = result.candidates?.[0]?.content?.parts || [];
       const calls = parts.filter((part) => part.functionCall);
@@ -522,6 +576,15 @@ async function respond({ api, event, args = [] }) {
           output = { ok: false, error: errorDetail(error) };
         }
         console.log(`[esdeath] Agent tool ${functionCall.name} → ${output.ok ? "ok" : output.error}`);
+        if (functionCall.name === "jalankan_shell") {
+          shellLog.push({
+            command: String(functionCall.args?.command || "").slice(0, 300),
+            ok: !!output.ok,
+            code: output.code,
+            durationMs: output.durationMs,
+            output: String(output.output || output.error || "").slice(0, 400),
+          });
+        }
         responses.push({ functionResponse: { name: functionCall.name, response: output } });
       }
       body.contents.push({ role: "user", parts: responses });
@@ -545,6 +608,18 @@ async function respond({ api, event, args = [] }) {
       pruneReplies();
       if (pendingReplies.size >= 300) pendingReplies.delete(pendingReplies.keys().next().value);
       pendingReplies.set(`${replyChat(event.chatJid)}:${event.senderNumber}:${messageId}`, { expiresAt: Date.now() + REPLY_TTL_MS });
+    }
+
+    // Setelah respon AI: kartu gambar shell loop + kesimpulan (hanya Luxion)
+    if (isLuxion && shellLog.length) {
+      try {
+        const png = await renderShellLoopImage(shellLog, answer);
+        await api.sendMessage({ image: png, caption: "Esdeath · shell loop & kesimpulan" });
+      } catch (error) {
+        console.warn(`[esdeath] Gagal kirim kartu shell loop: ${errorDetail(error)}`);
+        const lines = shellLog.map((s, i) => `${i + 1}. ${s.ok ? "OK" : "FAIL"} · ${s.command}`).join("\n");
+        await api.reply(`📋 *Shell loop*\n${lines}\n\n*Kesimpulan:* ${answer.slice(0, 500)}`).catch(() => {});
+      }
     }
 
     const expression = matchExpression(tag, answer, expressions);
