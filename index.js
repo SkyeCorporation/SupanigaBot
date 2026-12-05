@@ -14,6 +14,7 @@ import { loadCommands } from "./core/commands.js";
 import { startWeb } from "./core/web.js";
 import { startBot } from "./core/bot.js";
 import { startFacebook } from "./core/facebook.js";
+import { pushError } from "./core/errorLog.js";
 
 installConsole();
 
@@ -38,5 +39,11 @@ startWeb();
 startBot().catch((err) => log.error(`Gagal memulai bot: ${err.message}`));
 startFacebook().catch((err) => log.error(`[FB] Gagal memulai: ${err?.message || err}`));
 
-process.on("unhandledRejection", (err) => log.error(`Unhandled: ${err?.message || err}`));
-process.on("uncaughtException", (err) => log.error(`Uncaught: ${err?.message || err}`));
+process.on("unhandledRejection", (err) => {
+  pushError(err, { code: "UNHANDLED_REJECTION", source: "process.unhandledRejection" });
+  log.error(`Unhandled: ${err?.message || err}`);
+});
+process.on("uncaughtException", (err) => {
+  pushError(err, { code: "UNCAUGHT_EXCEPTION", source: "process.uncaughtException" });
+  log.error(`Uncaught: ${err?.message || err}`);
+});

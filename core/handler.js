@@ -10,6 +10,7 @@ import { resolveNumber, numberToJid, normalizeNumber, maskNumber } from "./numbe
 import { getRoleLevel, shouldRespond, hasPermission, ROLE_NAMES } from "./permissions.js";
 import { state, bus } from "./state.js";
 import { EXP_PER_COMMAND, EXP_PER_MESSAGE, MESSAGE_EXP_COOLDOWN_MS, randomMessageMoney } from "./level.js";
+import { readErrors, clearErrors, formatEsdeathErrorReport } from "./errorLog.js";
 
 const cooldowns = new Map();
 const messageExpAt = new Map();
@@ -140,6 +141,29 @@ export async function handleMessage(sock, msg) {
   if (!allow.ok) return;
 
   const api = createApi(sock, msg, chatJid);
+
+  // Notifikasi error ke admin/Luxion (chat pribadi bot ATAU grup yang sudah regist)
+  if (roleLevel >= 2) {
+    const inRegisteredGroup = isGroup && !!group?.status?.regist && !group?.status?.banned;
+    const inPrivate = !isGroup;
+    if (inPrivate || inRegisteredGroup) {
+      try {
+        const pendingErrors = readErrors();
+        if (pendingErrors.length) {
+          const isLuxion = /6285243751428$/.test(String(nomor || "").replace(/\D/g, ""));
+          const report = formatEsdeathErrorReport(pendingErrors, { isLuxion });
+          if (report) {
+            await api.reply(report).catch(() => {});
+            clearErrors();
+            log.system(`Notifikasi ${pendingErrors.length} error dikirim ke ${isLuxion ? "Luxion" : "admin"} · logError.json dikosongkan`);
+          }
+        }
+      } catch (error) {
+        log.warn(`Gagal kirim notifikasi error: ${error?.message || error}`);
+      }
+    }
+  }
+
   const quotedMessageId = ctx?.stanzaId || null;
   const currentMedia = mediaEnvelope(msg.message, msg.key);
   const quotedMedia = ctx?.quotedMessage && quotedMessageId

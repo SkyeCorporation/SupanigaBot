@@ -12,3 +12,5 @@ tmp/
 
 # Facebook Messenger appstate (rahasia)
 cookieFB.json
+logError.json
+logError.json.tmp

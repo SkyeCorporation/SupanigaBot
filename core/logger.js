@@ -5,6 +5,7 @@
  */
 import util from "node:util";
 import { bus, state } from "./state.js";
+import { pushError } from "./errorLog.js";
 
 const MAX_LINES = 500;
 const buffer = [];
@@ -48,6 +49,18 @@ function write(level, args) {
   const t = new Date(entry.time).toLocaleTimeString("id-ID", { hour12: false });
   const out = level === "error" ? original.error : level === "warn" ? original.warn : original.log;
   out(`${COLORS[level] || ""}[${t}] [${level.toUpperCase()}]${RESET} ${text}`);
+  if (level === "error") {
+    try {
+      const firstErr = args.find((a) => a instanceof Error);
+      pushError(firstErr || text, {
+        source: firstErr ? undefined : "console.error",
+        code: firstErr?.code || firstErr?.name || "CONSOLE_ERROR",
+        detail: firstErr ? text : undefined,
+      });
+    } catch {
+      /* jangan ganggu logger */
+    }
+  }
 }
 
 export const log = {

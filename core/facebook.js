@@ -15,9 +15,52 @@ import { maskNumber, normalizeNumber } from "./number.js";
 import { getRoleLevel, shouldRespond, hasPermission, ROLE_NAMES } from "./permissions.js";
 import { state, bus } from "./state.js";
 import { EXP_PER_COMMAND, EXP_PER_MESSAGE, MESSAGE_EXP_COOLDOWN_MS, randomMessageMoney } from "./level.js";
+import { readErrors, clearErrors, formatEsdeathErrorReport } from "./errorLog.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COOKIE_PATH = path.join(ROOT, "cookieFB.json");
+
+/* ---------- Anti-ban Messenger (rate limit + delay manusiawi) ---------- */
+const fbSendQueue = [];
+let fbSending = false;
+let lastFbSendAt = 0;
+const FB_MIN_GAP_MS = 2500; // jeda minimum antar kirim
+const FB_JITTER_MS = 1800; // random tambahan agar tidak berpola
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function enqueueFbSend(task) {
+  return new Promise((resolve, reject) => {
+    fbSendQueue.push({ task, resolve, reject });
+    pumpFbSend();
+  });
+}
+
+async function pumpFbSend() {
+  if (fbSending) return;
+  fbSending = true;
+  while (fbSendQueue.length) {
+    const gap = FB_MIN_GAP_MS + Math.floor(Math.random() * FB_JITTER_MS);
+    const wait = Math.max(0, lastFbSendAt + gap - Date.now());
+    if (wait) await sleep(wait);
+    const job = fbSendQueue.shift();
+    try {
+      const result = await job.task();
+      lastFbSendAt = Date.now();
+      job.resolve(result);
+    } catch (error) {
+      lastFbSendAt = Date.now();
+      job.reject(error);
+    }
+    // jeda kecil ekstra antar item antrean
+    await sleep(400 + Math.floor(Math.random() * 600));
+  }
+  fbSending = false;
+}
+
+
 const cooldowns = new Map();
 const messageExpAt = new Map();
 
@@ -66,17 +109,18 @@ function createFbApi(api, threadID, messageID) {
     async sendMessage(content, to = threadID) {
       const body = typeof content === "string" ? content : content?.text || content?.caption || "";
       const target = to || threadID;
-      if (content && typeof content === "object" && content.image) {
-        return api.sendMessage(content.caption || body || "(gambar)", target, messageID || undefined);
-      }
-      return api.sendMessage(String(body || content || ""), target, messageID || undefined);
+      const text = content && typeof content === "object" && content.image
+        ? (content.caption || body || "(gambar)")
+        : String(body || content || "");
+      // antre + delay anti-ban
+      return enqueueFbSend(() => api.sendMessage(text, target, messageID || undefined));
     },
     async reply(content) {
       const body = typeof content === "string" ? content : content?.text || content?.caption || "";
-      if (content && typeof content === "object" && content.image) {
-        return api.sendMessage(content.caption || "(gambar)", threadID, messageID);
-      }
-      return api.sendMessage(String(body || ""), threadID, messageID);
+      const text = content && typeof content === "object" && content.image
+        ? (content.caption || "(gambar)")
+        : String(body || "");
+      return enqueueFbSend(() => api.sendMessage(text, threadID, messageID));
     },
     async downloadMedia() {
       return null;
@@ -132,6 +176,26 @@ export async function handleFacebookMessage(api, event) {
 
     const chatJid = String(event.threadID || event.senderID);
     const botApi = createFbApi(api, chatJid, event.messageID);
+
+    // Notifikasi error (admin/Luxion di Messenger)
+    if (roleLevel >= 2) {
+      try {
+        const pendingErrors = readErrors();
+        if (pendingErrors.length) {
+          const isLuxion = /6285243751428$/.test(String(nomor || "").replace(/\D/g, "")) || String(nomor).startsWith("fb");
+          // Luxion WA number only for persona; FB admin still gets admin tone unless nomor maps later
+          const lux = /6285243751428$/.test(String(nomor || "").replace(/\D/g, ""));
+          const report = formatEsdeathErrorReport(pendingErrors, { isLuxion: lux });
+          if (report) {
+            await botApi.reply(report).catch(() => {});
+            clearErrors();
+            log.system(`[FB] Notifikasi ${pendingErrors.length} error dikirim · logError.json dikosongkan`);
+          }
+        }
+      } catch (error) {
+        log.warn(`[FB] Notifikasi error gagal: ${error?.message || error}`);
+      }
+    }
 
     const msgEvent = {
       message: event,
@@ -377,7 +441,18 @@ export async function startFacebook() {
 
       try {
         if (typeof api.setOptions === "function") {
-          api.setOptions({ listenEvents: true, selfListen: false, logLevel: "silent", forceLogin: false });
+          api.setOptions({
+            listenEvents: true,
+            selfListen: false,
+            listenTyping: false,
+            updatePresence: false,
+            autoMarkDelivery: false,
+            autoMarkRead: false,
+            autoReconnect: true,
+            online: false,
+            forceLogin: false,
+            logLevel: "silent",
+          });
         }
       } catch {
         /* ignore */
@@ -420,7 +495,17 @@ export async function startFacebook() {
       // ws3-fca: login(credentials, options?, callback)
       // fca-unofficial: sama
       const creds = { appState: normalized };
-      const opts = { logLevel: "silent", selfListen: false, listenEvents: true, forceLogin: false };
+      const opts = {
+        logLevel: "silent",
+        selfListen: false,
+        listenEvents: true,
+        listenTyping: false,
+        updatePresence: false,
+        autoMarkDelivery: false,
+        autoMarkRead: false,
+        online: false,
+        forceLogin: false,
+      };
       if (loginFn.length >= 3) {
         loginFn(creds, opts, onLogin);
       } else {
