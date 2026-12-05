@@ -76,13 +76,43 @@ export async function handleMessage(sock, msg) {
   const content = normalizeMessageContent(msg.message);
   const text = getText(content).trim();
   const prefix = config.prefix;
-  // Esdeath bisa dipanggil tanpa prefix: "esdeath <prompt>" / "Esdeath <prompt>"
+  const isGroup = chatJid.endsWith("@g.us");
+  const groupMeta = isGroup ? await getGroupMeta(sock, chatJid) : null;
+  const ctx = getContextInfo(content);
+
+  // Respond to a real WhatsApp mention of this bot anywhere in the message,
+  // not just when the text starts with the bot's name. Resolve LID/PN mentions
+  // through Baileys and group metadata so alternate JIDs work as well.
+  const botNumbers = new Set([
+    normalizeNumber(sock.user?.id),
+    normalizeNumber(sock.user?.phoneNumber),
+    normalizeNumber(sock.user?.jid),
+  ].filter(Boolean));
+  const botJids = new Set([sock.user?.id, sock.user?.lid, sock.user?.phoneNumber, sock.user?.jid].filter(Boolean));
+  let mentionedBot = false;
+  for (const jid of ctx?.mentionedJid || []) {
+    if (botJids.has(jid)) {
+      mentionedBot = true;
+      break;
+    }
+    const mentionNumber = await resolveNumber(sock, jid, { groupMeta });
+    if (mentionNumber && botNumbers.has(mentionNumber)) {
+      mentionedBot = true;
+      break;
+    }
+  }
+
+  // Esdeath can be called without prefix, or by mentioning the bot anywhere
+  // in a regular message. Explicit prefixed commands retain normal routing.
   const esdeathBare = !text.startsWith(prefix) && /^esdeath(?:\s|$)/i.test(text);
-  const isCommand = text.startsWith(prefix) || esdeathBare;
+  const mentionCall = !text.startsWith(prefix) && !esdeathBare && mentionedBot;
+  const isCommand = text.startsWith(prefix) || esdeathBare || mentionCall;
   let body = "";
-  if (esdeathBare) {
+  if (mentionCall) {
+    const prompt = text.replace(/@\d+/g, " ").replace(/\s+/g, " ").trim();
+    body = prompt ? `esdeath ${prompt}` : "esdeath";
+  } else if (esdeathBare) {
     body = text.replace(/^esdeath\s*/i, "").trim();
-    // Nama command tetap "esdeath"; sisa teks jadi args (boleh kosong untuk prompt media saja)
     body = body ? `esdeath ${body}` : "esdeath";
   } else if (text.startsWith(prefix)) {
     body = text.slice(prefix.length).trim();
@@ -91,8 +121,6 @@ export async function handleMessage(sock, msg) {
   const [rawName, ...args] = body ? body.split(/\s+/) : [];
   const commandName = rawName?.toLowerCase();
 
-  const isGroup = chatJid.endsWith("@g.us");
-  const groupMeta = isGroup ? await getGroupMeta(sock, chatJid) : null;
   const senderJid = isGroup ? msg.key.participant : chatJid;
   const senderAlt = isGroup ? msg.key.participantAlt : msg.key.remoteJidAlt;
   const nomor = await resolveNumber(sock, senderJid, { alt: senderAlt, groupMeta });
@@ -111,7 +139,6 @@ export async function handleMessage(sock, msg) {
   const allow = shouldRespond({ roleLevel, user, group, isGroup });
   if (!allow.ok) return;
 
-  const ctx = getContextInfo(content);
   const api = createApi(sock, msg, chatJid);
   const quotedMessageId = ctx?.stanzaId || null;
   const currentMedia = mediaEnvelope(msg.message, msg.key);
