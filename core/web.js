@@ -416,6 +416,82 @@ export function startWeb() {
     }
   });
 
+
+  // Tambah/kurang saldo by userID (bot id). Tidak mengubah skema DB / UI dashboard.
+  // Contoh: GET /api/addMoney?botid=1&add=5
+  //         GET /api/addMoney?botid=1&sub=5  (atau &kurang=5)
+  // Auth: header/query key = MONEY_API_KEY / ADD_MONEY_KEY, atau sesi dashboard.
+  async function handleAddMoney(req, res) {
+    try {
+      const envKey = String(process.env.MONEY_API_KEY || process.env.ADD_MONEY_KEY || "").trim();
+      const provided = String(req.query.key || req.headers["x-api-key"] || req.body?.key || "").trim();
+      const allowed = envKey ? provided === envKey : isAuthed(req);
+      if (!allowed) {
+        return res.status(401).json({
+          ok: false,
+          error: envKey
+            ? "Unauthorized. Sertakan key=... (MONEY_API_KEY) atau header x-api-key."
+            : "Unauthorized. Login dashboard atau set MONEY_API_KEY di environment.",
+        });
+      }
+
+      const botid = Number(req.query.botid ?? req.query.id ?? req.body?.botid ?? req.body?.id);
+      if (!Number.isInteger(botid) || botid < 1) {
+        return res.status(400).json({ ok: false, error: "botid wajib bilangan bulat >= 1 (contoh: botid=1)." });
+      }
+
+      const rawAdd = req.query.add ?? req.body?.add;
+      const rawSub = req.query.sub ?? req.query.kurang ?? req.body?.sub ?? req.body?.kurang;
+      const hasAdd = rawAdd !== undefined && rawAdd !== null && String(rawAdd).trim() !== "";
+      const hasSub = rawSub !== undefined && rawSub !== null && String(rawSub).trim() !== "";
+      if (hasAdd === hasSub) {
+        return res.status(400).json({
+          ok: false,
+          error: "Pakai salah satu: add=... untuk menambah, atau sub=/kurang= untuk mengurangi.",
+        });
+      }
+
+      const amount = Number(hasAdd ? rawAdd : rawSub);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        return res.status(400).json({ ok: false, error: "Nilai add/sub harus angka lebih dari 0." });
+      }
+
+      const user = await usersData.getByID(botid);
+      if (!user) {
+        return res.status(404).json({ ok: false, error: `User dengan botid/userID ${botid} tidak ditemukan.` });
+      }
+
+      const updated = hasAdd
+        ? await usersData.addMoney(user.nomor, amount)
+        : await usersData.subtractMoney(user.nomor, amount);
+
+      return res.json({
+        ok: true,
+        action: hasAdd ? "add" : "sub",
+        amount,
+        botid: updated.userID,
+        nomor: updated.nomor,
+        nama: updated.nama,
+        money: updated.money,
+        before: user.money,
+      });
+    } catch (error) {
+      const code = error.code || "";
+      if (code === "INSUFFICIENT_FUNDS") {
+        return res.status(400).json({ ok: false, error: "Saldo tidak mencukupi.", code });
+      }
+      if (code === "INVALID_AMOUNT") {
+        return res.status(400).json({ ok: false, error: error.message || "Jumlah tidak valid.", code });
+      }
+      log.error(`addMoney API: ${error.message || error}`);
+      return res.status(500).json({ ok: false, error: error.message || "Gagal mengubah saldo." });
+    }
+  }
+  app.get("/api/addMoney", handleAddMoney);
+  app.get("/api/addmoney", handleAddMoney);
+  app.post("/api/addMoney", handleAddMoney);
+  app.post("/api/addmoney", handleAddMoney);
+
   app.get("/api/stream", requireAuth, (req, res) => {
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
     const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
