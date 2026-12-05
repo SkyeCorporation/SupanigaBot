@@ -262,84 +262,190 @@ export async function startFacebook() {
   if (stopping) return null;
   const appState = loadAppState();
   if (!appState) return null;
+  if (!Array.isArray(appState) || appState.length === 0) {
+    log.warn("[FB] cookieFB.json kosong — isi appstate (array cookie) lalu restart");
+    return null;
+  }
+
+  // Normalisasi cookie: name/key + value
+  const normalized = appState.map((c) => {
+    if (!c || typeof c !== "object") return null;
+    const name = c.name || c.key;
+    const value = c.value;
+    if (!name || value == null) return null;
+    return {
+      key: String(name),
+      name: String(name),
+      value: String(value),
+      domain: c.domain || ".facebook.com",
+      path: c.path || "/",
+      ...(c.expires != null ? { expires: c.expires } : {}),
+    };
+  }).filter(Boolean);
+
+  if (!normalized.length) {
+    log.error("[FB] Tidak ada cookie valid di cookieFB.json (butuh name/key + value)");
+    return null;
+  }
+  log.info(`[FB] Memuat ${normalized.length} cookie dari cookieFB.json…`);
 
   let loginFn;
   try {
     const { createRequire } = await import("node:module");
     const require = createRequire(import.meta.url);
-    let mod;
-    try {
-      mod = require("ws3-fca");
-    } catch {
+    const candidates = ["ws3-fca", "fca-unofficial", "facebook-chat-api"];
+    let mod = null;
+    let used = null;
+    for (const name of candidates) {
       try {
-        mod = await import("ws3-fca");
+        mod = require(name);
+        used = name;
+        break;
       } catch {
+        /* coba paket berikutnya */
+      }
+    }
+    if (!mod) {
+      for (const name of candidates) {
         try {
-          mod = require("fca-unofficial");
+          mod = await import(name);
+          used = name;
+          break;
         } catch {
-          mod = await import("fca-unofficial").catch(() => null);
+          /* next */
         }
       }
     }
-    if (!mod) throw new Error("Paket ws3-fca / fca-unofficial tidak ditemukan. npm install ws3-fca");
-    // Bentuk export bervariasi antar versi FCA
-    loginFn =
-      (typeof mod === "function" && mod) ||
-      (typeof mod.default === "function" && mod.default) ||
-      (typeof mod.login === "function" && mod.login) ||
-      (typeof mod.default?.login === "function" && mod.default.login) ||
-      (typeof mod.default?.default === "function" && mod.default.default) ||
-      null;
-    if (typeof loginFn !== "function") {
-      const keys = mod && typeof mod === "object" ? Object.keys(mod).join(", ") : typeof mod;
-      throw new Error(`Export login tidak dikenali (keys: ${keys}). Coba reinstall: npm install ws3-fca@latest`);
+    if (!mod) {
+      log.error("[FB] Tidak ada paket FCA. Jalankan: npm install ws3-fca@3.5.2");
+      return null;
     }
+
+    const pool = [
+      mod,
+      mod.default,
+      mod.login,
+      mod.default?.login,
+      mod.default?.default,
+      mod.default?.default?.login,
+    ];
+    loginFn = pool.find((x) => typeof x === "function") || null;
+    if (!loginFn) {
+      const keys = typeof mod === "object" && mod ? Object.keys(mod).join(", ") : String(typeof mod);
+      log.error(`[FB] Paket ${used} tidak punya fungsi login (keys: ${keys}). Reinstall: npm install ws3-fca@3.5.2`);
+      return null;
+    }
+    log.info(`[FB] Memakai paket ${used} (login OK)`);
   } catch (error) {
-    log.error(`[FB] Modul login FB gagal dimuat: ${errorText(error)}`);
+    log.error(`[FB] Modul login gagal dimuat: ${errorText(error)}`);
     return null;
   }
 
   return new Promise((resolve) => {
-    try {
-      loginFn({ appState }, (err, api) => {
-        if (err || !api) {
-          log.error(`[FB] Login gagal: ${errorText(err || "api null")}`);
-          resolve(null);
+    let settled = false;
+    const done = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+
+    const timer = setTimeout(() => {
+      log.error("[FB] Login timeout 60s — cookie mungkin kedaluwarsa atau FB memblokir");
+      done(null);
+    }, 60_000);
+    timer.unref?.();
+
+    const onLogin = (err, api) => {
+      clearTimeout(timer);
+      if (err || !api) {
+        const msg = errorText(err || "api null");
+        log.error(`[FB] Login gagal: ${msg}`);
+        if (/checkpoint|login.?approval|verify|suspended|blocked/i.test(msg)) {
+          log.warn("[FB] Akun perlu verifikasi di browser Facebook, lalu export cookie lagi.");
+        }
+        done(null);
+        return;
+      }
+
+      apiFB = api;
+      try {
+        const st = typeof api.getAppState === "function" ? api.getAppState() : null;
+        if (st) saveAppState(st);
+      } catch {
+        /* ignore */
+      }
+
+      try {
+        if (typeof api.setOptions === "function") {
+          api.setOptions({ listenEvents: true, selfListen: false, logLevel: "silent", forceLogin: false });
+        }
+      } catch {
+        /* ignore */
+      }
+
+      const uid = typeof api.getCurrentUserID === "function" ? api.getCurrentUserID() : (api.ctx?.userID || "?");
+      log.success(`[FB] Messenger online (uid ${uid})`);
+      state.facebook = { online: true, userID: uid };
+      bus.emit("status", { facebook: true });
+
+      const onEvent = (error, event) => {
+        if (error) {
+          log.error(`[FB] listen: ${errorText(error)}`);
           return;
         }
-        apiFB = api;
-        try {
-          const st = api.getAppState?.();
-          if (st) saveAppState(st);
-        } catch {
-          /* ignore */
+        if (!event) return;
+        if (event.type === "message" || event.type === "message_reply") {
+          handleFacebookMessage(api, event).catch((e) => log.error(`[FB] ${errorText(e)}`));
         }
+      };
 
-        api.setOptions?.({ listenEvents: true, selfListen: false, logLevel: "silent" });
-        log.success(`[FB] Messenger online (uid ${api.getCurrentUserID?.() || "?"})`);
-        state.facebook = { online: true, userID: api.getCurrentUserID?.() || null };
-        bus.emit("status", { facebook: true });
+      try {
+        if (typeof api.listenMqtt === "function") {
+          api.listenMqtt(onEvent);
+          log.info("[FB] listenMqtt aktif");
+        } else if (typeof api.listen === "function") {
+          api.listen(onEvent);
+          log.info("[FB] listen() aktif");
+        } else {
+          log.warn("[FB] Tidak ada listenMqtt/listen — pesan masuk tidak akan diterima");
+        }
+      } catch (error) {
+        log.error(`[FB] Gagal start listener: ${errorText(error)}`);
+      }
 
-        const onEvent = (error, event) => {
-          if (error) {
-            log.error(`[FB] listen: ${errorText(error)}`);
-            return;
+      done(api);
+    };
+
+    try {
+      // ws3-fca: login(credentials, options?, callback)
+      // fca-unofficial: sama
+      const creds = { appState: normalized };
+      const opts = { logLevel: "silent", selfListen: false, listenEvents: true, forceLogin: false };
+      if (loginFn.length >= 3) {
+        loginFn(creds, opts, onLogin);
+      } else {
+        // beberapa versi: login(creds, callback) — options diabaikan
+        try {
+          const ret = loginFn(creds, opts, onLogin);
+          // jika async tanpa callback
+          if (ret && typeof ret.then === "function") {
+            ret.then((api) => onLogin(null, api)).catch((err) => onLogin(err));
           }
-          if (!event) return;
-          if (event.type === "message" || event.type === "message_reply") {
-            handleFacebookMessage(api, event).catch((e) => log.error(`[FB] ${errorText(e)}`));
+        } catch (error) {
+          // fallback 2-arg
+          try {
+            loginFn(creds, onLogin);
+          } catch (error2) {
+            clearTimeout(timer);
+            log.error(`[FB] Exception login: ${errorText(error2)}`);
+            done(null);
           }
-        };
-
-        if (typeof api.listenMqtt === "function") api.listenMqtt(onEvent);
-        else if (typeof api.listen === "function") api.listen(onEvent);
-        else log.warn("[FB] API tidak punya listenMqtt/listen");
-
-        resolve(api);
-      });
+        }
+      }
     } catch (error) {
+      clearTimeout(timer);
       log.error(`[FB] Exception: ${errorText(error)}`);
-      resolve(null);
+      done(null);
     }
   });
 }
