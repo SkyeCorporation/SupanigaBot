@@ -13,6 +13,7 @@ import { initDatabase } from "./core/database.js";
 import { loadCommands } from "./core/commands.js";
 import { startWeb } from "./core/web.js";
 import { startBot } from "./core/bot.js";
+import { startFacebook } from "./core/facebook.js";
 
 installConsole();
 
@@ -35,6 +36,7 @@ log.success("Database SQL siap (database/supaniga.db)");
 loadCommands();
 startWeb();
 startBot().catch((err) => log.error(`Gagal memulai bot: ${err.message}`));
+startFacebook().catch((err) => log.error(`[FB] Gagal memulai: ${err?.message || err}`));
 
 process.on("unhandledRejection", (err) => log.error(`Unhandled: ${err?.message || err}`));
 process.on("uncaughtException", (err) => log.error(`Uncaught: ${err?.message || err}`));

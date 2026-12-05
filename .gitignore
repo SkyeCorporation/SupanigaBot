@@ -9,3 +9,6 @@ database/*.db-*
 historyAI.json
 historyAI.json.tmp
 tmp/
+
+# Facebook Messenger appstate (rahasia)
+cookieFB.json

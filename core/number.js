@@ -3,10 +3,12 @@
  * Sistem ini SELALU memakai nomor (contoh: 6281234567890), bukan ID/JID WhatsApp.
  */
 
-/** Ubah input apa pun ("+62 812-3456", "0812...", "62812@s.whatsapp.net") menjadi digit nomor. */
+/** Ubah input apa pun ("+62 812-3456", "0812...", "62812@s.whatsapp.net") menjadi digit nomor.
+ *  Identitas Facebook: "fb" + userId (satu DB users, userID autoincrement tetap). */
 export function normalizeNumber(input) {
   if (input === null || input === undefined) return null;
   let raw = String(input).trim();
+  if (/^fb\d{5,22}$/i.test(raw)) return raw.toLowerCase();
   if (raw.includes("@")) raw = raw.split("@")[0];
   if (raw.includes(":")) raw = raw.split(":")[0];
   let digits = raw.replace(/\D/g, "");
