@@ -265,10 +265,37 @@ export async function startFacebook() {
 
   let loginFn;
   try {
-    const mod = await import("ws3-fca");
-    loginFn = mod.default || mod.login || mod;
+    const { createRequire } = await import("node:module");
+    const require = createRequire(import.meta.url);
+    let mod;
+    try {
+      mod = require("ws3-fca");
+    } catch {
+      try {
+        mod = await import("ws3-fca");
+      } catch {
+        try {
+          mod = require("fca-unofficial");
+        } catch {
+          mod = await import("fca-unofficial").catch(() => null);
+        }
+      }
+    }
+    if (!mod) throw new Error("Paket ws3-fca / fca-unofficial tidak ditemukan. npm install ws3-fca");
+    // Bentuk export bervariasi antar versi FCA
+    loginFn =
+      (typeof mod === "function" && mod) ||
+      (typeof mod.default === "function" && mod.default) ||
+      (typeof mod.login === "function" && mod.login) ||
+      (typeof mod.default?.login === "function" && mod.default.login) ||
+      (typeof mod.default?.default === "function" && mod.default.default) ||
+      null;
+    if (typeof loginFn !== "function") {
+      const keys = mod && typeof mod === "object" ? Object.keys(mod).join(", ") : typeof mod;
+      throw new Error(`Export login tidak dikenali (keys: ${keys}). Coba reinstall: npm install ws3-fca@latest`);
+    }
   } catch (error) {
-    log.error(`[FB] ws3-fca belum terpasang (${errorText(error)}). Jalankan: npm install ws3-fca`);
+    log.error(`[FB] Modul login FB gagal dimuat: ${errorText(error)}`);
     return null;
   }
 

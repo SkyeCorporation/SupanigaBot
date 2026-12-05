@@ -20,6 +20,8 @@ export function loadCommands() {
   const files = fs.existsSync(CMDS_DIR) ? fs.readdirSync(CMDS_DIR).filter((f) => f.endsWith(".js")) : [];
   let ok = 0;
   for (const file of files) {
+    // ai.js adalah core Esdeath; command publik hanya lewat zz-esdeath.js (hindari bentrok nama).
+    if (file === "ai.js" && files.includes("zz-esdeath.js")) continue;
     const full = path.join(CMDS_DIR, file);
     try {
       delete require.cache[require.resolve(full)];
