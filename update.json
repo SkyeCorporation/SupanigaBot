@@ -5,6 +5,9 @@
   "branch": "FBA",
   "updatedAt": "2026-12-06",
   "updates": [
+    "Command .imagen (task, price 5.5, cd 35s): models:1-5 via Imagine Worker + IMAGINE_WORKER_SECRET",
+    ".c gi / .c ui: kartu intel grup & user (gambar tech)",
+    "Notifikasi admin WA+FB saat bot join grup & saat regist/unregist (.c gr/.regist/.c ugr)",
     "FB: hapus batas jumlah chat/jam — user ramai tetap dilayani; jeda manusiawi tetap ada",
     "FB anti-detect ditingkatkan: human delay baca/ketik, rate limit/jam, queue cap, dedupe, safe options (FB_SAFE_MODE=strict)",
     "Facebook Messenger (ws3-fca): login cookieFB.json, chat pribadi + grup, DB user/grup sama (fb: prefix, count lanjut)",

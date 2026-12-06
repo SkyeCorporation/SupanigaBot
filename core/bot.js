@@ -178,7 +178,75 @@ function attachEvents(current, gen, saveCreds) {
   });
 
   current.ev.on("groups.update", (updates) => updates.forEach((u) => u.id && invalidateGroup(u.id)));
-  current.ev.on("group-participants.update", (u) => u.id && invalidateGroup(u.id));
+  current.ev.on("group-participants.update", async (update) => {
+    if (update?.id) invalidateGroup(update.id);
+    try {
+      const botJid = current.user?.id;
+      if (!botJid || !update?.id) return;
+      const botNum = String(botJid).split(":")[0].split("@")[0];
+      const action = String(update.action || "");
+      const participants = update.participants || [];
+      const botAdded =
+        action === "add" &&
+        participants.some((p) => {
+          const id = String(p || "");
+          return id.includes(botNum) || id === botJid;
+        });
+      if (!botAdded) return;
+
+      let subject = update.id;
+      let inviterNumber = null;
+      let inviterName = "—";
+      let inviterUserId = null;
+      try {
+        const meta = await current.groupMetadata(update.id).catch(() => null);
+        if (meta?.subject) subject = meta.subject;
+      } catch {
+        /* ignore */
+      }
+      try {
+        const author = update.author || update.actor;
+        if (author) {
+          const { resolveNumber } = await import("./handler.js").catch(() => ({}));
+          // resolve via number util
+          const { normalizeNumber } = await import("./number.js");
+          inviterNumber = normalizeNumber(author);
+        }
+        if (inviterNumber) {
+          const { usersData } = await import("./database.js");
+          const u = await usersData.get(inviterNumber);
+          if (u) {
+            inviterName = u.nama || inviterName;
+            inviterUserId = u.userID;
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+
+      // pastikan grup ada di DB
+      try {
+        const { groupsData } = await import("./database.js");
+        await groupsData.getOrCreate(update.id, subject);
+      } catch {
+        /* ignore */
+      }
+
+      const { notifyAllAdmins, formatGroupAdded } = await import("./adminNotify.js");
+      await notifyAllAdmins(
+        formatGroupAdded({
+          groupName: subject,
+          groupId: update.id,
+          inviterNumber: inviterNumber || String(update.author || "—"),
+          inviterName,
+          inviterUserId,
+        }),
+      );
+      log.system(`[WA] Bot ditambahkan ke grup: ${subject}`);
+    } catch (error) {
+      log.warn(`[WA] group-add notify: ${error?.message || error}`);
+    }
+  });
 }
 
 function resetSession() {
