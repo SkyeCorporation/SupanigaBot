@@ -19,18 +19,95 @@ import { EXP_PER_COMMAND, EXP_PER_MESSAGE, MESSAGE_EXP_COOLDOWN_MS, randomMessag
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COOKIE_PATH = path.join(ROOT, "cookieFB.json");
 
-/* ---------- Anti-ban Messenger (rate limit + delay manusiawi) ---------- */
+/* ---------- Anti-ban / humanize Messenger (read · type · send) ----------
+ * Tujuan: mengurangi pola bot (cepat, rutin, volume tinggi) yang memicu
+ * peringatan Facebook "perilaku otomatis".
+ * Env opsional:
+ *   FB_SAFE_MODE=strict|normal (default normal)
+ *   FB_MAX_SEND_PER_HOUR=40
+ *   FB_MIN_GAP_MS=5000
+ */
+const SAFE_MODE = String(process.env.FB_SAFE_MODE || "normal").toLowerCase() === "strict";
+const FB_MIN_GAP_MS = Number(process.env.FB_MIN_GAP_MS) || (SAFE_MODE ? 8000 : 5500);
+const FB_JITTER_MS = SAFE_MODE ? 7000 : 4500;
+const FB_THINK_MIN_MS = SAFE_MODE ? 2500 : 1200;
+const FB_THINK_JITTER_MS = SAFE_MODE ? 4000 : 2500;
+const FB_MAX_SEND_PER_HOUR = Number(process.env.FB_MAX_SEND_PER_HOUR) || (SAFE_MODE ? 25 : 45);
+const FB_MAX_QUEUE = SAFE_MODE ? 4 : 8;
+const FB_THREAD_COOLDOWN_MS = SAFE_MODE ? 12_000 : 7_000;
+
 const fbSendQueue = [];
 let fbSending = false;
 let lastFbSendAt = 0;
-const FB_MIN_GAP_MS = 2500; // jeda minimum antar kirim
-const FB_JITTER_MS = 1800; // random tambahan agar tidak berpola
+const fbSendTimestamps = []; // sliding window 1 jam
+const fbThreadBusyUntil = new Map(); // threadID -> timestamp
+const fbRecentHandled = new Map(); // dedupe messageID
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+function rand(min, max) {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
+/** Jeda "membaca + berpikir" sebelum proses command (manusiawi). */
+async function humanThinkDelay(text = "") {
+  const len = String(text || "").length;
+  const readMs = Math.min(4000, Math.floor(len * (SAFE_MODE ? 35 : 22)));
+  const think = FB_THINK_MIN_MS + rand(0, FB_THINK_JITTER_MS) + readMs;
+  await sleep(think);
+}
+
+function pruneSendWindow() {
+  const hourAgo = Date.now() - 60 * 60 * 1000;
+  while (fbSendTimestamps.length && fbSendTimestamps[0] < hourAgo) fbSendTimestamps.shift();
+}
+
+function canSendMore() {
+  pruneSendWindow();
+  return fbSendTimestamps.length < FB_MAX_SEND_PER_HOUR;
+}
+
+function noteSend() {
+  fbSendTimestamps.push(Date.now());
+  pruneSendWindow();
+}
+
+function isDuplicateMessage(messageID) {
+  if (!messageID) return false;
+  const id = String(messageID);
+  const now = Date.now();
+  // bersihkan > 10 menit
+  for (const [k, t] of fbRecentHandled) {
+    if (now - t > 10 * 60 * 1000) fbRecentHandled.delete(k);
+  }
+  if (fbRecentHandled.has(id)) return true;
+  fbRecentHandled.set(id, now);
+  return false;
+}
+
+function threadReady(threadID) {
+  const until = fbThreadBusyUntil.get(String(threadID)) || 0;
+  return Date.now() >= until;
+}
+
+function markThreadBusy(threadID) {
+  const gap = FB_THREAD_COOLDOWN_MS + rand(0, 4000);
+  fbThreadBusyUntil.set(String(threadID), Date.now() + gap);
+}
+
 async function enqueueFbSend(task) {
+  if (!canSendMore()) {
+    const err = new Error("Batas kirim FB per jam tercapai (anti-ban). Coba lagi nanti.");
+    err.code = "FB_RATE_HOUR";
+    return Promise.reject(err);
+  }
+  if (fbSendQueue.length >= FB_MAX_QUEUE) {
+    const err = new Error("Antrian kirim FB penuh (anti-ban). Pesan ditahan.");
+    err.code = "FB_QUEUE_FULL";
+    return Promise.reject(err);
+  }
   return new Promise((resolve, reject) => {
     fbSendQueue.push({ task, resolve, reject });
     pumpFbSend();
@@ -41,22 +118,52 @@ async function pumpFbSend() {
   if (fbSending) return;
   fbSending = true;
   while (fbSendQueue.length) {
-    const gap = FB_MIN_GAP_MS + Math.floor(Math.random() * FB_JITTER_MS);
+    if (!canSendMore()) {
+      // tunda sisa antrian ~2–5 menit
+      await sleep(rand(120_000, 300_000));
+      if (!canSendMore()) {
+        const job = fbSendQueue.shift();
+        job?.reject(Object.assign(new Error("Batas kirim FB per jam."), { code: "FB_RATE_HOUR" }));
+        continue;
+      }
+    }
+    const gap = FB_MIN_GAP_MS + rand(0, FB_JITTER_MS);
     const wait = Math.max(0, lastFbSendAt + gap - Date.now());
     if (wait) await sleep(wait);
+
+    // "mengetik" palsu: jeda proporsional sebelum kirim (tanpa setPresence agresif)
+    await sleep(rand(800, SAFE_MODE ? 3500 : 2200));
+
     const job = fbSendQueue.shift();
     try {
       const result = await job.task();
       lastFbSendAt = Date.now();
+      noteSend();
       job.resolve(result);
     } catch (error) {
       lastFbSendAt = Date.now();
       job.reject(error);
     }
-    // jeda kecil ekstra antar item antrean
-    await sleep(400 + Math.floor(Math.random() * 600));
+    await sleep(rand(600, SAFE_MODE ? 2500 : 1500));
   }
   fbSending = false;
+}
+
+/** Opsi sesi FCA yang aman (jangan online/mark-read agresif). */
+function safeFbOptions() {
+  return {
+    listenEvents: true,
+    selfListen: false,
+    listenTyping: false,
+    updatePresence: false,
+    autoMarkDelivery: false,
+    autoMarkRead: false,
+    autoReconnect: true,
+    online: false,
+    forceLogin: false,
+    logLevel: "silent",
+    emitReady: false,
+  };
 }
 
 
@@ -178,6 +285,16 @@ export async function handleFacebookMessage(api, event) {
     const selfId = api.getCurrentUserID?.();
     if (selfId && String(event.senderID) === String(selfId)) return;
 
+    // Abaikan event non-pesan / duplikat (kurangi noise API)
+    if (event.type && !["message", "message_reply"].includes(event.type)) return;
+    if (isDuplicateMessage(event.messageID)) return;
+
+    const earlyThread = String(event.threadID || event.senderID);
+    if (!threadReady(earlyThread)) {
+      // jangan spam proses di thread yang sama terlalu cepat
+      return;
+    }
+
     // Ambil teks dari beberapa field FCA (chat pribadi sering beda shape)
     const text = String(
       event.body
@@ -199,6 +316,12 @@ export async function handleFacebookMessage(api, event) {
       body = text.slice(prefix.length).trim();
     }
     if (isCommand && !body) return;
+
+    // Baca + pikir dulu (hanya untuk command / esdeath) — pola manusia
+    if (isCommand) {
+      await humanThinkDelay(text);
+      markThreadBusy(earlyThread);
+    }
 
     const [rawName, ...args] = body ? body.split(/\s+/) : [];
     const commandName = rawName?.toLowerCase();
@@ -543,25 +666,14 @@ export async function startFacebook() {
 
       try {
         if (typeof api.setOptions === "function") {
-          api.setOptions({
-            listenEvents: true,
-            selfListen: false,
-            listenTyping: false,
-            updatePresence: false,
-            autoMarkDelivery: false,
-            autoMarkRead: false,
-            autoReconnect: true,
-            online: false,
-            forceLogin: false,
-            logLevel: "silent",
-          });
+          api.setOptions(safeFbOptions());
         }
       } catch {
         /* ignore */
       }
 
       const uid = typeof api.getCurrentUserID === "function" ? api.getCurrentUserID() : (api.ctx?.userID || "?");
-      log.success(`[FB] Messenger online (uid ${uid})`);
+      log.success(`[FB] Messenger online (uid ${uid}) · safe=${SAFE_MODE ? "strict" : "normal"} · max ${FB_MAX_SEND_PER_HOUR}/jam`);
       state.facebook = { online: true, userID: uid };
       bus.emit("status", { facebook: true });
 
@@ -597,17 +709,7 @@ export async function startFacebook() {
       // ws3-fca: login(credentials, options?, callback)
       // fca-unofficial: sama
       const creds = { appState: normalized };
-      const opts = {
-        logLevel: "silent",
-        selfListen: false,
-        listenEvents: true,
-        listenTyping: false,
-        updatePresence: false,
-        autoMarkDelivery: false,
-        autoMarkRead: false,
-        online: false,
-        forceLogin: false,
-      };
+      const opts = safeFbOptions();
       if (loginFn.length >= 3) {
         loginFn(creds, opts, onLogin);
       } else {
