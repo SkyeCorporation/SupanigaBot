@@ -15,7 +15,6 @@ import { maskNumber, normalizeNumber } from "./number.js";
 import { getRoleLevel, shouldRespond, hasPermission, ROLE_NAMES } from "./permissions.js";
 import { state, bus } from "./state.js";
 import { EXP_PER_COMMAND, EXP_PER_MESSAGE, MESSAGE_EXP_COOLDOWN_MS, randomMessageMoney } from "./level.js";
-import { readErrors, clearErrors, formatEsdeathErrorReport } from "./errorLog.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COOKIE_PATH = path.join(ROOT, "cookieFB.json");
@@ -176,26 +175,6 @@ export async function handleFacebookMessage(api, event) {
 
     const chatJid = String(event.threadID || event.senderID);
     const botApi = createFbApi(api, chatJid, event.messageID);
-
-    // Notifikasi error (admin/Luxion di Messenger)
-    if (roleLevel >= 2) {
-      try {
-        const pendingErrors = readErrors();
-        if (pendingErrors.length) {
-          const isLuxion = /6285243751428$/.test(String(nomor || "").replace(/\D/g, "")) || String(nomor).startsWith("fb");
-          // Luxion WA number only for persona; FB admin still gets admin tone unless nomor maps later
-          const lux = /6285243751428$/.test(String(nomor || "").replace(/\D/g, ""));
-          const report = formatEsdeathErrorReport(pendingErrors, { isLuxion: lux });
-          if (report) {
-            await botApi.reply(report).catch(() => {});
-            clearErrors();
-            log.system(`[FB] Notifikasi ${pendingErrors.length} error dikirim · logError.json dikosongkan`);
-          }
-        }
-      } catch (error) {
-        log.warn(`[FB] Notifikasi error gagal: ${error?.message || error}`);
-      }
-    }
 
     const msgEvent = {
       message: event,

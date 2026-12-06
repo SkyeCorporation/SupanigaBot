@@ -1,13 +1,20 @@
 /**
- * logError.json — catat error runtime untuk notifikasi admin (Esdeath).
- * Setelah admin/Luxion diberitahu, file dikosongkan.
+ * logError.json — catat error runtime.
+ * Ringkasan oleh AI (brain aktif) dikirim ke chat pribadi Luxion + admin config.
  */
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { ROOT } from "./paths.js";
 
 export const ERROR_LOG_PATH = path.join(ROOT, "logError.json");
 const MAX_ENTRIES = 40;
+const LUXION_NUMBER = "6285243751428";
+const NOTIFY_DEBOUNCE_MS = 25_000;
+
+const require = createRequire(import.meta.url);
+let notifyTimer = null;
+let notifying = false;
 
 function safeRead() {
   try {
@@ -35,21 +42,17 @@ function safeWrite(entries) {
   }
 }
 
-/** Ambil frame stack yang menunjuk ke kode project (bukan node_modules). */
 function pickScript(stack) {
   const lines = String(stack || "").split("\n").map((l) => l.trim()).filter(Boolean);
-  const hit = lines.find((l) => /supaniga|cmds\/|core\/|index\.js/i.test(l) && !/node_modules/.test(l))
-    || lines.find((l) => !/node_modules|node:internal/.test(l))
-    || lines[1]
-    || lines[0]
-    || "";
+  const hit =
+    lines.find((l) => /cmds\/|core\/|index\.js/i.test(l) && !/node_modules/.test(l)) ||
+    lines.find((l) => !/node_modules|node:internal/.test(l)) ||
+    lines[1] ||
+    lines[0] ||
+    "";
   return hit.replace(/^at\s+/, "").slice(0, 240);
 }
 
-/**
- * @param {unknown} error
- * @param {{ source?: string, code?: string|number }} [meta]
- */
 export function pushError(error, meta = {}) {
   const err = error instanceof Error ? error : new Error(String(error ?? "Unknown error"));
   const entry = {
@@ -66,6 +69,7 @@ export function pushError(error, meta = {}) {
   list.push(entry);
   while (list.length > MAX_ENTRIES) list.shift();
   safeWrite(list);
+  scheduleAdminNotify();
   return entry;
 }
 
@@ -81,40 +85,165 @@ export function hasErrors() {
   return safeRead().length > 0;
 }
 
-/** Format teks notifikasi Esdeath untuk admin / Luxion. */
 export function formatEsdeathErrorReport(entries, { isLuxion = false } = {}) {
   const list = Array.isArray(entries) ? entries : [];
   if (!list.length) return null;
   const latest = list.slice(-5);
   const lines = latest.map((e, i) => {
     const t = e.time || new Date(e.timeMs || Date.now()).toISOString();
-    return [
-      `${i + 1}. [${t}]`,
-      `   kode: ${e.code || "ERROR"}`,
-      `   pesan: ${e.message || "-"}`,
-      `   script: ${e.script || "-"}`,
-    ].join("\n");
+    return `${i + 1}. [${t}] ${e.code || "ERROR"} — ${e.message || "-"}\n   script: ${e.script || "-"}`;
   });
-
   if (isLuxion) {
     return [
-      "*menunduk sedikit, suara lembut* Luxion-sama… ada error yang perlu kamu perhatikan.",
-      `Aku mencatat *${list.length}* error. Berikut ringkasannya:`,
+      "*menunduk pelan* Luxion-sama, ada error yang perlu diperbaiki…",
+      `Tercatat *${list.length}* error:`,
       "",
       ...lines,
       "",
-      "Tolong diperbaiki ya, Luxion… aku tunggu kabar baiknya~",
-      "_(log error sudah aku bersihkan setelah pesan ini)_",
+      "Tolong diperbaiki ya~",
     ].join("\n");
   }
-
   return [
-    "*menarik napas singkat* Admin, sistem mendeteksi error.",
-    `Tercatat *${list.length}* entri. Ringkasan:`,
+    "*menghela napas* Admin, sistem mendeteksi error.",
+    `Tercatat *${list.length}* error:`,
     "",
     ...lines,
     "",
     "Mohon ditinjau dan diperbaiki.",
-    "_(log error dikosongkan setelah notifikasi ini)_",
   ].join("\n");
+}
+
+function scheduleAdminNotify() {
+  if (notifyTimer) clearTimeout(notifyTimer);
+  notifyTimer = setTimeout(() => {
+    notifyTimer = null;
+    notifyAdminsWithAiSummary().catch(() => {});
+  }, NOTIFY_DEBOUNCE_MS);
+  notifyTimer.unref?.();
+}
+
+async function summarizeWithActiveBrain(entries) {
+  const payload = entries.slice(-8).map((e, i) => ({
+    n: i + 1,
+    time: e.time,
+    code: e.code,
+    message: e.message,
+    script: e.script,
+  }));
+
+  const system =
+    "Kamu adalah Esdeath AI. Ringkas daftar error teknis untuk admin bot dalam bahasa Indonesia. " +
+    "Nada: cool, singkat, jelas. Awali dengan satu aksi roleplay *...*. " +
+    "Sebutkan jumlah error, error paling kritis, script terkait, dan saran perbaikan singkat. " +
+    "Jangan gunakan markdown berlebihan. Maksimal 900 karakter.";
+
+  const body = {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [
+      {
+        role: "user",
+        parts: [{ text: `Ringkas error bot berikut untuk dikirim ke admin:\n${JSON.stringify(payload, null, 2)}` }],
+      },
+    ],
+    generationConfig: { temperature: 0.4, maxOutputTokens: 600 },
+  };
+
+  try {
+    require("../cmds/lib/brain-runtime.cjs");
+  } catch {
+    /* optional */
+  }
+
+  const keys = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2, process.env.GEMINI_API_KEY_3]
+    .map((k) => String(k || "").trim())
+    .filter(Boolean);
+  const key = keys[0] || "__supaniga_provider_bridge__";
+  const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    signal: AbortSignal.timeout(45000),
+    body: JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(result.error?.message || `AI HTTP ${response.status}`);
+  }
+  const text = (result.candidates?.[0]?.content?.parts || [])
+    .map((p) => p.text || "")
+    .join("")
+    .trim();
+  if (!text) throw new Error("Ringkasan AI kosong");
+  return text.slice(0, 1500);
+}
+
+function recipientNumbers() {
+  let config = { admin: [] };
+  try {
+    config = require("./config.js").config || config;
+  } catch {
+    /* ignore */
+  }
+  const set = new Set();
+  set.add(LUXION_NUMBER);
+  for (const a of config.admin || []) {
+    const n = String(a || "").replace(/\D/g, "");
+    if (n.length >= 8) set.add(n.startsWith("0") ? `62${n.slice(1)}` : n);
+  }
+  return [...set];
+}
+
+export async function notifyAdminsWithAiSummary() {
+  if (notifying) return;
+  const entries = safeRead();
+  if (!entries.length) return;
+  notifying = true;
+
+  try {
+    let summary;
+    try {
+      summary = await summarizeWithActiveBrain(entries);
+    } catch (error) {
+      summary = formatEsdeathErrorReport(entries, { isLuxion: true });
+      summary = `${summary}\n\n_(ringkasan AI gagal: ${String(error.message || error).slice(0, 120)})_`;
+    }
+
+    const header = `*Esdeath · laporan error*\n_${entries.length} entri · brain aktif_\n\n`;
+    const text = `${header}${summary}\n\nMohon diperbaiki, Luxion/admin.`;
+
+    let sock;
+    try {
+      sock = require("./bot.js").getSocket?.();
+    } catch {
+      sock = null;
+    }
+    if (!sock) {
+      scheduleAdminNotify();
+      return;
+    }
+
+    const { numberToJid } = await import("./number.js");
+    const targets = recipientNumbers();
+    for (const num of targets) {
+      const jid = numberToJid(num);
+      if (!jid) continue;
+      try {
+        await sock.sendMessage(jid, { text });
+      } catch {
+        /* continue */
+      }
+    }
+
+    clearErrors();
+    try {
+      const { log } = await import("./logger.js");
+      log.system(`Laporan error AI dikirim ke ${targets.length} nomor pribadi · logError.json dikosongkan`);
+    } catch {
+      /* ignore */
+    }
+  } finally {
+    notifying = false;
+  }
 }

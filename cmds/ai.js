@@ -517,6 +517,90 @@ async function renderShellLoopImage(shells, conclusion) {
 }
 
 
+
+/** Deteksi permintaan jawaban berupa pesan suara (hanya jika diminta). */
+function wantsVoiceReply(text) {
+  const t = String(text || "").toLowerCase();
+  return /\b(pesan\s*suara|voice\s*note|voice\s*message|jawab\s*(pakai|dengan|pake)\s*suara|balas\s*(pakai|dengan|pake)\s*suara|kirim\s*suara|tts|text[\s-]*to[\s-]*speech|vn\b|pakai\s*suara|pake\s*suara)\b/i.test(t);
+}
+
+/**
+ * TTS OpenRouter (HeyGen) → OGG/Opus untuk WhatsApp PTT.
+ * Env: OPENROUTER_API_KEY. Voice: noelle. Bahasa: ID (teks tetap dari model).
+ */
+async function synthesizeVoiceOgg(text) {
+  const apiKey = String(process.env.OPENROUTER_API_KEY || process.env.OPENROUTER_KEY || "").trim();
+  if (!apiKey) throw new Error("OPENROUTER_API_KEY belum di-set.");
+  const input = String(text || "")
+    .replace(/\*[^*]+\*/g, " ")
+    .replace(/\[[^\]]*]/g, " ")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 1200);
+  if (!input) throw new Error("Teks kosong untuk TTS.");
+
+  const response = await fetch("https://openrouter.ai/api/v1/audio/speech", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${apiKey}`,
+      "content-type": "application/json",
+      "HTTP-Referer": "https://github.com/SkyeCorporation/SupanigaBot",
+      "X-Title": "Supaniga Esdeath TTS",
+    },
+    signal: AbortSignal.timeout(90000),
+    body: JSON.stringify({
+      model: "heygen/heygen-voice-1-turbo:free",
+      input,
+      voice: "noelle",
+      response_format: "pcm",
+      provider: { only: ["heygen"] },
+    }),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => "");
+    throw new Error(`OpenRouter TTS HTTP ${response.status}: ${errText.slice(0, 200)}`);
+  }
+
+  const ab = await response.arrayBuffer();
+  const pcm = Buffer.from(ab);
+  if (!pcm.length) throw new Error("TTS mengembalikan audio kosong.");
+
+  // PCM s16le → OGG Opus via ffmpeg (WhatsApp voice note)
+  const { findFfmpeg, runFfmpeg } = require("./lib/ffmpeg");
+  const ffmpeg = await findFfmpeg();
+  if (!ffmpeg) throw new Error("ffmpeg tidak tersedia untuk konversi suara.");
+
+  const os = require("node:os");
+  const fsp = require("node:fs/promises");
+  const pathMod = require("node:path");
+  const dir = await fsp.mkdtemp(pathMod.join(os.tmpdir(), "esdeath-tts-"));
+  const inFile = pathMod.join(dir, "in.pcm");
+  const outFile = pathMod.join(dir, "out.ogg");
+  try {
+    await fsp.writeFile(inFile, pcm);
+    // Asumsi PCM 24kHz mono 16-bit (umum TTS); fallback 16kHz jika gagal
+    try {
+      await runFfmpeg(ffmpeg, [
+        "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", inFile,
+        "-c:a", "libopus", "-b:a", "32k", "-vbr", "on", "-application", "voip",
+        "-y", outFile,
+      ], 60000);
+    } catch {
+      await runFfmpeg(ffmpeg, [
+        "-f", "s16le", "-ar", "16000", "-ac", "1", "-i", inFile,
+        "-c:a", "libopus", "-b:a", "32k", "-vbr", "on", "-application", "voip",
+        "-y", outFile,
+      ], 60000);
+    }
+    return await fsp.readFile(outFile);
+  } finally {
+    await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+
 async function respond({ api, event, args = [] }) {
   if (!geminiKeys().length) return api.reply("Esdeath belum dikonfigurasi. Admin perlu mengisi GEMINI_API_KEY di environment hosting.");
 
@@ -603,6 +687,20 @@ async function respond({ api, event, args = [] }) {
 
     stopTyping();
     const sent = await api.reply(answer.slice(0, 4000));
+    // Pesan suara hanya jika user meminta (OpenRouter TTS · voice noelle)
+    if (wantsVoiceReply(userPrompt) || wantsVoiceReply(args.join(" "))) {
+      try {
+        const ogg = await synthesizeVoiceOgg(answer);
+        await api.sendMessage({
+          audio: ogg,
+          mimetype: "audio/ogg; codecs=opus",
+          ptt: true,
+        });
+      } catch (error) {
+        console.warn(`[esdeath] TTS gagal: ${errorDetail(error)}`);
+        await api.reply(`Maaf, pesan suara gagal dibuat: ${errorDetail(error)}`).catch(() => {});
+      }
+    }
     const messageId = sent?.key?.id;
     if (messageId) {
       pruneReplies();
