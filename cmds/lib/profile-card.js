@@ -23,6 +23,13 @@ function formatMoney(value) {
 async function fetchAvatar(url) {
   if (!url) return null;
   try {
+    // Lokal template.jpg (Facebook default PP)
+    if (String(url).startsWith("file://")) {
+      const fs = require("node:fs");
+      const filePath = String(url).slice("file://".length);
+      if (fs.existsSync(filePath)) return fs.readFileSync(filePath);
+      return null;
+    }
     const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
     if (!response.ok) return null;
     const buffer = Buffer.from(await response.arrayBuffer());

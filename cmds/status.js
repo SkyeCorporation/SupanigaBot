@@ -12,6 +12,6 @@ module.exports = {
     role: 0,
   },
   onStart: async function ({ api, user, role, config, utils }) {
-    await sendStatusCard({ api, user, title: "USER STATUS", config, utils, roleLabel: role >= 2 ? utils.ROLE_NAMES[role] : undefined });
+    await sendStatusCard({ api, event, user, title: "USER STATUS", config, utils, roleLabel: role >= 2 ? utils.ROLE_NAMES[role] : undefined });
   },
 };

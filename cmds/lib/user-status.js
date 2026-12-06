@@ -1,4 +1,9 @@
+const fs = require("node:fs");
+const path = require("node:path");
 const { getAvatar } = require("./avatar-store.cjs");
+const { renderProfileCard } = require("./profile-card");
+
+const TEMPLATE_JPG = path.join(__dirname, "..", "..", "template.jpg");
 
 function roleName(user, config, normalizeNumber) {
   const inList = (list) => Array.isArray(list) && list.some((value) => normalizeNumber(value) === user.nomor);
@@ -7,14 +12,39 @@ function roleName(user, config, normalizeNumber) {
   return "User";
 }
 
-async function sendStatusCard({ api, user, title, config, utils, roleLabel }) {
+function displayName(user, { platform } = {}) {
+  const nama = String(user?.nama || "").trim();
+  if (!nama || /^unknown$/i.test(nama) || /^fb\s*user$/i.test(nama)) {
+    return platform === "facebook" ? "Unknown" : (nama || "Unknown");
+  }
+  return nama;
+}
+
+async function resolveAvatarUrl(api, user, { platform } = {}) {
+  const custom = await getAvatar(user.nomor).catch(() => null);
+  if (custom) return custom;
+
+  // Facebook: jangan ambil PP FB — pakai template.jpg lokal (diubah jadi data URL lewat path file)
+  if (platform === "facebook" || api?.platform === "facebook") {
+    if (fs.existsSync(TEMPLATE_JPG)) return `file://${TEMPLATE_JPG}`;
+    return null;
+  }
+
+  // WhatsApp: belum setav → PP WhatsApp
+  if (typeof api.profilePictureUrl === "function") {
+    return await api.profilePictureUrl(user.nomor).catch(() => null);
+  }
+  return null;
+}
+
+async function sendStatusCard({ api, user, title, config, utils, roleLabel, event }) {
+  const platform = event?.platform || api?.platform || "whatsapp";
   const role = roleLabel || roleName(user, config, utils.normalizeNumber);
   await api.typing?.(true);
   try {
-    const customAvatar = await getAvatar(user.nomor).catch(() => null);
-    const avatarUrl = customAvatar || await api.profilePictureUrl(user.nomor).catch(() => null);
+    const avatarUrl = await resolveAvatarUrl(api, user, { platform });
     const image = await renderProfileCard({
-      name: user.nama,
+      name: displayName(user, { platform }),
       userID: user.userID,
       money: user.money,
       level: user.level,
@@ -30,5 +60,4 @@ async function sendStatusCard({ api, user, title, config, utils, roleLabel }) {
   }
 }
 
-const { renderProfileCard } = require("./profile-card");
-module.exports = { sendStatusCard, roleName };
+module.exports = { sendStatusCard, roleName, displayName, resolveAvatarUrl, TEMPLATE_JPG };

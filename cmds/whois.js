@@ -18,6 +18,6 @@ module.exports = {
     else if (event.targetNumber) target = await usersData.get(event.targetNumber);
     else return api.reply(`Gunakan: ${prefix}whois <ID user>\nContoh: ${prefix}whois 12`);
     if (!target) return api.reply(idArg ? `User dengan ID ${idArg.replace("#", "")} tidak ditemukan.` : "User tersebut belum terdaftar di database bot.");
-    await sendStatusCard({ api, user: target, title: "WHOIS", config, utils });
+    await sendStatusCard({ api, event, user: target, title: "WHOIS", config, utils });
   },
 };
