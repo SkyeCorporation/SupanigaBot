@@ -212,51 +212,57 @@ export async function handleFacebookMessage(api, event) {
       await usersData.set(nomor, { nama }).catch(() => {});
     }
 
-    // Grup: isGroup eksplisit, atau thread ≠ sender dengan banyak participant
+    // Thread Messenger (pribadi atau grup)
     const threadID = String(event.threadID || event.senderID);
     const senderID = String(event.senderID);
     const participantCount = Array.isArray(event.participantIDs) ? event.participantIDs.length
       : Array.isArray(event.participants) ? event.participants.length : 0;
+    // Deteksi grup FB (bukan chat pribadi)
     const isGroup = event.isGroup === true
-      || (participantCount > 2)
-      || (event.isGroup !== false && threadID !== senderID && participantCount !== 1 && Boolean(event.threadName));
-    // Chat pribadi: pastikan tidak diblok "group_unregistered"
+      || participantCount > 2
+      || (threadID !== senderID && (Boolean(event.threadName) || participantCount > 1));
     const privateChat = !isGroup || threadID === senderID;
 
-    const group = isGroup && !privateChat
-      ? await groupsData.getOrCreate(threadID, event.threadName || event.logMessageName || "FB Group")
+    // Database SAMA (wa_groups): groupID diberi prefix "fb:" agar tidak bentrok WA, gid AUTOINCREMENT lanjut
+    const dbGroupId = `fb:${threadID}`;
+    const groupName = event.threadName || event.logMessageName || event.threadID || "FB Group";
+    const group = !privateChat
+      ? await groupsData.getOrCreate(dbGroupId, groupName)
       : null;
+
     const roleLevel = getRoleLevel({ number: nomor, isGroupAdmin: false, config });
     const allow = shouldRespond({
       roleLevel,
       user,
       group,
-      isGroup: isGroup && !privateChat,
+      isGroup: !privateChat,
     });
     if (!allow.ok) {
       if (isCommand) {
-        log.warn(`[FB] Command diabaikan (${allow.reason || "deny"}) dari ${nomor} thread=${threadID}`);
+        log.warn(`[FB] Command diabaikan (${allow.reason || "deny"}) dari ${nomor} · ${privateChat ? "pribadi" : dbGroupId}`);
       }
       return;
     }
     if (isCommand) {
-      log.info(`[FB] Command "${commandName}" dari ${nomor} · ${privateChat ? "pribadi" : "grup"} · role ${roleLevel}`);
+      log.info(`[FB] Command "${commandName}" dari ${nomor} · ${privateChat ? "pribadi" : `grup ${dbGroupId} (GID ${group?.gid})`} · role ${roleLevel}`);
     }
 
-    const chatJid = threadID;
-    const botApi = createFbApi(api, chatJid, event.messageID);
+    // Kirim pesan pakai threadID asli FB; event.chatJid untuk DB/regist pakai kunci fb:
+    const botApi = createFbApi(api, threadID, event.messageID);
+    const chatJid = privateChat ? threadID : dbGroupId;
 
     const msgEvent = {
       message: event,
       chatJid,
-      isGroup: isGroup && !privateChat,
+      threadID,
+      isGroup: !privateChat,
       senderNumber: nomor,
       senderName: nama,
       body: text,
       mentionNumbers: [],
       quotedNumber: null,
       targetNumber: null,
-      groupMeta: null,
+      groupMeta: group ? { id: dbGroupId, subject: group.groupName } : null,
       quotedMessageId: event.messageReply?.messageID || null,
       replyToBot: false,
       mediaMessage: null,
