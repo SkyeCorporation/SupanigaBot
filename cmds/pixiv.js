@@ -35,7 +35,9 @@ async function doFetch(url, options = {}) {
 }
 
 function keyFor(chatJid, senderNumber) {
-  return (String(chatJid || "").endsWith("@g.us") ? chatJid : "dm") + ":" + String(senderNumber || "");
+  const chat = String(chatJid || "");
+  if (chat.endsWith("@g.us") || chat.startsWith("fb:")) return chat + ":" + senderNumber;
+  return "dm:" + senderNumber;
 }
 
 function prune() {
@@ -278,7 +280,14 @@ function workId(text) {
   return match ? match[1] : null;
 }
 
+function clearSearch(chatJid, senderNumber) {
+  prune();
+  searches.delete(keyFor(chatJid, senderNumber));
+}
+
 module.exports = {
+  _clearSearch: clearSearch,
+
   config: {
     name: "pixiv",
     aliases: ["pix"],
@@ -288,6 +297,7 @@ module.exports = {
     category: "Media",
     price: 0,
     role: 0,
+    task: "Pencarian Pixiv",
   },
 
   hasPendingSelection(chatJid, senderNumber, _quotedMessageId, text = "") {
@@ -445,7 +455,7 @@ module.exports = {
 
   onReply: async function (ctx) {
     try {
-      const { api, event, text } = ctx;
+      const { api, event, text, usersData } = ctx;
       prune();
       const key = keyFor(event.chatJid, event.senderNumber);
       const result = searches.get(key);
@@ -459,6 +469,7 @@ module.exports = {
       }
 
       searches.delete(key);
+      if (typeof usersData?.clearTask === "function") await usersData.clearTask(event.senderNumber).catch(() => {});
       const failed = [];
       const useCookie = !!result.adult;
 

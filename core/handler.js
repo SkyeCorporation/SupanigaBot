@@ -185,8 +185,11 @@ export async function handleMessage(sock, msg) {
       try {
         event.replyToBot = true;
         if (typeof replyCommand.onReply === "function") {
-          const handled = await replyCommand.onReply({ api, event, text, quotedMessageId });
-          if (handled !== false) return;
+          const handled = await replyCommand.onReply({ api, event, text, quotedMessageId, usersData, groupsData, prefix });
+          if (handled !== false) {
+            if (replyCommand.config?.task) await usersData.clearTask(nomor).catch(() => {});
+            return;
+          }
         } else {
           await replyCommand.onStart({ api, event, args: [], prefix, commandName: replyCommand.config.name });
           return;
@@ -212,6 +215,16 @@ export async function handleMessage(sock, msg) {
   if (!hasPermission(roleLevel, cfg.role)) {
     await api.reply(`⛔ Command ini khusus *${ROLE_NAMES[cfg.role]}* (role ${cfg.role}).`);
     return;
+  }
+  // Task: user yang sedang dalam task tidak boleh memulai task command lain
+  if (cfg.task) {
+    const fresh = await usersData.get(nomor);
+    if (fresh?.task && fresh.task !== cfg.task) {
+      await api.reply(
+        `⏳ Kamu masih dalam task: *${fresh.task}*.\nSelesaikan pilihan nomornya atau ketik *${prefix}cancel* untuk membatalkan.`,
+      );
+      return;
+    }
   }
 
   const cdKey = `${cfg.name}:${nomor}`;
@@ -251,6 +264,10 @@ export async function handleMessage(sock, msg) {
   state.stats.commands++;
   bus.emit("stats", state.stats);
   try {
+    if (cfg.task) {
+      await usersData.setTask(nomor, cfg.task);
+      user.task = cfg.task;
+    }
     await command.onStart({
       api, event, message: msg, args, usersData, groupsData, threadsData: groupsData,
       user, group, role: roleLevel, config, prefix, commandName: cfg.name,

@@ -44,6 +44,7 @@ export function loadCommands() {
           category: cfg.category || "umum",
           price: Math.max(0, Number(cfg.price || 0)),
           role: Math.min(3, Math.max(0, Number(cfg.role || 0))),
+          task: cfg.task ? String(cfg.task).slice(0, 120) : null,
         },
       };
       for (const key of [normalized.config.name, ...normalized.config.aliases]) {

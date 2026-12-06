@@ -42,6 +42,7 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   const columns = new Set(db.prepare("PRAGMA table_info(users)").all().map((c) => c.name));
   if (!columns.has("level")) db.exec("ALTER TABLE users ADD COLUMN level INTEGER NOT NULL DEFAULT 1");
   if (!columns.has("exp")) db.exec("ALTER TABLE users ADD COLUMN exp INTEGER NOT NULL DEFAULT 0");
+  if (!columns.has("task")) db.exec("ALTER TABLE users ADD COLUMN task TEXT");
   return db;
 }
 
@@ -63,6 +64,7 @@ function toUser(row) {
     exp: row.exp ?? 0,
     expToNext: expToNext(row.level ?? 1),
     status: { banned: !!row.banned, bannedReason: row.bannedReason || null },
+    task: row.task || null,
     createdAt: row.createdAt,
   };
 }
@@ -114,6 +116,17 @@ export const usersData = {
       )
       .run(next.nama, next.money, next.banned ? 1 : 0, next.bannedReason || null, n);
     return this.get(n);
+  },
+  async setTask(nomor, taskName) {
+    const n = normalizeNumber(nomor);
+    if (!n) throw new Error("Nomor tidak valid");
+    await this.getOrCreate(n);
+    const task = taskName ? String(taskName).slice(0, 120) : null;
+    getDb().prepare("UPDATE users SET task=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(task, n);
+    return this.get(n);
+  },
+  async clearTask(nomor) {
+    return this.setTask(nomor, null);
   },
   async addMoney(nomor, amount) {
     const u = await this.getOrCreate(nomor);

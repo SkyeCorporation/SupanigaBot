@@ -256,6 +256,7 @@ module.exports = {
     category: "Media",
     price: 0,
     role: 0,
+    task: "Pencarian YouTube Audio",
   },
 
   hasPendingSelection(chatJid, senderNumber, _, text = "") {
@@ -265,7 +266,7 @@ module.exports = {
     );
   },
 
-  async onReply({ api, event, text }) {
+  async onReply({ api, event, text, usersData }) {
     const pending = selection.get(event.chatJid, event.senderNumber, "yta");
     const numbers = selection.parseNumbers(text, { multiple: false });
     if (!pending || !numbers) return false;
@@ -277,6 +278,7 @@ module.exports = {
     }
 
     selection.clear(event.chatJid, event.senderNumber, "yta");
+    if (typeof usersData?.clearTask === "function") await usersData.clearTask(event.senderNumber).catch(() => {});
 
     try {
       await sendAudio(api, video.videoId, video.title);

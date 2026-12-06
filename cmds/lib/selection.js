@@ -9,7 +9,11 @@ const MAX_ENTRIES = 2000;
 
 // Chat pribadi bisa datang sebagai @lid atau @s.whatsapp.net; di luar grup kunci memakai nomor saja.
 function key(chatJid, senderNumber) {
-  return `${String(chatJid).endsWith("@g.us") ? chatJid : "dm"}:${senderNumber}`;
+  const chat = String(chatJid || "");
+  // Grup WA (@g.us) atau grup FB (fb:threadId) — kunci per chat
+  if (chat.endsWith("@g.us") || chat.startsWith("fb:")) return `${chat}:${senderNumber}`;
+  // Chat pribadi (WA/FB) — satu slot per user
+  return `dm:${senderNumber}`;
 }
 
 function prune() {

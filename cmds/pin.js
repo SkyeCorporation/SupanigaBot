@@ -95,6 +95,7 @@ module.exports = {
     category: "Media",
     price: 0,
     role: 0,
+    task: "Pencarian Pinterest",
   },
   _parseSelection: parseSelection,
   _renderGrid: (buffers, info) => renderCollage(buffers, { source: "Pinterest", ...info }),
@@ -142,7 +143,7 @@ module.exports = {
       await api.reply(`Pencarian Pinterest gagal: ${detail}`).catch(() => {});
     }
   },
-  onReply: async function ({ api, event, text }) {
+  onReply: async function ({ api, event, text, usersData }) {
     const result = selection.get(event.chatJid, event.senderNumber, "pin");
     const numbers = parseSelection(text);
     if (!result || !numbers) return false;
@@ -152,6 +153,10 @@ module.exports = {
       return true;
     }
     selection.clear(event.chatJid, event.senderNumber, "pin");
+    if (typeof usersData?.clearTask === "function") {
+      await usersData.clearTask(event.senderNumber).catch(() => {});
+    }
+
     const failed = [];
     for (const n of numbers) {
       const item = result.images[n - 1];

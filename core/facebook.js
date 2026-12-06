@@ -270,6 +270,40 @@ export async function handleFacebookMessage(api, event) {
       platform: "facebook",
     };
 
+    // Sama seperti WA: ketik "1" / "1, 3, 5" tanpa prefix untuk lanjut task Pin/Pixiv/YTA
+    if (!isCommand && text) {
+      for (const replyCommand of commandList) {
+        const hasPending = replyCommand.hasPendingSelection || replyCommand.hasPendingReply;
+        if (typeof hasPending !== "function") continue;
+        if (!replyCommand.hasPendingSelection) continue;
+        let pending = false;
+        try {
+          pending = hasPending.call(replyCommand, chatJid, nomor, msgEvent.quotedMessageId, text);
+        } catch (error) {
+          log.error(`[FB] Cek pending ${replyCommand.config?.name}: ${errorText(error)}`);
+        }
+        if (!pending) continue;
+        try {
+          msgEvent.replyToBot = true;
+          if (typeof replyCommand.onReply === "function") {
+            const handled = await replyCommand.onReply({
+              api: botApi, event: msgEvent, text, quotedMessageId: msgEvent.quotedMessageId,
+              usersData, groupsData, prefix, commandName: replyCommand.config.name,
+            });
+            if (handled !== false) {
+              // Selesai pilih nomor → hapus task DB
+              try { await usersData.clearTask(nomor); } catch { /* ignore */ }
+              return;
+            }
+          }
+        } catch (error) {
+          log.error(`[FB] Error pending ${replyCommand.config?.name}: ${errorText(error)}`);
+          await botApi.reply(`❌ Error ${replyCommand.config?.name}: ${errorText(error)}`).catch(() => {});
+          return;
+        }
+      }
+    }
+
     if (!isCommand) {
       if (text) await grantMessageExp(botApi, nomor);
       return;
@@ -281,6 +315,15 @@ export async function handleFacebookMessage(api, event) {
     if (!hasPermission(roleLevel, cfg.role)) {
       await botApi.reply(`⛔ Command ini khusus *${ROLE_NAMES[cfg.role] || "role " + cfg.role}* (role ${cfg.role}).`);
       return;
+    }
+    if (cfg.task) {
+      const fresh = await usersData.get(nomor);
+      if (fresh?.task && fresh.task !== cfg.task) {
+        await botApi.reply(
+          `⏳ Kamu masih dalam task: *${fresh.task}*.\nSelesaikan pilihan nomornya atau ketik *${prefix}cancel* untuk membatalkan.`,
+        );
+        return;
+      }
     }
 
     const cdKey = `${cfg.name}:${nomor}`;
@@ -315,6 +358,10 @@ export async function handleFacebookMessage(api, event) {
     bus.emit("stats", state.stats);
 
     try {
+      if (cfg.task) {
+        await usersData.setTask(nomor, cfg.task);
+        user.task = cfg.task;
+      }
       await command.onStart({
         api: botApi,
         event: msgEvent,
