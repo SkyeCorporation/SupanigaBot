@@ -1,52 +1,237 @@
-# Supaniga MX's — Penguin (Esdeath)
+# Supaniga MX's — Penguin 1.0.0 Pro
 
-Bot WhatsApp Node.js (Baileys) + Dashboard admin + Esdeath AI.
+**Codename:** Esdeath · **Platform:** WhatsApp (Baileys) + Facebook Messenger (ws3-fca)  
+**Stack:** Node.js ≥ 20 · SQLite · Express Dashboard · Multi-brain AI
 
-## Fitur baru (branch PenguinEsdeath)
+Bot multi-platform dengan database user/grup terpadu, command modular, Esdeath AI (multi-model), dashboard admin, dan jembatan Facebook Messenger.
 
-### Login dashboard
-- Login memakai cookie + token cadangan (localStorage / Bearer / query EventSource).
-- Lebih tahan proxy HTTPS (X-Forwarded-Proto / Host).
+---
 
-### Esdeath agentic (khusus Luxion)
-- Tools: `jalankan_shell`, `list_path`, `baca_file`, `tulis_file`, `pindah_file`, `hapus_path` (+ status/uang/level).
-- Coding loop hingga cek shell/sintaks berhasil (maks. putaran agent dinaikkan).
+## Daftar isi
 
-## Fitur baru (branch PenguinEsdeath)
+1. [Struktur proyek](#1-struktur-proyek)
+2. [Arsitektur](#2-arsitektur)
+3. [Instalasi & menjalankan](#3-instalasi--menjalankan)
+4. [Konfigurasi](#4-konfigurasi)
+5. [Database](#5-database)
+6. [Command](#6-command)
+7. [Esdeath AI](#7-esdeath-ai)
+8. [Facebook Messenger](#8-facebook-messenger)
+9. [Dashboard web](#9-dashboard-web)
+10. [Sistem task](#10-sistem-task)
+11. [API HTTP](#11-api-http)
+12. [Pengembangan](#12-pengembangan)
+13. [Contoh penggunaan](#13-contoh-penggunaan)
+14. [Changelog / update](#14-changelog--update)
 
-### Dashboard Admin
-- **Alpha Tester**: tombol/halaman di webview admin untuk mencoba berbagai command bot. Akun virtual: ID `0`, nama `Admin-Tester`, Level `999`, uang `0`, role admin. Hasil balasan ditampilkan di dashboard (tidak dikirim ke WhatsApp).
-- **Logo**: memakai logo penguin glossy biru yang disediakan (file `assets/penguin-logo.png`).
-- **Grafik 3D**: grafik 3D dinamis dan animatif di halaman admin (bersama grafik 2D spark yang tetap ada).
-- Emote diganti dengan label teks / icon SVG (`public/dashboard/icon.svg`).
+---
 
-### Command
-- **`.status` / `.whois`**: hanya mengirim gambar kartu status, tanpa caption teks.
-- **`.c gi [GID]`**: menampilkan informasi grup secara formal dan rapi (tanpa emot).
-  - Contoh: `.c gi` (di dalam grup) atau `.c gi 3` (dari mana saja).
-- **`.rhist`**: menghapus ingatan / riwayat percakapan Esdeath AI sesuai nomor pengirim.
-  - Alias: `.resethist`, `.clearai`
+## 1. Struktur proyek
 
-### Cara pakai Alpha Tester
-1. Buka dashboard admin (`/dashboard/`).
-2. Login.
-3. Di kartu **Alpha Tester**, ketik command (dengan atau tanpa prefix), lalu **Jalankan**.
-4. Balasan teks / keterangan gambar muncul di kotak hasil.
-
-### Cara pakai `.c gi` dan `.rhist`
+```text
+SupanigaBot/
+├── index.js                 # Entry point
+├── config.json              # Prefix, admin, dashboard
+├── package.json
+├── update.json              # Info versi (dibaca command .z)
+├── cookieFB.json            # Appstate FCA (opsional, di-gitignore)
+├── template.jpg             # Avatar default Facebook (status/whois)
+├── historyAI.json           # Riwayat Esdeath
+├── logError.json            # Antrian error → DM admin (AI summary)
+├── database/
+│   └── supaniga.db          # SQLite (users + groups)
+├── cmds/                    # Command CommonJS (module.exports)
+│   ├── ai.js                # Core Esdeath (dipakai zz-esdeath)
+│   ├── zz-esdeath.js        # Command publik esdeath / ai
+│   ├── pin.js · pixiv.js · yta.js
+│   ├── setav.js · setname.js · status.js · whois.js
+│   ├── imgup.js · cancel.js · shell.js · …
+│   └── lib/                 # Helper command (render, selection, avatar, …)
+├── core/                    # Runtime ESM
+│   ├── bot.js               # Baileys WhatsApp
+│   ├── facebook.js          # Bridge Messenger + anti-ban
+│   ├── handler.js           # Routing command WA
+│   ├── database.js          # SQLite users/groups + task
+│   ├── commands.js          # Loader cmds/
+│   ├── web.js               # Dashboard + API
+│   ├── errorLog.js          # logError.json + notifikasi AI
+│   ├── shell.js · files.js · imgbb.js · …
+├── public/dashboard/        # UI admin
+├── assets/                  # Logo, font
+└── expressionAI/            # Gambar ekspresi Esdeath
 ```
-.c gi          # info grup saat ini
-.c gi 12       # info grup dengan GID 12
-.rhist         # hapus riwayat Esdeath untuk nomor Anda
-```
 
-## Environment
-- `GEMINI_API_KEY` (dan opsional `_2`, `_3`) untuk Esdeath AI.
-- Sandi dashboard di `config.json`.
+---
 
-## Menjalankan
+## 2. Arsitektur
+
+| Lapisan | Peran |
+|--------|--------|
+| **WhatsApp** | `core/bot.js` (Baileys) → `handler.js` → `cmds/*` |
+| **Facebook** | `core/facebook.js` (cookie login) → command yang sama |
+| **Database** | Satu SQLite: user WA & FB, grup WA & FB (`fb:{threadId}`) |
+| **AI** | Gemini / NVIDIA brains via `brain-runtime.cjs` |
+| **Web** | Express dashboard + REST API |
+
+**Identitas user**
+
+- WhatsApp: nomor (`628…`)
+- Facebook: `fb` + Facebook user id (contoh `fb61596933914431`)
+- `userID` INTEGER AUTOINCREMENT — **satu counter** untuk semua platform
+
+**Identitas grup**
+
+- WhatsApp: JID `@g.us`
+- Facebook: `fb:{threadID}` (prefix agar tidak bentrok)
+- `gid` AUTOINCREMENT — **satu counter**
+
+---
+
+## 3. Instalasi & menjalankan
+
 ```bash
+git clone https://github.com/SkyeCorporation/SupanigaBot.git
+cd SupanigaBot
+git checkout FBA
 npm install
+npm install ws3-fca@3.5.2
+```
+
+Isi `config.json` (admin, password dashboard). Opsional: `cookieFB.json` (appstate FCA).
+
+```bash
 npm start
 ```
+
 Dashboard: `http://localhost:<port>/dashboard/`
+
+**Environment penting**
+
+| Env | Fungsi |
+|-----|--------|
+| `GEMINI_API_KEY` (+ `_2`, `_3`) | Esdeath (Gemini / bridge) |
+| `NVIDIA_API_KEY` | Brain non-Gemini |
+| `openroter` | OpenRouter TTS (pesan suara) |
+| `IMGBB_API_KEY` | Upload gambar (opsional) |
+| `MONEY_API_KEY` | Auth `/api/addMoney` |
+| `DISABLE_SHELL=1` | Matikan shell |
+
+---
+
+## 4. Konfigurasi
+
+```json
+{
+  "prefix": ".",
+  "admin": ["6285243751428", "fb61596933914431", "61596933914431"],
+  "moderator": [],
+  "botName": "Penguin",
+  "dashboard": { "port": 3000, "password": "ubah-ini" },
+  "luxionFacebookIds": ["61596933914431"]
+}
+```
+
+---
+
+## 5. Database
+
+- **users** — `userID`, `nomor`, `nama`, `money`, `level`, `exp`, `banned`, `task`, `avatar`, …
+- **wa_groups** — `gid`, `groupID`, `groupName`, `regist`, `banned`, …
+
+Migrasi kolom otomatis saat start.
+
+---
+
+## 6. Command
+
+Prefix default: `.` · AI tanpa prefix: `esdeath …`
+
+| Command | Keterangan |
+|---------|------------|
+| `.esdeath` / `esdeath` | AI Esdeath |
+| `.pin` / `.pixiv` / `.yta` | Media + task + pilih nomor |
+| `.cancel` | Batalkan task aktif |
+| `.setav` | Avatar kustom ImgBB · `.setav reset` |
+| `.setname` | Ubah nama di DB |
+| `.status` / `.whois` | Kartu status (gambar) |
+| `.imgup` | Upload ImgBB |
+| `.regist` | Daftarkan grup (admin/mod) |
+| `.c gi` | Info grup formal |
+| `.rhist` | Hapus riwayat Esdeath |
+| `.brain` | Ganti model AI (Luxion) |
+| `.shell` | Shell admin |
+| `.z` | Kartu sistem + `update.json` |
+
+---
+
+## 7. Esdeath AI
+
+- Multi-brain (Gemini + NVIDIA)
+- Luxion: agent shell/file/coding, persona manja
+- Ekspresi: stiker WA · gambar FB
+- **Pesan suara** jika diminta — env **`openroter`**, voice **noelle**, wajib nurut
+
+---
+
+## 8. Facebook Messenger
+
+1. `cookieFB.json` (appstate)  
+2. `npm install ws3-fca@3.5.2`  
+3. Restart  
+
+Pribadi + grup (`fb:{threadId}` di DB). Avatar default **template.jpg**. Nama default **Unknown**.
+
+---
+
+## 9. Dashboard web
+
+Login, Alpha Tester, file manager, shell, stream log.
+
+---
+
+## 10. Sistem task
+
+`config.task` → `users.task`. Satu task aktif. `.cancel` untuk batal.
+
+---
+
+## 11. API HTTP
+
+```http
+GET /api/addMoney?botid=1&add=5
+GET /api/addMoney?botid=1&sub=5
+```
+
+Auth: `MONEY_API_KEY` atau sesi dashboard.
+
+---
+
+## 12. Pengembangan
+
+- `core/` = ESM · `cmds/` = CJS  
+- Command baru: `cmds/*.js` dengan `{ config, onStart }`  
+- Platform: `event.platform` / `api.platform`
+
+---
+
+## 13. Contoh
+
+```text
+.esdeath halo
+.esdeath jawab pakai pesan suara
+.pin kucing
+1, 3, 5
+.setav
+.setname Demian
+.status
+.cancel
+.regist
+```
+
+---
+
+## 14. Changelog
+
+Lihat **`update.json`** (juga via **`.z`**). Branch aktif: **`FBA`**.
+
+**Developer:** Demian (Luxion) · **SkyeCorporation / Supaniga MX's Penguin**

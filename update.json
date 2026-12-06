@@ -1,13 +1,33 @@
 {
   "project": "Supaniga MX's Penguin",
   "version": "1.0.0 Pro",
-  "codename": "PenguinEsdeath",
-  "updatedAt": "2026-12-03",
+  "codename": "FBA · Esdeath",
+  "branch": "FBA",
+  "updatedAt": "2026-12-06",
   "updates": [
-    "Esdeath bisa dipanggil tanpa prefix: esdeath <prompt> / Esdeath <prompt>",
-    "Alpha Lab: tester bergaya grup WhatsApp cyber-sec + preview ImgBB untuk status/z/whois",
-    "Command .imgup — upload gambar ke ImgBB",
-    "Perbaikan login dashboard (token + cookie proxy-safe)",
-    "status, whois, .z hanya gambar; .c gi; .rhist; agentic Luxion (shell/file/coding loop)"
-  ]
+    "Facebook Messenger (ws3-fca): login cookieFB.json, chat pribadi + grup, DB user/grup sama (fb: prefix, count lanjut)",
+    "Admin Luxion FB id 61596933914431 + persona/tools Esdeath di Messenger",
+    "Anti-ban FB: antrian kirim + delay acak, opsi presence/mark aman",
+    "Sistem task (pin/pixiv/yta): users.task, blok task lain, command .cancel",
+    "Pilihan nomor 1 / 1,3,5 juga berfungsi di Facebook",
+    "setav upload ImgBB (sama imgup); WA tanpa setav = PP WhatsApp; FB tanpa setav = template.jpg; nama FB default Unknown",
+    "Esdeath TTS: env openroter, voice noelle, wajib nurut jika diminta pesan suara",
+    "logError.json → ringkasan AI (brain aktif) → DM pribadi Luxion/admin → clear",
+    "API GET/POST /api/addMoney?botid=&add=|/sub=",
+    "Multi-brain Esdeath, agent coding/shell Luxion, ekspresi gambar di FB",
+    "README profesional: struktur, arsitektur, contoh, pengembangan"
+  ],
+  "commands": {
+    "esdeath": "AI multi-brain; tanpa prefix; opsional pesan suara",
+    "pin": "Pinterest + task + pilih nomor",
+    "pixiv": "Pixiv + task + pilih nomor",
+    "yta": "YouTube audio + task",
+    "cancel": "Batalkan task aktif",
+    "setav": "Avatar ImgBB / reset",
+    "setname": "Ubah nama database",
+    "status": "Kartu status gambar",
+    "imgup": "Upload ImgBB",
+    "regist": "Registrasi grup WA/FB"
+  },
+  "env": ["GEMINI_API_KEY", "NVIDIA_API_KEY", "openroter", "IMGBB_API_KEY", "MONEY_API_KEY", "DISABLE_SHELL"]
 }
