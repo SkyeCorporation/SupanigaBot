@@ -24,22 +24,20 @@ const COOKIE_PATH = path.join(ROOT, "cookieFB.json");
  * peringatan Facebook "perilaku otomatis".
  * Env opsional:
  *   FB_SAFE_MODE=strict|normal (default normal)
- *   FB_MAX_SEND_PER_HOUR=40
- *   FB_MIN_GAP_MS=5000
+ *   FB_MIN_GAP_MS=4000
+ * Tidak ada batas jumlah chat/jam — biar user ramai tetap dilayani.
  */
 const SAFE_MODE = String(process.env.FB_SAFE_MODE || "normal").toLowerCase() === "strict";
-const FB_MIN_GAP_MS = Number(process.env.FB_MIN_GAP_MS) || (SAFE_MODE ? 8000 : 5500);
-const FB_JITTER_MS = SAFE_MODE ? 7000 : 4500;
-const FB_THINK_MIN_MS = SAFE_MODE ? 2500 : 1200;
-const FB_THINK_JITTER_MS = SAFE_MODE ? 4000 : 2500;
-const FB_MAX_SEND_PER_HOUR = Number(process.env.FB_MAX_SEND_PER_HOUR) || (SAFE_MODE ? 25 : 45);
-const FB_MAX_QUEUE = SAFE_MODE ? 4 : 8;
-const FB_THREAD_COOLDOWN_MS = SAFE_MODE ? 12_000 : 7_000;
+const FB_MIN_GAP_MS = Number(process.env.FB_MIN_GAP_MS) || (SAFE_MODE ? 6000 : 3500);
+const FB_JITTER_MS = SAFE_MODE ? 4500 : 2500;
+const FB_THINK_MIN_MS = SAFE_MODE ? 1500 : 800;
+const FB_THINK_JITTER_MS = SAFE_MODE ? 2500 : 1500;
+const FB_MAX_QUEUE = SAFE_MODE ? 40 : 80; // antrean besar, bukan hard-limit chat
+const FB_THREAD_COOLDOWN_MS = SAFE_MODE ? 5000 : 2500;
 
 const fbSendQueue = [];
 let fbSending = false;
 let lastFbSendAt = 0;
-const fbSendTimestamps = []; // sliding window 1 jam
 const fbThreadBusyUntil = new Map(); // threadID -> timestamp
 const fbRecentHandled = new Map(); // dedupe messageID
 
@@ -57,21 +55,6 @@ async function humanThinkDelay(text = "") {
   const readMs = Math.min(4000, Math.floor(len * (SAFE_MODE ? 35 : 22)));
   const think = FB_THINK_MIN_MS + rand(0, FB_THINK_JITTER_MS) + readMs;
   await sleep(think);
-}
-
-function pruneSendWindow() {
-  const hourAgo = Date.now() - 60 * 60 * 1000;
-  while (fbSendTimestamps.length && fbSendTimestamps[0] < hourAgo) fbSendTimestamps.shift();
-}
-
-function canSendMore() {
-  pruneSendWindow();
-  return fbSendTimestamps.length < FB_MAX_SEND_PER_HOUR;
-}
-
-function noteSend() {
-  fbSendTimestamps.push(Date.now());
-  pruneSendWindow();
 }
 
 function isDuplicateMessage(messageID) {
@@ -98,15 +81,9 @@ function markThreadBusy(threadID) {
 }
 
 async function enqueueFbSend(task) {
-  if (!canSendMore()) {
-    const err = new Error("Batas kirim FB per jam tercapai (anti-ban). Coba lagi nanti.");
-    err.code = "FB_RATE_HOUR";
-    return Promise.reject(err);
-  }
+  // Tidak menolak chat: kalau antrean penuh, tetap antre (hanya log sesekali)
   if (fbSendQueue.length >= FB_MAX_QUEUE) {
-    const err = new Error("Antrian kirim FB penuh (anti-ban). Pesan ditahan.");
-    err.code = "FB_QUEUE_FULL";
-    return Promise.reject(err);
+    log.warn(`[FB] Antrian kirim tinggi (${fbSendQueue.length}) — tetap dilayani, jangan panik`);
   }
   return new Promise((resolve, reject) => {
     fbSendQueue.push({ task, resolve, reject });
@@ -118,33 +95,23 @@ async function pumpFbSend() {
   if (fbSending) return;
   fbSending = true;
   while (fbSendQueue.length) {
-    if (!canSendMore()) {
-      // tunda sisa antrian ~2–5 menit
-      await sleep(rand(120_000, 300_000));
-      if (!canSendMore()) {
-        const job = fbSendQueue.shift();
-        job?.reject(Object.assign(new Error("Batas kirim FB per jam."), { code: "FB_RATE_HOUR" }));
-        continue;
-      }
-    }
     const gap = FB_MIN_GAP_MS + rand(0, FB_JITTER_MS);
     const wait = Math.max(0, lastFbSendAt + gap - Date.now());
     if (wait) await sleep(wait);
 
-    // "mengetik" palsu: jeda proporsional sebelum kirim (tanpa setPresence agresif)
-    await sleep(rand(800, SAFE_MODE ? 3500 : 2200));
+    // jeda ketik ringan (bukan hard limit volume)
+    await sleep(rand(400, SAFE_MODE ? 1800 : 1000));
 
     const job = fbSendQueue.shift();
     try {
       const result = await job.task();
       lastFbSendAt = Date.now();
-      noteSend();
       job.resolve(result);
     } catch (error) {
       lastFbSendAt = Date.now();
       job.reject(error);
     }
-    await sleep(rand(600, SAFE_MODE ? 2500 : 1500));
+    await sleep(rand(300, SAFE_MODE ? 1200 : 700));
   }
   fbSending = false;
 }
@@ -673,7 +640,7 @@ export async function startFacebook() {
       }
 
       const uid = typeof api.getCurrentUserID === "function" ? api.getCurrentUserID() : (api.ctx?.userID || "?");
-      log.success(`[FB] Messenger online (uid ${uid}) · safe=${SAFE_MODE ? "strict" : "normal"} · max ${FB_MAX_SEND_PER_HOUR}/jam`);
+      log.success(`[FB] Messenger online (uid ${uid}) · safe=${SAFE_MODE ? "strict" : "normal"} · tanpa batas jumlah chat`);
       state.facebook = { online: true, userID: uid };
       bus.emit("status", { facebook: true });
 
