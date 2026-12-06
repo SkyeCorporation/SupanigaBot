@@ -24,9 +24,31 @@ function inList(list, number) {
   return list.some((x) => normalizeNumber(x) === n);
 }
 
+/** Samakan identitas FB (fb123 / 123) untuk cek admin. */
+function identityKeys(number) {
+  const n = normalizeNumber(number);
+  if (!n) return [];
+  const keys = new Set([n]);
+  if (/^fb\d+$/i.test(n)) keys.add(n.slice(2));
+  else if (/^\d{10,20}$/.test(n)) keys.add(`fb${n}`);
+  return [...keys];
+}
+
+function inAdminList(list, number) {
+  if (!Array.isArray(list)) return false;
+  const keys = identityKeys(number);
+  if (!keys.length) return false;
+  return list.some((x) => {
+    const y = normalizeNumber(x);
+    if (!y) return false;
+    const yKeys = identityKeys(y);
+    return keys.some((k) => yKeys.includes(k) || y === k);
+  });
+}
+
 /** Level role tertinggi yang dimiliki user. */
 export function getRoleLevel({ number, isGroupAdmin = false, config }) {
-  if (inList(config?.admin, number)) return ROLE.ADMIN;
+  if (inAdminList(config?.admin, number)) return ROLE.ADMIN;
   if (inList(config?.moderator, number)) return ROLE.MODERATOR;
   if (isGroupAdmin) return ROLE.GROUP_ADMIN;
   return ROLE.USER;

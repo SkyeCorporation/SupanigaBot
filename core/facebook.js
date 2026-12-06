@@ -100,26 +100,62 @@ async function grantMessageExp(api, nomor) {
 }
 
 /** API mirip createApi WA agar cmds tetap kompatibel. */
+async function sendFbPayload(api, payload, threadID, messageID) {
+  return enqueueFbSend(() => {
+    // ws3-fca / fca: sendMessage(msg, threadID, messageID?)
+    if (messageID) return Promise.resolve(api.sendMessage(payload, threadID, messageID));
+    return Promise.resolve(api.sendMessage(payload, threadID));
+  });
+}
+
+/** Buffer → stream file sementara untuk attachment Messenger. */
+async function bufferToAttachment(buffer, ext = "png") {
+  const fs = await import("node:fs");
+  const fsp = await import("node:fs/promises");
+  const os = await import("node:os");
+  const pathMod = await import("node:path");
+  const dir = await fsp.mkdtemp(pathMod.join(os.tmpdir(), "fb-media-"));
+  const file = pathMod.join(dir, `file.${ext}`);
+  await fsp.writeFile(file, buffer);
+  const stream = fs.createReadStream(file);
+  stream.on("end", () => {
+    fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+  });
+  return stream;
+}
+
 function createFbApi(api, threadID, messageID) {
   return {
     sock: null,
     chatJid: String(threadID),
     platform: "facebook",
     async sendMessage(content, to = threadID) {
-      const body = typeof content === "string" ? content : content?.text || content?.caption || "";
       const target = to || threadID;
-      const text = content && typeof content === "object" && content.image
-        ? (content.caption || body || "(gambar)")
-        : String(body || content || "");
-      // antre + delay anti-ban
-      return enqueueFbSend(() => api.sendMessage(text, target, messageID || undefined));
+      if (typeof content === "string") {
+        return sendFbPayload(api, content, target, messageID);
+      }
+      if (content && typeof content === "object") {
+        // Gambar ekspresi / media: kirim sebagai attachment (bukan stiker WA)
+        if (content.image || content.sticker) {
+          const buf = Buffer.isBuffer(content.image) ? content.image
+            : Buffer.isBuffer(content.sticker) ? content.sticker
+            : content.image?.data ? Buffer.from(content.image.data)
+            : null;
+          const caption = content.caption || content.text || "";
+          if (buf?.length) {
+            const ext = content.mimetype?.includes("jpeg") || content.mimetype?.includes("jpg") ? "jpg"
+              : content.mimetype?.includes("webp") ? "png" : "png";
+            const attachment = await bufferToAttachment(buf, ext === "jpg" ? "jpg" : "png");
+            return sendFbPayload(api, { body: caption || "", attachment }, target, undefined);
+          }
+        }
+        const text = content.text || content.caption || "";
+        if (text) return sendFbPayload(api, String(text), target, messageID);
+      }
+      return sendFbPayload(api, String(content || ""), target, messageID);
     },
     async reply(content) {
-      const body = typeof content === "string" ? content : content?.text || content?.caption || "";
-      const text = content && typeof content === "object" && content.image
-        ? (content.caption || "(gambar)")
-        : String(body || "");
-      return enqueueFbSend(() => api.sendMessage(text, threadID, messageID));
+      return this.sendMessage(content, threadID);
     },
     async downloadMedia() {
       return null;
@@ -142,7 +178,16 @@ export async function handleFacebookMessage(api, event) {
     const selfId = api.getCurrentUserID?.();
     if (selfId && String(event.senderID) === String(selfId)) return;
 
-    const text = String(event.body || "").trim();
+    // Ambil teks dari beberapa field FCA (chat pribadi sering beda shape)
+    const text = String(
+      event.body
+      || event.message
+      || event.snippet
+      || event.logMessageData?.untypedData?.source
+      || ""
+    ).trim();
+    if (!text && !event.attachments?.length) return;
+
     const prefix = config.prefix;
     const esdeathBare = !text.startsWith(prefix) && /^esdeath(?:\s|$)/i.test(text);
     const isCommand = text.startsWith(prefix) || esdeathBare;
@@ -161,25 +206,50 @@ export async function handleFacebookMessage(api, event) {
     const nomor = fbIdentity(event.senderID);
     if (!nomor) return;
 
-    const nama = event.senderName || "FB User";
+    const nama = event.senderName || event.participantName || "FB User";
     const user = await usersData.getOrCreate(nomor, nama);
     if (nama && nama !== "FB User" && (!user.nama || user.nama === "Unknown")) {
       await usersData.set(nomor, { nama }).catch(() => {});
     }
 
-    const isGroup = Boolean(event.isGroup);
-    const group = null;
-    const roleLevel = getRoleLevel({ number: nomor, isGroupAdmin: false, config });
-    const allow = shouldRespond({ roleLevel, user, group, isGroup });
-    if (!allow.ok) return;
+    // Grup: isGroup eksplisit, atau thread ≠ sender dengan banyak participant
+    const threadID = String(event.threadID || event.senderID);
+    const senderID = String(event.senderID);
+    const participantCount = Array.isArray(event.participantIDs) ? event.participantIDs.length
+      : Array.isArray(event.participants) ? event.participants.length : 0;
+    const isGroup = event.isGroup === true
+      || (participantCount > 2)
+      || (event.isGroup !== false && threadID !== senderID && participantCount !== 1 && Boolean(event.threadName));
+    // Chat pribadi: pastikan tidak diblok "group_unregistered"
+    const privateChat = !isGroup || threadID === senderID;
 
-    const chatJid = String(event.threadID || event.senderID);
+    const group = isGroup && !privateChat
+      ? await groupsData.getOrCreate(threadID, event.threadName || event.logMessageName || "FB Group")
+      : null;
+    const roleLevel = getRoleLevel({ number: nomor, isGroupAdmin: false, config });
+    const allow = shouldRespond({
+      roleLevel,
+      user,
+      group,
+      isGroup: isGroup && !privateChat,
+    });
+    if (!allow.ok) {
+      if (isCommand) {
+        log.warn(`[FB] Command diabaikan (${allow.reason || "deny"}) dari ${nomor} thread=${threadID}`);
+      }
+      return;
+    }
+    if (isCommand) {
+      log.info(`[FB] Command "${commandName}" dari ${nomor} · ${privateChat ? "pribadi" : "grup"} · role ${roleLevel}`);
+    }
+
+    const chatJid = threadID;
     const botApi = createFbApi(api, chatJid, event.messageID);
 
     const msgEvent = {
       message: event,
       chatJid,
-      isGroup,
+      isGroup: isGroup && !privateChat,
       senderNumber: nomor,
       senderName: nama,
       body: text,

@@ -15,6 +15,17 @@ const MAX_MEDIA_BYTES = 15 * 1024 * 1024;
 const REPLY_TTL_MS = 30 * 60 * 1000;
 const TYPING_REFRESH_MS = 8000;
 const LUXION_NUMBER = "6285243751428"; // Nomor khusus untuk kepribadian manja & patuh
+const LUXION_FB_IDS = ["61596933914431"]; // Facebook user id Luxion
+
+function isLuxionSender(senderNumber) {
+  const raw = String(senderNumber || "").trim();
+  const digits = raw.replace(/\D/g, "");
+  if (digits.endsWith(LUXION_NUMBER) || digits === LUXION_NUMBER) return true;
+  if (/^fb/i.test(raw) && LUXION_FB_IDS.some((id) => raw.toLowerCase() === `fb${id}`)) return true;
+  if (LUXION_FB_IDS.some((id) => digits === id)) return true;
+  return false;
+}
+
 const pendingReplies = new Map();
 const stickerCache = new Map(); // file -> { mtimeMs, webp }
 
@@ -611,7 +622,7 @@ async function respond({ api, event, args = [] }) {
     const conversation = Array.isArray(history[historyKey]) ? history[historyKey] : [];
     const userName = String(event.senderName || "Pengguna").slice(0, 80);
     const senderNumber = String(event.senderNumber || "").replace(/\D/g, ""); // bersihkan agar hanya angka
-    const isLuxion = senderNumber === LUXION_NUMBER || senderNumber.endsWith(LUXION_NUMBER);
+    const isLuxion = isLuxionSender(senderNumber) || isLuxionSender(event.senderNumber);
 
     const mediaMessage = event.mediaMessage || event.quotedMediaMessage || null;
     let userPrompt = args.join(" ").trim() || (event.body || "").trim();
@@ -723,9 +734,15 @@ async function respond({ api, event, args = [] }) {
     const expression = matchExpression(tag, answer, expressions);
     if (expression) {
       try {
-        await api.sendMessage({ sticker: await expressionSticker(expression) });
+        // Facebook Messenger: kirim gambar ekspresi langsung (bukan stiker WA)
+        if (event.platform === "facebook" || api.platform === "facebook") {
+          const imgBuf = fs.readFileSync(expression.file);
+          await api.sendMessage({ image: imgBuf, mimetype: /\.png$/i.test(expression.file) ? "image/png" : "image/jpeg" });
+        } else {
+          await api.sendMessage({ sticker: await expressionSticker(expression) });
+        }
       } catch (error) {
-        console.warn(`[esdeath] Stiker ekspresi "${expression.name}" gagal: ${errorDetail(error)}`);
+        console.warn(`[esdeath] Ekspresi "${expression.name}" gagal: ${errorDetail(error)}`);
       }
     }
     return sent;

@@ -1,10 +1,17 @@
 {
   "prefix": ".",
-  "admin": ["6285243751428"],
+  "admin": [
+    "6285243751428",
+    "fb61596933914431",
+    "61596933914431"
+  ],
   "moderator": [],
   "botName": "Penguin",
   "dashboard": {
     "port": 3000,
     "password": "#Supaniga123"
-  }
+  },
+  "luxionFacebookIds": [
+    "61596933914431"
+  ]
 }

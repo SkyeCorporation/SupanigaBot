@@ -36,7 +36,12 @@ function getApiKey() {
 }
 
 function isLuxion(number) {
-  return String(number || "").replace(/\D/g, "").endsWith("6285243751428");
+  const raw = String(number || "").trim();
+  const digits = raw.replace(/\D/g, "");
+  if (digits.endsWith("6285243751428")) return true;
+  // Facebook id Luxion
+  if (digits === "61596933914431" || /^fb61596933914431$/i.test(raw)) return true;
+  return false;
 }
 
 async function videoFrames(inlineData) {
