@@ -548,11 +548,11 @@ function stripVoiceRefusal(text) {
 }
 
 /**
- * TTS OpenRouter (HeyGen) → OGG/Opus untuk WhatsApp PTT.
- * Env: OPENROUTER_API_KEY. Voice: noelle. Bahasa: ID (teks tetap dari model).
+ * TTS OpenRouter (HeyGen Voice Turbo) → OGG/Opus PTT.
+ * Voice: Noelle. PCM HeyGen = 44.1 kHz mono — jangan decode 16/24 kHz (pitch turun = suara laki).
+ * Env: openroter
  */
 async function synthesizeVoiceOgg(text) {
-  // Env hosting: openroter (nama yang dipakai di panel)
   const apiKey = String(
     process.env.openroter
     || process.env.OPENROTER
@@ -563,41 +563,70 @@ async function synthesizeVoiceOgg(text) {
   if (!apiKey) throw new Error("Env openroter (OpenRouter API key) belum di-set.");
   const input = String(text || "")
     .replace(/\*[^*]+\*/g, " ")
-    .replace(/\[[^\]]*]/g, " ")
+    .replace(/\[[^\]]*\]/g, " ")
     .replace(/https?:\/\/\S+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 1200);
+    .slice(0, 2000);
   if (!input) throw new Error("Teks kosong untuk TTS.");
 
-  const response = await fetch("https://openrouter.ai/api/v1/audio/speech", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${apiKey}`,
-      "content-type": "application/json",
-      "HTTP-Referer": "https://github.com/SkyeCorporation/SupanigaBot",
-      "X-Title": "Supaniga Esdeath TTS",
-    },
-    signal: AbortSignal.timeout(90000),
-    body: JSON.stringify({
-      model: "heygen/heygen-voice-1-turbo:free",
-      input,
-      voice: "noelle",
-      response_format: "pcm",
-      provider: { only: ["heygen"] },
-    }),
-  });
+  const voice = String(process.env.ESDEATH_VOICE || "Noelle").trim() || "Noelle";
+  const model = String(process.env.ESDEATH_TTS_MODEL || "heygen/heygen-voice-1-turbo:free").trim();
+  const headers = {
+    authorization: `Bearer ${apiKey}`,
+    "content-type": "application/json",
+    "HTTP-Referer": "https://github.com/SkyeCorporation/SupanigaBot",
+    "X-Title": "Supaniga Esdeath TTS",
+  };
 
-  if (!response.ok) {
-    const errText = await response.text().catch(() => "");
-    throw new Error(`OpenRouter TTS HTTP ${response.status}: ${errText.slice(0, 200)}`);
+  let audioBuf = null;
+  let kind = "pcm";
+  try {
+    const mp3Res = await fetch("https://openrouter.ai/api/v1/audio/speech", {
+      method: "POST",
+      headers,
+      signal: AbortSignal.timeout(90000),
+      body: JSON.stringify({
+        model,
+        input,
+        voice,
+        response_format: "mp3",
+        provider: { only: ["heygen"] },
+      }),
+    });
+    if (mp3Res.ok) {
+      const buf = Buffer.from(await mp3Res.arrayBuffer());
+      if (buf.length > 100) {
+        audioBuf = buf;
+        kind = "mp3";
+      }
+    }
+  } catch {
+    /* fallback PCM */
   }
 
-  const ab = await response.arrayBuffer();
-  const pcm = Buffer.from(ab);
-  if (!pcm.length) throw new Error("TTS mengembalikan audio kosong.");
+  if (!audioBuf) {
+    const response = await fetch("https://openrouter.ai/api/v1/audio/speech", {
+      method: "POST",
+      headers,
+      signal: AbortSignal.timeout(90000),
+      body: JSON.stringify({
+        model,
+        input,
+        voice,
+        response_format: "pcm",
+        provider: { only: ["heygen"] },
+      }),
+    });
+    if (!response.ok) {
+      const errText = await response.text().catch(() => "");
+      throw new Error(`OpenRouter TTS HTTP ${response.status}: ${errText.slice(0, 200)}`);
+    }
+    audioBuf = Buffer.from(await response.arrayBuffer());
+    kind = "pcm";
+  }
+  if (!audioBuf?.length) throw new Error("TTS mengembalikan audio kosong.");
 
-  // PCM s16le → OGG Opus via ffmpeg (WhatsApp voice note)
   const { findFfmpeg, runFfmpeg } = require("./lib/ffmpeg");
   const ffmpeg = await findFfmpeg();
   if (!ffmpeg) throw new Error("ffmpeg tidak tersedia untuk konversi suara.");
@@ -606,23 +635,35 @@ async function synthesizeVoiceOgg(text) {
   const fsp = require("node:fs/promises");
   const pathMod = require("node:path");
   const dir = await fsp.mkdtemp(pathMod.join(os.tmpdir(), "esdeath-tts-"));
-  const inFile = pathMod.join(dir, "in.pcm");
+  const inFile = pathMod.join(dir, kind === "mp3" ? "in.mp3" : "in.pcm");
   const outFile = pathMod.join(dir, "out.ogg");
   try {
-    await fsp.writeFile(inFile, pcm);
-    // Asumsi PCM 24kHz mono 16-bit (umum TTS); fallback 16kHz jika gagal
-    try {
+    await fsp.writeFile(inFile, audioBuf);
+    if (kind === "mp3") {
       await runFfmpeg(ffmpeg, [
-        "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", inFile,
-        "-c:a", "libopus", "-b:a", "32k", "-vbr", "on", "-application", "voip",
+        "-i", inFile,
+        "-c:a", "libopus", "-b:a", "48k", "-vbr", "on", "-application", "voip",
+        "-ar", "48000", "-ac", "1",
         "-y", outFile,
       ], 60000);
-    } catch {
-      await runFfmpeg(ffmpeg, [
-        "-f", "s16le", "-ar", "16000", "-ac", "1", "-i", inFile,
-        "-c:a", "libopus", "-b:a", "32k", "-vbr", "on", "-application", "voip",
-        "-y", outFile,
-      ], 60000);
+    } else {
+      // Official HeyGen rate is 44100 Hz mono s16le
+      let ok = false;
+      for (const rate of [44100, 48000, 24000]) {
+        try {
+          await runFfmpeg(ffmpeg, [
+            "-f", "s16le", "-ar", String(rate), "-ac", "1", "-i", inFile,
+            "-c:a", "libopus", "-b:a", "48k", "-vbr", "on", "-application", "voip",
+            "-ar", "48000", "-ac", "1",
+            "-y", outFile,
+          ], 60000);
+          ok = true;
+          break;
+        } catch {
+          /* next rate */
+        }
+      }
+      if (!ok) throw new Error("Gagal konversi PCM → OGG.");
     }
     return await fsp.readFile(outFile);
   } finally {
