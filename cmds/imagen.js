@@ -62,6 +62,18 @@ function parsePrompt(raw) {
   return { prompt: text, modelKey, model: MODELS[modelKey] };
 }
 
+/** Encode query seperti curl --data-urlencode: spasi = %20 (bukan +). */
+function buildQuery(params) {
+  const parts = [];
+  for (const [key, value] of Object.entries(params)) {
+    if (value == null || value === "") continue;
+    // Normalisasi spasi / newline di nilai, lalu encode penuh
+    const raw = String(value).replace(/[\r\n\t]+/g, " ").replace(/ +/g, " ").trim();
+    parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(raw)}`);
+  }
+  return parts.join("&");
+}
+
 async function fetchImage(prompt, model) {
   const base = String(
     process.env.IMAGINE_WORKER_URL || process.env.IMAGINE_BASE || "",
@@ -77,24 +89,46 @@ async function fetchImage(prompt, model) {
     );
   }
 
-  const qs = new URLSearchParams();
-  qs.set("prompt", prompt);
-  qs.set("model", model.id);
-  for (const [k, v] of Object.entries(model.params || {})) {
-    if (v != null && v !== "") qs.set(k, String(v));
-  }
-  // seed acak agar tidak monoton
-  if (!qs.has("seed")) qs.set("seed", String(Math.floor(Math.random() * 1e9)));
+  // Prompt bersih: spasi tunggal, tanpa karakter kontrol
+  const cleanPrompt = String(prompt || "")
+    .replace(/[\u0000-\u001F\u007F]/g, " ")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/ +/g, " ")
+    .trim();
 
-  const url = `${base}/?${qs.toString()}`;
-  const response = await fetch(url, {
+  const params = {
+    prompt: cleanPrompt,
+    model: model.id,
+    ...(model.params || {}),
+  };
+  if (!params.seed) params.seed = String(Math.floor(Math.random() * 1e9));
+
+  const query = buildQuery(params);
+  // Hindari // ganda; path boleh kosong di root worker
+  const url = `${base}/${query ? `?${query}` : ""}`.replace(/([^:])\/\//g, "$1/");
+
+  const headers = {
+    Authorization: `Bearer ${secret}`,
+    Accept: "image/*,application/octet-stream,*/*",
+  };
+
+  let response = await fetch(url, {
     method: "GET",
-    headers: {
-      Authorization: `Bearer ${secret}`,
-      Accept: "image/*,application/octet-stream",
-    },
+    headers,
     signal: AbortSignal.timeout(120000),
+    redirect: "follow",
   });
+
+  // 502/503 kadang transient — sekali retry singkat
+  if (response.status === 502 || response.status === 503) {
+    await new Promise((r) => setTimeout(r, 1500));
+    response = await fetch(url, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(120000),
+      redirect: "follow",
+    });
+  }
 
   if (!response.ok) {
     const errBody = await response.text().catch(() => "");
@@ -106,7 +140,7 @@ async function fetchImage(prompt, model) {
   if (buffer.length < 500) {
     throw new Error("Respons worker terlalu kecil / bukan gambar.");
   }
-  if (ctype.includes("json") || ctype.includes("text")) {
+  if (ctype.includes("json") || ctype.includes("text/plain") || ctype.includes("text/html")) {
     throw new Error(`Worker mengembalikan non-gambar: ${buffer.toString("utf8").slice(0, 180)}`);
   }
   return buffer;
