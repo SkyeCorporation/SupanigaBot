@@ -3,25 +3,20 @@
  * Task command: task aktif sampai gambar terkirim / error / .cancel
  * models:1 … models:5 di prompt.
  */
-const path = require("node:path");
-const fs = require("node:fs");
-const fsp = require("node:fs/promises");
-
-const WORK_DIR = path.join(__dirname, "..", "tmp", "imagen");
-try {
-  fs.mkdirSync(WORK_DIR, { recursive: true });
-} catch {}
 
 const MODELS = {
   1: {
     id: "flux-1-schnell",
     label: "Flux Schnell",
+    // Skema resmi: prompt + steps (1-8) saja. TIDAK menerima seed.
     params: { steps: "4" },
+    seed: false,
   },
   2: {
     id: "lucid-origin",
     label: "Lucid Origin",
     params: { width: "1024", height: "1024", guidance: "4.5", num_steps: "25" },
+    seed: true,
   },
   3: {
     id: "phoenix-1.0",
@@ -33,16 +28,24 @@ const MODELS = {
       guidance: "2",
       negative_prompt: "blur, distorsi, watermark, low quality",
     },
+    seed: true,
   },
   4: {
     id: "sdxl-lightning",
     label: "SDXL Lightning",
-    params: { width: "1024", height: "1024", num_steps: "4" },
+    params: {
+      width: "1024",
+      height: "1024",
+      num_steps: "4",
+      negative_prompt: "blur, watermark, low quality",
+    },
+    seed: true,
   },
   5: {
     id: "sd-xl-base",
     label: "SDXL Base",
     params: { width: "1024", height: "1024", num_steps: "20", guidance: "7.5" },
+    seed: true,
   },
 };
 
@@ -53,12 +56,14 @@ function clean(text, max = 200) {
 function parsePrompt(raw) {
   let text = String(raw || "").trim();
   let modelKey = 1;
-  const m = text.match(/\bmodels?\s*:\s*(\d)\b/i);
+  const m = text.match(/\bmodels?\s*:\s*(\d+)\b/i);
   if (m) {
     modelKey = Number(m[1]);
-    text = text.replace(/\bmodels?\s*:\s*\d\b/i, "").trim();
+    text = text.replace(m[0], "").replace(/\s+/g, " ").trim();
   }
-  if (!MODELS[modelKey]) modelKey = 1;
+  if (!MODELS[modelKey]) {
+    return { error: `Model models:${modelKey} tidak ada. Pilih 1–5.` };
+  }
   return { prompt: text, modelKey, model: MODELS[modelKey] };
 }
 
@@ -67,81 +72,71 @@ function buildQuery(params) {
   const parts = [];
   for (const [key, value] of Object.entries(params)) {
     if (value == null || value === "") continue;
-    // Normalisasi spasi / newline di nilai, lalu encode penuh
-    const raw = String(value).replace(/[\r\n\t]+/g, " ").replace(/ +/g, " ").trim();
+    const raw = String(value).replace(/\s+/g, " ").trim();
     parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(raw)}`);
   }
   return parts.join("&");
 }
 
 async function fetchImage(prompt, model) {
-  const base = String(
-    process.env.IMAGINE_WORKER_URL || process.env.IMAGINE_BASE || "",
-  )
+  const base = String(process.env.IMAGINE_WORKER_URL || process.env.IMAGINE_BASE || "")
     .trim()
-    .replace(/\/$/, "");
+    .replace(/\/+$/, "");
   const secret = String(
-    process.env.IMAGINE_WORKER_SECRET || process.env.IMAGINE_SECRET || "SKYECORP-LUXION",
+    process.env.IMAGINE_WORKER_SECRET || process.env.IMAGINE_SECRET || "",
   ).trim();
+
   if (!base) {
-    throw new Error(
-      "IMAGINE_WORKER_URL belum di-set (URL worker, contoh https://xxx.workers.dev).",
-    );
+    throw new Error("IMAGINE_WORKER_URL belum di-set (URL worker, contoh https://xxx.workers.dev).");
+  }
+  if (!secret) {
+    throw new Error("IMAGINE_WORKER_SECRET belum di-set.");
   }
 
-  // Prompt bersih: spasi tunggal, tanpa karakter kontrol
   const cleanPrompt = String(prompt || "")
     .replace(/[\u0000-\u001F\u007F]/g, " ")
-    .replace(/[\r\n\t]+/g, " ")
-    .replace(/ +/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
 
-  const params = {
-    prompt: cleanPrompt,
-    model: model.id,
-    ...(model.params || {}),
-  };
-  if (!params.seed) params.seed = String(Math.floor(Math.random() * 1e9));
+  const params = { prompt: cleanPrompt, model: model.id, ...(model.params || {}) };
+  // Hanya kirim seed ke model yang skemanya memang menerima seed.
+  if (model.seed) params.seed = String(Math.floor(Math.random() * 1e9));
 
-  const query = buildQuery(params);
-  // Hindari // ganda; path boleh kosong di root worker
-  const url = `${base}/${query ? `?${query}` : ""}`.replace(/([^:])\/\//g, "$1/");
-
+  const url = `${base}/?${buildQuery(params)}`;
   const headers = {
     Authorization: `Bearer ${secret}`,
     Accept: "image/*,application/octet-stream,*/*",
   };
 
-  let response = await fetch(url, {
-    method: "GET",
-    headers,
-    signal: AbortSignal.timeout(120000),
-    redirect: "follow",
-  });
-
-  // 502/503 kadang transient — sekali retry singkat
-  if (response.status === 502 || response.status === 503) {
-    await new Promise((r) => setTimeout(r, 1500));
-    response = await fetch(url, {
+  const attempt = () =>
+    fetch(url, {
       method: "GET",
       headers,
-      signal: AbortSignal.timeout(120000),
+      signal: AbortSignal.timeout(180000),
       redirect: "follow",
     });
+
+  let response = await attempt();
+
+  // 502 deterministik — jangan retry. 429/503/504 boleh retry sekali.
+  if ([429, 503, 504].includes(response.status)) {
+    await new Promise((r) => setTimeout(r, 2000));
+    response = await attempt();
   }
 
   if (!response.ok) {
     const errBody = await response.text().catch(() => "");
-    throw new Error(`Worker HTTP ${response.status}: ${errBody.slice(0, 180)}`);
+    throw new Error(`Worker HTTP ${response.status}: ${errBody.slice(0, 300)}`);
   }
 
-  const ctype = String(response.headers.get("content-type") || "");
+  const ctype = String(response.headers.get("content-type") || "").toLowerCase();
   const buffer = Buffer.from(await response.arrayBuffer());
-  if (buffer.length < 500) {
-    throw new Error("Respons worker terlalu kecil / bukan gambar.");
+
+  if (ctype.includes("json") || ctype.startsWith("text/")) {
+    throw new Error(`Worker mengembalikan non-gambar: ${buffer.toString("utf8").slice(0, 300)}`);
   }
-  if (ctype.includes("json") || ctype.includes("text/plain") || ctype.includes("text/html")) {
-    throw new Error(`Worker mengembalikan non-gambar: ${buffer.toString("utf8").slice(0, 180)}`);
+  if (buffer.length < 500) {
+    throw new Error(`Respons worker terlalu kecil (${buffer.length} byte).`);
   }
   return buffer;
 }
@@ -181,7 +176,10 @@ module.exports = {
       );
     }
 
-    const { prompt, modelKey, model } = parsePrompt(raw);
+    const parsed = parsePrompt(raw);
+    if (parsed.error) return api.reply(`❌ ${parsed.error}`);
+
+    const { prompt, modelKey, model } = parsed;
     if (!prompt || prompt.length < 2) {
       return api.reply("Prompt kosong setelah memparse models:N.");
     }
@@ -195,10 +193,8 @@ module.exports = {
         `Sedang generate… (task aktif — ${prefix}cancel untuk batal)`,
     );
 
-    const filePath = path.join(WORK_DIR, `img_${Date.now()}.jpg`);
     try {
       const buffer = await fetchImage(prompt, model);
-      await fsp.writeFile(filePath, buffer);
       await api.sendMessage({
         image: buffer,
         caption:
@@ -206,21 +202,15 @@ module.exports = {
           `models:${modelKey} · \`${model.id}\`\n` +
           `_${clean(prompt, 140)}_`,
       });
-      try {
-        await usersData.clearTask(event.senderNumber);
-      } catch {
-        /* ignore */
-      }
     } catch (error) {
       const msg = String(error?.message || error).slice(0, 300);
       await api.reply(`❌ Imagen gagal: ${msg}`).catch(() => {});
+    } finally {
       try {
         await usersData.clearTask(event.senderNumber);
       } catch {
         /* ignore */
       }
-    } finally {
-      await fsp.unlink(filePath).catch(() => {});
     }
   },
 };
