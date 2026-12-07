@@ -388,7 +388,7 @@ export async function handleFacebookMessage(api, event) {
           }
         } catch (error) {
           log.error(`[FB] Error pending ${replyCommand.config?.name}: ${errorText(error)}`);
-          await botApi.reply(`❌ Error ${replyCommand.config?.name}: ${errorText(error)}`).catch(() => {});
+          await botApi.reply(` Error ${replyCommand.config?.name}: ${errorText(error)}`).catch(() => {});
           return;
         }
       }
@@ -403,7 +403,7 @@ export async function handleFacebookMessage(api, event) {
     if (!command) return;
     const cfg = command.config;
     if (!hasPermission(roleLevel, cfg.role)) {
-      await botApi.reply(`⛔ Command ini khusus *${ROLE_NAMES[cfg.role] || "role " + cfg.role}* (role ${cfg.role}).`);
+      await botApi.reply(` Command ini khusus *${ROLE_NAMES[cfg.role] || "role " + cfg.role}* (role ${cfg.role}).`);
       return;
     }
     if (cfg.task) {
@@ -436,7 +436,7 @@ export async function handleFacebookMessage(api, event) {
         if (error.code !== "INSUFFICIENT_FUNDS") throw error;
         const current = await usersData.get(nomor);
         await botApi.reply(
-          `💸 Saldo kamu kurang. Harga *${prefix}${cfg.name}*: ${cfg.price.toLocaleString("id-ID")} • Saldo: ${(current?.money ?? 0).toLocaleString("id-ID")}`,
+          ` Saldo kamu kurang. Harga *${prefix}${cfg.name}*: ${cfg.price.toLocaleString("id-ID")} • Saldo: ${(current?.money ?? 0).toLocaleString("id-ID")}`,
         );
         return;
       }
@@ -481,7 +481,7 @@ export async function handleFacebookMessage(api, event) {
       if (charged) await usersData.addMoney(nomor, charged);
       const detail = errorText(error);
       log.error(`[FB] Error command ${cfg.name}: ${detail}`);
-      await botApi.reply(`❌ Error ${cfg.name}: ${detail}`).catch(() => {});
+      await botApi.reply(` Error ${cfg.name}: ${detail}`).catch(() => {});
     }
   } catch (error) {
     log.error(`[FB] Handler: ${errorText(error)}`);

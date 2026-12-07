@@ -197,7 +197,7 @@ export async function handleMessage(sock, msg) {
       } catch (error) {
         const detail = errorText(error);
         log.error(`Error di balasan ${replyCommand.config.name}: ${detail}`);
-        await api.reply(`❌ Error ${replyCommand.config.name}: ${detail}`).catch(() => {});
+        await api.reply(` Error ${replyCommand.config.name}: ${detail}`).catch(() => {});
         return;
       }
     }
@@ -239,7 +239,7 @@ export async function handleMessage(sock, msg) {
   if (!command) return;
   const cfg = command.config;
   if (!hasPermission(roleLevel, cfg.role)) {
-    await api.reply(`⛔ Command ini khusus *${ROLE_NAMES[cfg.role]}* (role ${cfg.role}).`);
+    await api.reply(` Command ini khusus *${ROLE_NAMES[cfg.role]}* (role ${cfg.role}).`);
     return;
   }
   // Task: user yang sedang dalam task tidak boleh memulai task command lain
@@ -247,7 +247,7 @@ export async function handleMessage(sock, msg) {
     const fresh = await usersData.get(nomor);
     if (fresh?.task && fresh.task !== cfg.task) {
       await api.reply(
-        `⏳ Kamu masih dalam task: *${fresh.task}*.\nSelesaikan pilihan nomornya atau ketik *${prefix}cancel* untuk membatalkan.`,
+        `Kamu masih dalam task: *${fresh.task}*.\nSelesaikan pilihan nomornya atau ketik *${prefix}cancel* untuk membatalkan.`,
       );
       return;
     }
@@ -258,7 +258,7 @@ export async function handleMessage(sock, msg) {
     const last = cooldowns.get(cdKey) || 0;
     const left = last + cfg.cooldown * 1000 - Date.now();
     if (left > 0) {
-      await api.reply(`⏳ Tunggu *${Math.ceil(left / 1000)} detik* lagi untuk memakai *${prefix}${cfg.name}*.`);
+      await api.reply(`Tunggu *${Math.ceil(left / 1000)} detik* lagi untuk memakai *${prefix}${cfg.name}*.`);
       return;
     }
   }
@@ -272,7 +272,7 @@ export async function handleMessage(sock, msg) {
     } catch (error) {
       if (error.code !== "INSUFFICIENT_FUNDS") throw error;
       const current = await usersData.get(nomor);
-      await api.reply(`💸 Saldo kamu kurang. Harga *${prefix}${cfg.name}*: ${cfg.price.toLocaleString("id-ID")} • Saldo: ${(current?.money ?? 0).toLocaleString("id-ID")}`);
+      await api.reply(` Saldo kamu kurang. Harga *${prefix}${cfg.name}*: ${cfg.price.toLocaleString("id-ID")} • Saldo: ${(current?.money ?? 0).toLocaleString("id-ID")}`);
       return;
     }
   }
@@ -312,7 +312,7 @@ export async function handleMessage(sock, msg) {
         for (const ach of unlocked) {
           try {
             const img = await renderAchievementCard(ach, fresh?.nama || "User");
-            await api.sendMessage({ image: img, caption: `🏆 *${ach.id}* ${ach.name}` });
+            await api.sendMessage({ image: img, caption: ` *${ach.id}* ${ach.name}` });
           } catch { /* ignore */ }
         }
       }
@@ -322,7 +322,7 @@ export async function handleMessage(sock, msg) {
     if (charged) await usersData.addMoney(nomor, charged);
     const detail = errorText(error);
     log.error(`Error di command ${cfg.name}: ${detail}`);
-    await api.reply(`❌ Error ${cfg.name}: ${detail}`).catch(() => {});
+    await api.reply(` Error ${cfg.name}: ${detail}`).catch(() => {});
   }
 }
 

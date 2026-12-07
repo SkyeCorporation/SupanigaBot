@@ -42,294 +42,294 @@ const MAX_AUDIO_MB = 30;
 const MAX_DURATION_SEC = 30 * 60;
 
 try {
-  fs.mkdirSync(WORK_DIR, { recursive: true });
+ fs.mkdirSync(WORK_DIR, { recursive: true });
 } catch {}
 
 function clean(text, max = 120) {
-  return String(text || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
+ return String(text || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
 }
 
 function errorText(err) {
-  return String(err?.message || err || "Unknown error").replace(/[\r\n\t]+/g, " ").slice(0, 400);
+ return String(err?.message || err || "Unknown error").replace(/[\r\n\t]+/g, " ").slice(0, 400);
 }
 
 function youtubeId(input) {
-  try {
-    const url = new URL(/^https?:\/\//i.test(input) ? input : `https://${input}`);
-    const host = url.hostname.replace(/^(www|m|music)\./, "");
-    let id = null;
-    if (host === "youtu.be") id = url.pathname.split("/")[1];
-    else if (host === "youtube.com" || host === "youtube-nocookie.com") {
-      id = url.searchParams.get("v") || url.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/?#]+)/)?.[1];
-    }
-    return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
-  } catch {
-    return null;
-  }
+ try {
+ const url = new URL(/^https?:\/\//i.test(input) ? input : `https://${input}`);
+ const host = url.hostname.replace(/^(www|m|music)\./, "");
+ let id = null;
+ if (host === "youtu.be") id = url.pathname.split("/")[1];
+ else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+ id = url.searchParams.get("v") || url.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/?#]+)/)?.[1];
+ }
+ return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+ } catch {
+ return null;
+ }
 }
 
 async function searchVideos(query) {
-  const yts = require("yt-search");
-  const found = await yts({ query, pages: 1 });
-  return (found.videos || [])
-    .filter((v) => v.videoId && v.seconds > 0 && v.seconds <= MAX_DURATION_SEC)
-    .slice(0, MAX_RESULTS)
-    .map((v) => ({
-      videoId: v.videoId,
-      title: v.title,
-      author: v.author?.name || "",
-      seconds: v.seconds,
-      timestamp: v.timestamp || "",
-    }));
+ const yts = require("yt-search");
+ const found = await yts({ query, pages: 1 });
+ return (found.videos || [])
+ .filter((v) => v.videoId && v.seconds > 0 && v.seconds <= MAX_DURATION_SEC)
+ .slice(0, MAX_RESULTS)
+ .map((v) => ({
+ videoId: v.videoId,
+ title: v.title,
+ author: v.author?.name || "",
+ seconds: v.seconds,
+ timestamp: v.timestamp || "",
+ }));
 }
 
 function formatDuration(seconds) {
-  if (!seconds) return "-";
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${String(s).padStart(2, "0")}`;
+ if (!seconds) return "-";
+ const m = Math.floor(seconds / 60);
+ const s = Math.floor(seconds % 60);
+ return `${m}:${String(s).padStart(2, "0")}`;
 }
 
 function findYtdlp() {
-  const candidates = [
-    process.env.YTDLP_PATH,
-    path.join(os.homedir(), ".cache", "supanigabot", "yt-dlp"),
-    path.join(__dirname, "..", "tmp", "bin", "yt-dlp"),
-    "yt-dlp",
-  ].filter(Boolean);
+ const candidates = [
+ process.env.YTDLP_PATH,
+ path.join(os.homedir(), ".cache", "supanigabot", "yt-dlp"),
+ path.join(__dirname, "..", "tmp", "bin", "yt-dlp"),
+ "yt-dlp",
+ ].filter(Boolean);
 
-  for (const p of candidates) {
-    try {
-      if (p === "yt-dlp" || fs.existsSync(p)) return p;
-    } catch {}
-  }
-  return "yt-dlp";
+ for (const p of candidates) {
+ try {
+ if (p === "yt-dlp" || fs.existsSync(p)) return p;
+ } catch {}
+ }
+ return "yt-dlp";
 }
 
 function runYtdlp(args, timeout = 150000) {
-  return new Promise((resolve, reject) => {
-    const bin = findYtdlp();
-    execFile(bin, args, { timeout, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
-      if (err) {
-        const msg = String(stderr || err.message || "").trim();
-        return reject(new Error(msg.slice(0, 400) || "yt-dlp gagal"));
-      }
-      resolve(String(stdout || ""));
-    });
-  });
+ return new Promise((resolve, reject) => {
+ const bin = findYtdlp();
+ execFile(bin, args, { timeout, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+ if (err) {
+ const msg = String(stderr || err.message || "").trim();
+ return reject(new Error(msg.slice(0, 400) || "yt-dlp gagal"));
+ }
+ resolve(String(stdout || ""));
+ });
+ });
 }
 
 async function cleanAllCache() {
-  try {
-    const files = await fsp.readdir(WORK_DIR);
-    await Promise.all(
-      files.map((name) =>
-        fsp.rm(path.join(WORK_DIR, name), { recursive: true, force: true }).catch(() => {})
-      )
-    );
-  } catch {}
+ try {
+ const files = await fsp.readdir(WORK_DIR);
+ await Promise.all(
+ files.map((name) =>
+ fsp.rm(path.join(WORK_DIR, name), { recursive: true, force: true }).catch(() => {})
+ )
+ );
+ } catch {}
 }
 
 async function downloadAudio(videoId) {
-  const dir = await fsp.mkdtemp(path.join(WORK_DIR, `${videoId}-`));
-  const cookiesFile = path.join(dir, "cookies.txt");
-  await fsp.writeFile(cookiesFile, HARDCODED_COOKIES);
-  const output = path.join(dir, "audio.%(ext)s");
+ const dir = await fsp.mkdtemp(path.join(WORK_DIR, `${videoId}-`));
+ const cookiesFile = path.join(dir, "cookies.txt");
+ await fsp.writeFile(cookiesFile, HARDCODED_COOKIES);
+ const output = path.join(dir, "audio.%(ext)s");
 
-  const cleanup = async () => {
-    await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
-  };
+ const cleanup = async () => {
+ await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+ };
 
-  const attempts = [
-    { client: "android", format: "bestaudio/best" },
-    { client: "ios", format: "bestaudio/best" },
-    { client: "tv", format: "bestaudio/best" },
-    { client: "web", format: "bestaudio/best" },
-    { client: null, format: "bestaudio/best" },
-    { client: "android", format: "best" },
-    { client: null, format: "best" },
-  ];
+ const attempts = [
+ { client: "android", format: "bestaudio/best" },
+ { client: "ios", format: "bestaudio/best" },
+ { client: "tv", format: "bestaudio/best" },
+ { client: "web", format: "bestaudio/best" },
+ { client: null, format: "bestaudio/best" },
+ { client: "android", format: "best" },
+ { client: null, format: "best" },
+ ];
 
-  try {
-    let stdout = null;
-    let lastError = null;
+ try {
+ let stdout = null;
+ let lastError = null;
 
-    for (const attempt of attempts) {
-      try {
-        const args = [
-          "--no-playlist",
-          "--no-warnings",
-          "--no-progress",
-          "--no-part",
-          "--no-cache-dir",
-          "--proxy", PROXY_URL,
-          "--cookies", cookiesFile,
-          "-f", attempt.format,
-          "--max-filesize", `${MAX_AUDIO_MB}M`,
-          "-o", output,
-          "--print", "after_move:%(title)s\t%(duration)s\t%(filepath)s",
-          "--no-simulate",
-        ];
+ for (const attempt of attempts) {
+ try {
+ const args = [
+ "--no-playlist",
+ "--no-warnings",
+ "--no-progress",
+ "--no-part",
+ "--no-cache-dir",
+ "--proxy", PROXY_URL,
+ "--cookies", cookiesFile,
+ "-f", attempt.format,
+ "--max-filesize", `${MAX_AUDIO_MB}M`,
+ "-o", output,
+ "--print", "after_move:%(title)s\t%(duration)s\t%(filepath)s",
+ "--no-simulate",
+ ];
 
-        if (attempt.client) {
-          args.push("--extractor-args", `youtube:player_client=${attempt.client}`);
-        }
+ if (attempt.client) {
+ args.push("--extractor-args", `youtube:player_client=${attempt.client}`);
+ }
 
-        args.push(`https://www.youtube.com/watch?v=${videoId}`);
+ args.push(`https://www.youtube.com/watch?v=${videoId}`);
 
-        stdout = await runYtdlp(args);
-        if (stdout && stdout.trim()) break;
-      } catch (err) {
-        lastError = err;
-        console.warn(`[yta] gagal → client=${attempt.client || "default"} | ${errorText(err).slice(0, 120)}`);
+ stdout = await runYtdlp(args);
+ if (stdout && stdout.trim()) break;
+ } catch (err) {
+ lastError = err;
+ console.warn(`[yta] gagal  client=${attempt.client || "default"} | ${errorText(err).slice(0, 120)}`);
 
-        for (const name of await fsp.readdir(dir).catch(() => [])) {
-          if (name === "cookies.txt") continue;
-          await fsp.rm(path.join(dir, name), { force: true, recursive: true }).catch(() => {});
-        }
-      }
-    }
+ for (const name of await fsp.readdir(dir).catch(() => [])) {
+ if (name === "cookies.txt") continue;
+ await fsp.rm(path.join(dir, name), { force: true, recursive: true }).catch(() => {});
+ }
+ }
+ }
 
-    if (!stdout) throw lastError || new Error("Semua client & format gagal");
+ if (!stdout) throw lastError || new Error("Semua client & format gagal");
 
-    const line = stdout.trim().split("\n").filter(Boolean).pop();
-    if (!line) throw new Error("Gagal mengunduh audio");
+ const line = stdout.trim().split("\n").filter(Boolean).pop();
+ if (!line) throw new Error("Gagal mengunduh audio");
 
-    const [title, duration, filepath] = line.split("\t");
-    if (!filepath || !fs.existsSync(filepath)) throw new Error("File audio tidak ditemukan");
+ const [title, duration, filepath] = line.split("\t");
+ if (!filepath || !fs.existsSync(filepath)) throw new Error("File audio tidak ditemukan");
 
-    const stat = await fsp.stat(filepath);
-    if (stat.size < 10000) throw new Error("File audio terlalu kecil");
+ const stat = await fsp.stat(filepath);
+ if (stat.size < 10000) throw new Error("File audio terlalu kecil");
 
-    const ext = path.extname(filepath).slice(1).toLowerCase() || "m4a";
+ const ext = path.extname(filepath).slice(1).toLowerCase() || "m4a";
 
-    return {
-      filepath,
-      title: clean(title, 100),
-      duration: Math.round(Number(duration)) || 0,
-      mimetype: ext === "webm" ? "audio/webm" : "audio/mp4",
-      cleanup,
-    };
-  } catch (err) {
-    await cleanup();
-    throw err;
-  }
+ return {
+ filepath,
+ title: clean(title, 100),
+ duration: Math.round(Number(duration)) || 0,
+ mimetype: ext === "webm" ? "audio/webm" : "audio/mp4",
+ cleanup,
+ };
+ } catch (err) {
+ await cleanup();
+ throw err;
+ }
 }
 
 async function sendAudio(api, videoId, fallbackTitle = "") {
-  await api.reply("Mengunduh audio...");
+ await api.reply("Mengunduh audio...");
 
-  let cleanup = null;
+ let cleanup = null;
 
-  try {
-    const result = await downloadAudio(videoId);
-    cleanup = result.cleanup;
+ try {
+ const result = await downloadAudio(videoId);
+ cleanup = result.cleanup;
 
-    await api.sendMessage({
-      audio: { url: result.filepath },
-      mimetype: result.mimetype,
-      fileName: `${clean(result.title || fallbackTitle || videoId, 60)}.m4a`,
-      ptt: false,
-    });
+ await api.sendMessage({
+ audio: { url: result.filepath },
+ mimetype: result.mimetype,
+ fileName: `${clean(result.title || fallbackTitle || videoId, 60)}.m4a`,
+ ptt: false,
+ });
 
-    await api.reply(
-      `*${result.title || fallbackTitle}*\n` +
-        `Durasi: ${formatDuration(result.duration)}\n` +
-        `https://youtu.be/${videoId}`
-    );
-  } catch (err) {
-    if (cleanup) await cleanup();
-    await cleanAllCache();
-    throw err;
-  } finally {
-    if (cleanup) await cleanup();
-  }
+ await api.reply(
+ `*${result.title || fallbackTitle}*\n` +
+ `Durasi: ${formatDuration(result.duration)}\n` +
+ `https://youtu.be/${videoId}`
+ );
+ } catch (err) {
+ if (cleanup) await cleanup();
+ await cleanAllCache();
+ throw err;
+ } finally {
+ if (cleanup) await cleanup();
+ }
 }
 
 module.exports = {
-  config: {
-    name: "yta",
-    aliases: ["play"],
-    cooldown: 8,
-    description: "Download audio YouTube",
-    usage: "yta <judul | link>",
-    category: "Media",
-    price: 0,
-    role: 0,
-    task: "Pencarian YouTube Audio",
-  },
+ config: {
+ name: "yta",
+ aliases: ["play"],
+ cooldown: 8,
+ description: "Download audio YouTube",
+ usage: "yta <judul | link>",
+ category: "Media",
+ price: 0,
+ role: 0,
+ task: "Pencarian YouTube Audio",
+ },
 
-  hasPendingSelection(chatJid, senderNumber, _, text = "") {
-    return (
-      !!selection.parseNumbers(text, { multiple: false }) &&
-      !!selection.get(chatJid, senderNumber, "yta")
-    );
-  },
+ hasPendingSelection(chatJid, senderNumber, _, text = "") {
+ return (
+ !!selection.parseNumbers(text, { multiple: false }) &&
+ !!selection.get(chatJid, senderNumber, "yta")
+ );
+ },
 
-  async onReply({ api, event, text, usersData }) {
-    const pending = selection.get(event.chatJid, event.senderNumber, "yta");
-    const numbers = selection.parseNumbers(text, { multiple: false });
-    if (!pending || !numbers) return false;
+ async onReply({ api, event, text, usersData }) {
+ const pending = selection.get(event.chatJid, event.senderNumber, "yta");
+ const numbers = selection.parseNumbers(text, { multiple: false });
+ if (!pending || !numbers) return false;
 
-    const video = pending.results[numbers[0] - 1];
-    if (!video) {
-      await api.reply(`Nomor tidak tersedia. Pilih 1-${pending.results.length}`);
-      return true;
-    }
+ const video = pending.results[numbers[0] - 1];
+ if (!video) {
+ await api.reply(`Nomor tidak tersedia. Pilih 1-${pending.results.length}`);
+ return true;
+ }
 
-    selection.clear(event.chatJid, event.senderNumber, "yta");
-    if (typeof usersData?.clearTask === "function") await usersData.clearTask(event.senderNumber).catch(() => {});
+ selection.clear(event.chatJid, event.senderNumber, "yta");
+ if (typeof usersData?.clearTask === "function") await usersData.clearTask(event.senderNumber).catch(() => {});
 
-    try {
-      await sendAudio(api, video.videoId, video.title);
-    } catch (err) {
-      console.error("[yta]", errorText(err));
-      await cleanAllCache();
-      await api.reply(`Gagal: ${errorText(err)}`);
-    }
-    return true;
-  },
+ try {
+ await sendAudio(api, video.videoId, video.title);
+ } catch (err) {
+ console.error("[yta]", errorText(err));
+ await cleanAllCache();
+ await api.reply(`Gagal: ${errorText(err)}`);
+ }
+ return true;
+ },
 
-  async onStart({ api, args, event, prefix }) {
-    const query = args.join(" ").trim();
-    if (!query) {
-      return api.reply(`Contoh:\n${prefix}yta cruel angel thesis\n${prefix}yta https://youtu.be/xxxxx`);
-    }
+ async onStart({ api, args, event, prefix }) {
+ const query = args.join(" ").trim();
+ if (!query) {
+ return api.reply(`Contoh:\n${prefix}yta cruel angel thesis\n${prefix}yta https://youtu.be/xxxxx`);
+ }
 
-    try {
-      const id = youtubeId(query);
-      if (id) return await sendAudio(api, id);
+ try {
+ const id = youtubeId(query);
+ if (id) return await sendAudio(api, id);
 
-      if (/^https?:\/\//i.test(query)) {
-        return api.reply("Link bukan YouTube yang valid.");
-      }
+ if (/^https?:\/\//i.test(query)) {
+ return api.reply("Link bukan YouTube yang valid.");
+ }
 
-      await api.reply(`Mencari "${clean(query, 60)}"...`);
-      const results = await searchVideos(query);
-      if (!results.length) return api.reply("Tidak ditemukan.");
+ await api.reply(`Mencari "${clean(query, 60)}"...`);
+ const results = await searchVideos(query);
+ if (!results.length) return api.reply("Tidak ditemukan.");
 
-      const lines = results.map(
-        (v, i) =>
-          `${i + 1}. ${clean(v.title, 70)}\n    ${clean(v.author, 40)} • ${v.timestamp || formatDuration(v.seconds)}`
-      );
+ const lines = results.map(
+ (v, i) =>
+ `${i + 1}. ${clean(v.title, 70)}\n ${clean(v.author, 40)} • ${v.timestamp || formatDuration(v.seconds)}`
+ );
 
-      selection.set(
-        event.chatJid,
-        event.senderNumber,
-        "yta",
-        {
-          results: results.map((v) => ({ videoId: v.videoId, title: v.title })),
-        },
-        SELECTION_TTL_MS
-      );
+ selection.set(
+ event.chatJid,
+ event.senderNumber,
+ "yta",
+ {
+ results: results.map((v) => ({ videoId: v.videoId, title: v.title })),
+ },
+ SELECTION_TTL_MS
+ );
 
-      await api.reply(
-        `*Hasil pencarian:*\n\n${lines.join("\n\n")}\n\nKetik nomor 1-${results.length}`
-      );
-    } catch (err) {
-      console.error("[yta]", errorText(err));
-      await cleanAllCache();
-      await api.reply(`Error: ${errorText(err)}`);
-    }
-  },
+ await api.reply(
+ `*Hasil pencarian:*\n\n${lines.join("\n\n")}\n\nKetik nomor 1-${results.length}`
+ );
+ } catch (err) {
+ console.error("[yta]", errorText(err));
+ await cleanAllCache();
+ await api.reply(`Error: ${errorText(err)}`);
+ }
+ },
 };
