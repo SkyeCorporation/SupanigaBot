@@ -222,8 +222,8 @@ export async function handleMessage(sock, msg) {
           const unlocked = await evaluateAchievements(fresh, usersData);
           for (const ach of unlocked) {
             try {
-              const img = await renderAchievementCard(ach, fresh?.nama || "User");
-              await api.sendMessage({ image: img, caption: `🏆 *${ach.id}* ${ach.name}` });
+              const img = await renderAchievementCard(ach, fresh?.userID ?? 0);
+              await api.sendMessage({ image: img });
             } catch { /* ignore one */ }
           }
         }

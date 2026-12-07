@@ -14,27 +14,29 @@ function roleName(user, config, normalizeNumber) {
   return "User";
 }
 
-function displayName(user, { platform } = {}) {
+function displayName(user) {
   const nama = String(user?.nama || "").trim();
-  if (!nama || /^unknown$/i.test(nama) || /^fb\s*user$/i.test(nama)) {
-    return "Unknown";
-  }
+  if (!nama || /^unknown$/i.test(nama) || /^fb\s*user$/i.test(nama)) return "Unknown";
   return nama;
 }
 
 async function resolveAvatarUrl(api, user, { platform } = {}) {
-  // Prioritas: setav (DB avatar kolom atau avatar-store)
-  const custom =
-    user?.avatar ||
-    (await getAvatar(user.nomor).catch(() => null));
+  const custom = user?.avatar || (await getAvatar(user.nomor).catch(() => null));
   if (custom) return custom;
-
   if (platform === "facebook" || api?.platform === "facebook") {
     if (fs.existsSync(TEMPLATE_JPG)) return `file://${TEMPLATE_JPG}`;
     return null;
   }
+  // PP WA timeout ketat biar status cepat
   if (typeof api.profilePictureUrl === "function") {
-    return await api.profilePictureUrl(user.nomor).catch(() => null);
+    try {
+      return await Promise.race([
+        api.profilePictureUrl(user.nomor),
+        new Promise((r) => setTimeout(() => r(null), 2500)),
+      ]);
+    } catch {
+      return null;
+    }
   }
   return null;
 }
@@ -43,11 +45,10 @@ async function sendStatusCard({ api, user, title, config, utils, roleLabel, even
   const platform = event?.platform || api?.platform || "whatsapp";
   const role = roleLabel || roleName(user, config, utils.normalizeNumber);
   const ach = user.equippedAch ? getAchievement(user.equippedAch) : null;
-  await api.typing?.(true);
   try {
     const avatarUrl = await resolveAvatarUrl(api, user, { platform });
     const image = await renderProfileCard({
-      name: displayName(user, { platform }),
+      name: displayName(user),
       userID: user.userID,
       money: user.money,
       level: user.level,
@@ -59,11 +60,13 @@ async function sendStatusCard({ api, user, title, config, utils, roleLabel, even
       race: raceLabel(user.race || "human"),
       totalChat: user.totalChat || 0,
       totalCommand: user.totalCommand || 0,
-      achievement: ach ? `${ach.id} ${ach.name}` : "— none —",
+      achievement: ach ? `${ach.id} ${ach.name}` : "NONE",
+      achColor: ach?.color || "#64748b",
+      achStars: ach?.stars || 0,
     });
     return await api.reply({ image });
-  } finally {
-    await api.typing?.(false);
+  } catch (error) {
+    return api.reply(`Gagal render status: ${error.message || error}`);
   }
 }
 

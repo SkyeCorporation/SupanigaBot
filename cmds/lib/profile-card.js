@@ -30,7 +30,7 @@ async function fetchAvatar(url) {
       if (fs.existsSync(filePath)) return fs.readFileSync(filePath);
       return null;
     }
-    const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    const response = await fetch(url, { signal: AbortSignal.timeout(4000) });
     if (!response.ok) return null;
     const buffer = Buffer.from(await response.arrayBuffer());
     return buffer.length ? buffer : null;
@@ -132,13 +132,41 @@ function overlay(theme, data) {
   const segs = [];
   for (let x = px + 30; x < px + ew; x += 30) segs.push(`M${x} ${ey + 14} L${x - 8} ${ey + 34}`);
   parts.push(`<path d="${segs.join(" ")}" stroke="${theme.base1}" stroke-opacity="0.6" stroke-width="2"/>`);
-  parts.push(`<text x="${px}" y="${ey + 58}" font-family="${FONTS.mono}" font-size="14" fill="#fff" fill-opacity="0.65" letter-spacing="2">ROLE · ${esc(data.role)}</text>`);
-  const race = fontSafe(data.race || "Human", 20, "Human");
+  // Mini panels: Race / Chat / Cmd
+  const race = fontSafe(data.race || "Human", 18, "Human");
   const chats = String(data.totalChat ?? 0);
   const cmds = String(data.totalCommand ?? 0);
-  const ach = fontSafe(data.achievement || "— none —", 28, "—");
-  parts.push(`<text x="${px}" y="${ey + 82}" font-family="${FONTS.mono}" font-size="13" fill="${theme.a}" letter-spacing="1">RACE · ${esc(race)} · CHAT ${esc(chats)} · CMD ${esc(cmds)}</text>`);
-  parts.push(`<text x="${px}" y="${ey + 104}" font-family="${FONTS.mono}" font-size="13" fill="${theme.b}" letter-spacing="1">ACH · ${esc(ach)}</text>`);
+  const achLabel = fontSafe(data.achievement || "NONE", 26, "NONE");
+  const achColor = data.achColor || theme.b;
+  const starN = Math.min(5, Math.max(0, Number(data.achStars) || 0));
+  const mini = (x, y, w, label, value, accent) =>
+    `<path d="M${x + 10} ${y} H${x + w} V${y + 52} L${x + w - 10} ${y + 62} H${x} V${y + 10} Z" fill="${theme.base1}" fill-opacity="0.75" stroke="${accent}" stroke-opacity="0.85"/>` +
+    `<text x="${x + 14}" y="${y + 20}" font-family="${FONTS.mono}" font-size="11" fill="#fff" fill-opacity="0.55" letter-spacing="2">${esc(label)}</text>` +
+    `<text x="${x + 14}" y="${y + 46}" font-family="${FONTS.display}" font-weight="700" font-size="20" fill="#fff">${esc(value)}</text>`;
+  const my = ey + 48;
+  parts.push(mini(px, my, 190, "RACE", race, theme.a));
+  parts.push(mini(px + 205, my, 150, "CHAT", chats, theme.b));
+  parts.push(mini(px + 370, my, 150, "CMD", cmds, theme.a));
+  parts.push(mini(px + 535, my, 95, "ROLE", fontSafe(data.role || "USER", 12, "USER"), theme.b));
+
+  // Achievement strip with color + vector stars
+  const ay2 = my + 78;
+  parts.push(`<path d="M${px + 10} ${ay2} H${px + 620} V${ay2 + 54} L${px + 610} ${ay2 + 64} H${px} V${ay2 + 10} Z" fill="${theme.base1}" fill-opacity="0.8" stroke="${achColor}" stroke-width="2"/>`);
+  parts.push(`<text x="${px + 16}" y="${ay2 + 22}" font-family="${FONTS.mono}" font-size="11" fill="#fff" fill-opacity="0.55" letter-spacing="2">ACHIEVEMENT</text>`);
+  parts.push(`<text x="${px + 16}" y="${ay2 + 48}" font-family="${FONTS.display}" font-weight="700" font-size="18" fill="#fff">${esc(achLabel)}</text>`);
+  // vector stars
+  for (let i = 0; i < starN; i++) {
+    const cx = px + 480 + i * 28;
+    const cy = ay2 + 34;
+    const outer = 10, inner = 4;
+    const pts = [];
+    for (let k = 0; k < 10; k++) {
+      const r = k % 2 === 0 ? outer : inner;
+      const a = -Math.PI / 2 + (k * Math.PI) / 5;
+      pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+    }
+    parts.push(`<path d="M${pts[0]} L${pts.slice(1).join(" ")} Z" fill="${achColor}" stroke="#fff" stroke-opacity="0.3"/>`);
+  }
 
   // Watermark
   parts.push(`<text x="${W - 60}" y="${H - 52}" text-anchor="end" font-family="${FONTS.display}" font-weight="900" font-size="30" letter-spacing="3" fill="${theme.a}" opacity="0.7" filter="url(#glow)">SupanigaMX</text>`);
@@ -176,12 +204,14 @@ async function renderProfileCard(data) {
     race: data.race || "Human",
     totalChat: data.totalChat ?? 0,
     totalCommand: data.totalCommand ?? 0,
-    achievement: data.achievement || "— none —",
+    achievement: data.achievement || "NONE",
+    achColor: data.achColor || null,
+    achStars: data.achStars || 0,
   };
   const [bg, avatar] = await Promise.all([nebula(theme), fetchAvatar(data.avatarUrl).then((buf) => avatarLayer(buf, name, theme))]);
   return sharp(bg)
     .composite([{ input: svgToPng(overlay(theme, info)), left: 0, top: 0 }, { input: avatar, left: AX, top: AY }])
-    .jpeg({ quality: 90, mozjpeg: true })
+    .jpeg({ quality: 82, mozjpeg: true })
     .toBuffer();
 }
 

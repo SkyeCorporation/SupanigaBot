@@ -64,7 +64,6 @@ async function saveAvatar({ api, event, usersData }) {
   if (!buffer?.length) return api.reply("Gagal mengunduh gambar.");
   if (buffer.length > MAX_BYTES) return api.reply("Ukuran gambar terlalu besar (maks 32 MB).");
 
-  await api.reply("Upload foto ke ImgBB…");
   try {
     const url = await uploadImgbb(buffer);
     await store.setAvatar(event.senderNumber, url);
@@ -80,7 +79,7 @@ async function saveAvatar({ api, event, usersData }) {
     if (typeof usersData?.clearTask === "function") {
       await usersData.clearTask(event.senderNumber).catch(() => {});
     }
-    return api.reply("✅ Foto profil kustom tersimpan. Cek dengan .status");
+    return api.reply("Foto profil anda berhasil diperbarui");
   } catch (error) {
     if (typeof usersData?.clearTask === "function") {
       await usersData.clearTask(event.senderNumber).catch(() => {});

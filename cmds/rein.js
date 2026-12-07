@@ -36,8 +36,8 @@ module.exports = {
       const fresh = await usersData.get(event.senderNumber);
       const unlocked = await evaluateAchievements(fresh, usersData);
       for (const ach of unlocked) {
-        const img = await renderAchievementCard(ach, fresh.nama);
-        await api.sendMessage({ image: img, caption: `🏆 Achievement *${ach.id}* · ${ach.name}` }).catch(() => {});
+        const img = await renderAchievementCard(ach, fresh.userID);
+        await api.sendMessage({ image: img }).catch(() => {});
       }
     } catch (e) {
       console.warn("[rein] ach:", e?.message || e);
