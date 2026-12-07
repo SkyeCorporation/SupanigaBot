@@ -132,7 +132,13 @@ function overlay(theme, data) {
   const segs = [];
   for (let x = px + 30; x < px + ew; x += 30) segs.push(`M${x} ${ey + 14} L${x - 8} ${ey + 34}`);
   parts.push(`<path d="${segs.join(" ")}" stroke="${theme.base1}" stroke-opacity="0.6" stroke-width="2"/>`);
-  parts.push(`<text x="${px}" y="${ey + 66}" font-family="${FONTS.mono}" font-size="15" fill="#fff" fill-opacity="0.6" letter-spacing="3">ROLE · ${esc(data.role)}</text>`);
+  parts.push(`<text x="${px}" y="${ey + 58}" font-family="${FONTS.mono}" font-size="14" fill="#fff" fill-opacity="0.65" letter-spacing="2">ROLE · ${esc(data.role)}</text>`);
+  const race = fontSafe(data.race || "Human", 20, "Human");
+  const chats = String(data.totalChat ?? 0);
+  const cmds = String(data.totalCommand ?? 0);
+  const ach = fontSafe(data.achievement || "— none —", 28, "—");
+  parts.push(`<text x="${px}" y="${ey + 82}" font-family="${FONTS.mono}" font-size="13" fill="${theme.a}" letter-spacing="1">RACE · ${esc(race)} · CHAT ${esc(chats)} · CMD ${esc(cmds)}</text>`);
+  parts.push(`<text x="${px}" y="${ey + 104}" font-family="${FONTS.mono}" font-size="13" fill="${theme.b}" letter-spacing="1">ACH · ${esc(ach)}</text>`);
 
   // Watermark
   parts.push(`<text x="${W - 60}" y="${H - 52}" text-anchor="end" font-family="${FONTS.display}" font-weight="900" font-size="30" letter-spacing="3" fill="${theme.a}" opacity="0.7" filter="url(#glow)">SupanigaMX</text>`);
@@ -167,6 +173,10 @@ async function renderProfileCard(data) {
     exp: Number(data.exp) || 0,
     expToNext: Number(data.expToNext) || 100,
     role: fontSafe(data.role || "USER", 24, "USER").toUpperCase(),
+    race: data.race || "Human",
+    totalChat: data.totalChat ?? 0,
+    totalCommand: data.totalCommand ?? 0,
+    achievement: data.achievement || "— none —",
   };
   const [bg, avatar] = await Promise.all([nebula(theme), fetchAvatar(data.avatarUrl).then((buf) => avatarLayer(buf, name, theme))]);
   return sharp(bg)

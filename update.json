@@ -3,8 +3,11 @@
   "version": "1.0.0 Pro",
   "codename": "FBA · Esdeath",
   "branch": "FBA",
-  "updatedAt": "2026-12-06",
+  "updatedAt": "2026-12-07",
   "updates": [
+    "setav jadi task (kirim/balas foto); avatar status dari ImgBB",
+    "Ras + .rein (race.json); total chat/command di status",
+    "Achievement 0001-0005 + notif gambar di grup; .setach <id>",
     "Command .imagen (task, price 5.5, cd 35s): models:1-5 via Imagine Worker + IMAGINE_WORKER_SECRET",
     ".c gi / .c ui: kartu intel grup & user (gambar tech)",
     "Notifikasi admin WA+FB saat bot join grup & saat regist/unregist (.c gr/.regist/.c ugr)",

@@ -204,7 +204,33 @@ export async function handleMessage(sock, msg) {
   }
 
   if (!isCommand) {
-    if (text) await grantMessageExp(api, nomor);
+    if (text) {
+      await grantMessageExp(api, nomor);
+      try {
+        const fresh = await usersData.incTotalChat(nomor);
+        if (isGroup && fresh) {
+          const { evaluateAchievements, renderAchievementCard } = await import("../cmds/lib/achievements.js").catch(() => ({}));
+          // CJS require fallback
+        }
+      } catch { /* ignore */ }
+      try {
+        if (isGroup) {
+          const createRequire = (await import("node:module")).createRequire;
+          const require = createRequire(import.meta.url);
+          const { evaluateAchievements, renderAchievementCard } = require("../cmds/lib/achievements.js");
+          const fresh = await usersData.get(nomor);
+          const unlocked = await evaluateAchievements(fresh, usersData);
+          for (const ach of unlocked) {
+            try {
+              const img = await renderAchievementCard(ach, fresh?.nama || "User");
+              await api.sendMessage({ image: img, caption: `🏆 *${ach.id}* ${ach.name}` });
+            } catch { /* ignore one */ }
+          }
+        }
+      } catch (e) {
+        log.warn(`Achievement check: ${e?.message || e}`);
+      }
+    }
     return;
   }
   const command = commands.get(commandName);
@@ -275,6 +301,22 @@ export async function handleMessage(sock, msg) {
       utils: { normalizeNumber, maskNumber, numberToJid, ROLE_NAMES, uptime: () => Date.now() - state.startedAt },
     });
     await grantExp(api, nomor, EXP_PER_COMMAND);
+    try { await usersData.incTotalCommand(nomor); } catch { /* ignore */ }
+    try {
+      if (isGroup) {
+        const { createRequire } = await import("node:module");
+        const require = createRequire(import.meta.url);
+        const { evaluateAchievements, renderAchievementCard } = require("../cmds/lib/achievements.js");
+        const fresh = await usersData.get(nomor);
+        const unlocked = await evaluateAchievements(fresh, usersData);
+        for (const ach of unlocked) {
+          try {
+            const img = await renderAchievementCard(ach, fresh?.nama || "User");
+            await api.sendMessage({ image: img, caption: `🏆 *${ach.id}* ${ach.name}` });
+          } catch { /* ignore */ }
+        }
+      }
+    } catch { /* ignore */ }
   } catch (error) {
     state.stats.errors++;
     if (charged) await usersData.addMoney(nomor, charged);

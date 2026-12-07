@@ -43,6 +43,12 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   if (!columns.has("level")) db.exec("ALTER TABLE users ADD COLUMN level INTEGER NOT NULL DEFAULT 1");
   if (!columns.has("exp")) db.exec("ALTER TABLE users ADD COLUMN exp INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("task")) db.exec("ALTER TABLE users ADD COLUMN task TEXT");
+  if (!columns.has("totalChat")) db.exec("ALTER TABLE users ADD COLUMN totalChat INTEGER NOT NULL DEFAULT 0");
+  if (!columns.has("totalCommand")) db.exec("ALTER TABLE users ADD COLUMN totalCommand INTEGER NOT NULL DEFAULT 0");
+  if (!columns.has("race")) db.exec("ALTER TABLE users ADD COLUMN race TEXT NOT NULL DEFAULT 'human'");
+  if (!columns.has("raceHistory")) db.exec("ALTER TABLE users ADD COLUMN raceHistory TEXT NOT NULL DEFAULT '[\"human\"]'");
+  if (!columns.has("achievements")) db.exec("ALTER TABLE users ADD COLUMN achievements TEXT NOT NULL DEFAULT '[]'");
+  if (!columns.has("equippedAch")) db.exec("ALTER TABLE users ADD COLUMN equippedAch TEXT");
   return db;
 }
 
@@ -65,8 +71,25 @@ function toUser(row) {
     expToNext: expToNext(row.level ?? 1),
     status: { banned: !!row.banned, bannedReason: row.bannedReason || null },
     task: row.task || null,
+    totalChat: Number(row.totalChat) || 0,
+    totalCommand: Number(row.totalCommand) || 0,
+    race: row.race || "human",
+    raceHistory: safeJsonArray(row.raceHistory, ["human"]),
+    achievements: safeJsonArray(row.achievements, []),
+    equippedAch: row.equippedAch || null,
+    avatar: row.avatar || null,
     createdAt: row.createdAt,
   };
+}
+
+function safeJsonArray(value, fallback = []) {
+  try {
+    if (!value) return fallback.slice();
+    const parsed = typeof value === "string" ? JSON.parse(value) : value;
+    return Array.isArray(parsed) ? parsed : fallback.slice();
+  } catch {
+    return fallback.slice();
+  }
 }
 
 function toGroup(row) {
@@ -128,6 +151,53 @@ export const usersData = {
   async clearTask(nomor) {
     return this.setTask(nomor, null);
   },
+  async incTotalChat(nomor) {
+    const n = normalizeNumber(nomor);
+    if (!n) return null;
+    await this.getOrCreate(n);
+    getDb().prepare("UPDATE users SET totalChat = totalChat + 1, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(n);
+    return this.get(n);
+  },
+  async incTotalCommand(nomor) {
+    const n = normalizeNumber(nomor);
+    if (!n) return null;
+    await this.getOrCreate(n);
+    getDb().prepare("UPDATE users SET totalCommand = totalCommand + 1, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(n);
+    return this.get(n);
+  },
+  async setRace(nomor, raceId, history) {
+    const n = normalizeNumber(nomor);
+    if (!n) throw new Error("Nomor tidak valid");
+    await this.getOrCreate(n);
+    const hist = Array.isArray(history) ? history : [raceId || "human"];
+    getDb()
+      .prepare("UPDATE users SET race=?, raceHistory=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?")
+      .run(String(raceId || "human"), JSON.stringify(hist), n);
+    return this.get(n);
+  },
+  async addAchievement(nomor, achId) {
+    const n = normalizeNumber(nomor);
+    if (!n) return null;
+    const u = await this.getOrCreate(n);
+    const list = Array.isArray(u.achievements) ? [...u.achievements] : [];
+    if (list.includes(achId)) return { user: u, added: false };
+    list.push(String(achId));
+    getDb().prepare("UPDATE users SET achievements=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(JSON.stringify(list), n);
+    return { user: await this.get(n), added: true };
+  },
+  async setEquippedAch(nomor, achId) {
+    const n = normalizeNumber(nomor);
+    if (!n) throw new Error("Nomor tidak valid");
+    const u = await this.getOrCreate(n);
+    if (achId && !(u.achievements || []).includes(String(achId))) {
+      const err = new Error("Achievement belum dimiliki");
+      err.code = "ACH_NOT_OWNED";
+      throw err;
+    }
+    getDb().prepare("UPDATE users SET equippedAch=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(achId || null, n);
+    return this.get(n);
+  },
+
   async addMoney(nomor, amount) {
     const u = await this.getOrCreate(nomor);
     getDb().prepare("UPDATE users SET money=ROUND(money + ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=?")

@@ -1,0 +1,37 @@
+{
+  "0001": {
+    "id": "0001",
+    "name": "Cute Newbie",
+    "desc": "10 total chat",
+    "stars": 1,
+    "color": "#9ca3af"
+  },
+  "0002": {
+    "id": "0002",
+    "name": "Reincarnated",
+    "desc": "Reinkarnasi pertama",
+    "stars": 1,
+    "color": "#9ca3af"
+  },
+  "0003": {
+    "id": "0003",
+    "name": "Slimy Creature",
+    "desc": "Reinkarnasi menjadi Slime",
+    "stars": 1,
+    "color": "#9ca3af"
+  },
+  "0004": {
+    "id": "0004",
+    "name": "Green People",
+    "desc": "Reinkarnasi menjadi Goblin",
+    "stars": 1,
+    "color": "#9ca3af"
+  },
+  "0005": {
+    "id": "0005",
+    "name": "Humanity",
+    "desc": "Reinkarnasi menjadi Human",
+    "stars": 2,
+    "color": "#9ca3af"
+  }
+}

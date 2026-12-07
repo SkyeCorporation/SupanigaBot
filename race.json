@@ -1,0 +1,50 @@
+{
+  "default": "human",
+  "races": [
+    {
+      "id": "slime",
+      "name": "Slime",
+      "chance": 92.3
+    },
+    {
+      "id": "goblin",
+      "name": "Goblin",
+      "chance": 84.5
+    },
+    {
+      "id": "human",
+      "name": "Human",
+      "chance": 72.5
+    },
+    {
+      "id": "undead",
+      "name": "Undead",
+      "chance": 66.6
+    },
+    {
+      "id": "beast",
+      "name": "Beast",
+      "chance": 34.72
+    },
+    {
+      "id": "golem",
+      "name": "Golem",
+      "chance": 24.3
+    },
+    {
+      "id": "dragon",
+      "name": "Dragon",
+      "chance": 11.1
+    },
+    {
+      "id": "malaikat",
+      "name": "Malaikat",
+      "chance": 7.77
+    },
+    {
+      "id": "god",
+      "name": "God",
+      "chance": 0.01
+    }
+  ]
+}
