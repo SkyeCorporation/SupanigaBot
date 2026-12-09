@@ -9,7 +9,17 @@ module.exports = {
  price: 0,
  role: 0,
  },
- onStart: async function ({ api, commands, role, prefix, args }) {
+ onStart: async function (ctx) {
+ const send = async (text) => {
+ try { return await ctx.api.reply(text); }
+ catch (error) { return ctx.api.sendMessage(text); }
+ };
+ return runMenu({ ...ctx, api: { ...ctx.api, reply: send } });
+ },
+};
+
+async function runMenu({ api, commands, role, prefix, args }) {
+ {
  const targetName = args[0]?.toLowerCase();
  if (targetName) {
  const target = commands.find((command) =>
@@ -20,7 +30,7 @@ module.exports = {
  }
  const command = target.config;
  return api.reply([
- "# *Command Information*",
+ "*Command Information*",
  "",
  `• *Name*: ${command.name}`,
  `• *Price*: ${command.price > 0 ? command.price.toLocaleString("id-ID") : "Gratis"}`,
@@ -38,7 +48,7 @@ module.exports = {
  }
 
  const lines = [
- "# *List Command*",
+ "*List Command*",
  "",
  "• *Helper*",
  `help, menu`,
@@ -48,5 +58,5 @@ module.exports = {
  }
  lines.push("", "_SupanigaMX's Penguin Project 1.0.0_");
  await api.reply(lines.join("\n"));
- },
-};
+ }
+}
