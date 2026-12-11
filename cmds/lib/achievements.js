@@ -1,144 +1,136 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { svgToPng, esc, fontSafe, FONTS } = require("./render");
+const { svgIcon } = require("./card-icons");
 
 const ACH_FILE = path.join(__dirname, "..", "..", "achievements.json");
 
 function loadAchievements() {
- try {
- return JSON.parse(fs.readFileSync(ACH_FILE, "utf8"));
- } catch {
- return {};
- }
+  try {
+    return JSON.parse(fs.readFileSync(ACH_FILE, "utf8"));
+  } catch {
+    return {};
+  }
 }
 
 function getAchievement(id) {
- const all = loadAchievements();
- const key = String(id || "").replace(/\D/g, "").padStart(4, "0");
- return all[key] || all[String(id)] || null;
+  const all = loadAchievements();
+  const key = String(id || "").replace(/\D/g, "").padStart(4, "0");
+  return all[key] || all[String(id)] || null;
 }
 
-/** Polygon bintang (tanpa emot) */
+/** Polygon bintang SVG (tanpa emoji). */
 function starPath(cx, cy, outer = 14, inner = 6, points = 5) {
- const pts = [];
- for (let i = 0; i < points * 2; i++) {
- const r = i % 2 === 0 ? outer : inner;
- const a = -Math.PI / 2 + (i * Math.PI) / points;
- pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
- }
- return `M${pts[0]} L${pts.slice(1).join(" ")} Z`;
+  const pts = [];
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? outer : inner;
+    const a = -Math.PI / 2 + (i * Math.PI) / points;
+    pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+  }
+  return `M${pts[0]} L${pts.slice(1).join(" ")} Z`;
 }
 
 function starsRow(count, x, y, color, gap = 36) {
- const n = Math.min(5, Math.max(1, Number(count) || 1));
- let out = "";
- for (let i = 0; i < n; i++) {
- const cx = x + i * gap;
- out += `<path d="${starPath(cx, y, 13, 5.5)}" fill="${color}" stroke="#fff" stroke-opacity="0.35" stroke-width="1"/>`;
- out += `<path d="${starPath(cx, y, 13, 5.5)}" fill="${color}" opacity="0.35" filter="url(#achGlow)"/>`;
- }
- return out;
+  const n = Math.min(5, Math.max(1, Number(count) || 1));
+  let out = "";
+  for (let i = 0; i < n; i++) {
+    const cx = x + i * gap;
+    out += `<path d="${starPath(cx, y, 13, 5.5)}" fill="${color}" stroke="#fff" stroke-opacity="0.35" stroke-width="1"/>`;
+  }
+  return out;
 }
 
 async function evaluateAchievements(user, usersData) {
- if (!user?.nomor) return [];
- const owned = new Set(user.achievements || []);
- const unlocked = [];
+  if (!user?.nomor) return [];
+  const owned = new Set(user.achievements || []);
+  const unlocked = [];
 
- const tryGrant = async (id, ok) => {
- if (!ok || owned.has(id)) return;
- const res = await usersData.addAchievement(user.nomor, id);
- if (res?.added) {
- owned.add(id);
- unlocked.push(getAchievement(id));
- }
- };
+  const tryGrant = async (id, ok) => {
+    if (!ok || owned.has(id)) return;
+    const res = await usersData.addAchievement(user.nomor, id);
+    if (res?.added) {
+      owned.add(id);
+      unlocked.push(getAchievement(id));
+    }
+  };
 
- await tryGrant("0001", (user.totalChat || 0) >= 10);
- const hist = user.raceHistory || [];
- const reinCount = Math.max(0, hist.length - 1);
- await tryGrant("0002", reinCount >= 1 || hist.length > 1);
- const races = new Set(hist);
- if (user.race) races.add(user.race);
- await tryGrant("0003", races.has("slime"));
- await tryGrant("0004", races.has("goblin"));
- // Human awal (belum pernah rein) TIDAK dapat ACH Humanity — hanya jika hasil rein = human
- await tryGrant("0005", reinCount >= 1 && String(user.race || "") === "human");
+  await tryGrant("0001", (user.totalChat || 0) >= 10);
+  const hist = user.raceHistory || [];
+  const reinCount = Math.max(0, hist.length - 1);
+  await tryGrant("0002", reinCount >= 1 || hist.length > 1);
+  const races = new Set(hist);
+  if (user.race) races.add(user.race);
+  await tryGrant("0003", races.has("slime"));
+  await tryGrant("0004", races.has("goblin"));
+  await tryGrant("0005", reinCount >= 1 && String(user.race || "") === "human");
 
- return unlocked.filter(Boolean);
+  return unlocked.filter(Boolean);
 }
 
+/** Kartu profesional saat pengguna mendapatkan achievement baru. */
 async function renderAchievementCard(ach, ownerId = "0") {
- const color = ach.color || "#9ca3af";
- const W = 1000;
- const H = 560;
- const name = fontSafe(ach.name, 30, "Achievement");
- const desc = fontSafe(ach.desc || "", 50, "");
- const id = fontSafe(ach.id, 12, "0000");
- const owner = fontSafe(String(ownerId), 16, "0");
- const starCount = Math.min(5, Number(ach.stars) || 1);
+  const color = ach.color || "#94a3b8";
+  const W = 1100;
+  const H = 640;
+  const name = fontSafe(ach.name, 28, "Achievement");
+  const desc = fontSafe(ach.desc || "", 54, "");
+  const id = fontSafe(ach.id, 12, "0000");
+  const owner = fontSafe(String(ownerId), 18, "0");
+  const starCount = Math.min(5, Math.max(1, Number(ach.stars) || 1));
 
- const svg = `
-<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
- <defs>
- <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
- <stop offset="0%" stop-color="#020617"/>
- <stop offset="45%" stop-color="#0b1224"/>
- <stop offset="100%" stop-color="#1e1b4b"/>
- </linearGradient>
- <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
- <stop offset="0%" stop-color="#0f172a"/>
- <stop offset="100%" stop-color="#111827"/>
- </linearGradient>
- <linearGradient id="neon" x1="0" y1="0" x2="1" y2="0">
- <stop offset="0%" stop-color="#22d3ee"/>
- <stop offset="50%" stop-color="${color}"/>
- <stop offset="100%" stop-color="#a78bfa"/>
- </linearGradient>
- <linearGradient id="badge" x1="0" y1="0" x2="0" y2="1">
- <stop offset="0%" stop-color="${color}"/>
- <stop offset="100%" stop-color="#0f172a"/>
- </linearGradient>
- <filter id="achGlow"><feGaussianBlur stdDeviation="6"/></filter>
- </defs>
- <rect width="${W}" height="${H}" fill="url(#bg)"/>
- <circle cx="860" cy="90" r="180" fill="${color}" opacity="0.1"/>
- <circle cx="120" cy="480" r="160" fill="#22d3ee" opacity="0.08"/>
- <!-- outer frame -->
- <path d="M48 72 H${W - 48} L${W - 28} 92 V${H - 72} L${W - 48} ${H - 52} H48 L28 ${H - 72} V92 Z"
- fill="url(#panel)" stroke="url(#neon)" stroke-width="2.5"/>
- <path d="M48 72 H220 L240 92 H48 Z" fill="${color}" opacity="0.9"/>
- <text x="64" y="88" font-family="${FONTS.mono}" font-size="14" fill="#0f172a" font-weight="700">UNLOCKED</text>
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#050b16"/><stop offset="0.58" stop-color="#0b1a2c"/><stop offset="1" stop-color="#07111f"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#67e8f9"/><stop offset="0.5" stop-color="${color}"/><stop offset="1" stop-color="#fbbf24"/></linearGradient>
+    <radialGradient id="halo"><stop offset="0" stop-color="${color}" stop-opacity="0.22"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#d7e8f7" stroke-opacity="0.025"/></pattern>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#bg)"/><rect width="${W}" height="${H}" fill="url(#grid)"/>
+  <circle cx="250" cy="330" r="300" fill="url(#halo)"/>
+  <path d="M48 92V48h44M1008 48h44v44M48 548v44h44M1008 592h44v-44" fill="none" stroke="url(#accent)" stroke-width="2"/>
 
- <text x="70" y="140" font-family="${FONTS.display}" font-size="16" fill="#67e8f9" letter-spacing="5">ORBITAL ARCHIVE</text>
- <text x="70" y="200" font-family="${FONTS.display}" font-weight="800" font-size="48" fill="#f8fafc">${esc(name)}</text>
+  <rect x="54" y="50" width="42" height="42" rx="13" fill="#5eead4" fill-opacity="0.1" stroke="#5eead4" stroke-opacity="0.3"/>
+  ${svgIcon("check", 64, 60, 22, "#5eead4")}
+  <text x="114" y="72" font-family="${FONTS.display}" font-size="18" font-weight="700" fill="#eff8fc" letter-spacing="2.5">ACHIEVEMENT UNLOCKED</text>
+  <text x="114" y="92" font-family="${FONTS.mono}" font-size="11" fill="#819aad" letter-spacing="2">NEW MILESTONE ADDED TO YOUR COLLECTION</text>
+  <rect x="882" y="56" width="160" height="34" rx="17" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.12"/>
+  <text x="962" y="78" text-anchor="middle" font-family="${FONTS.mono}" font-size="12" fill="#b5c9d8" letter-spacing="2">ARCHIVE / ${esc(id)}</text>
 
- <!-- star panel -->
- <path d="M70 230 H420 L440 250 V310 L420 330 H70 L50 310 V250 Z" fill="#020617" stroke="${color}" stroke-width="2"/>
- <text x="78" y="262" font-family="${FONTS.mono}" font-size="12" fill="#94a3b8" letter-spacing="2">TOTAL STARS</text>
- ${starsRow(starCount, 96, 298, color)}
- <text x="300" y="304" font-family="${FONTS.display}" font-size="22" fill="${color}">×${starCount}</text>
+  <rect x="54" y="126" width="992" height="420" rx="30" fill="#ffffff" fill-opacity="0.035" stroke="#d7e8f7" stroke-opacity="0.13"/>
+  <path d="M54 156a30 30 0 0 1 30-30h190" fill="none" stroke="url(#accent)" stroke-width="3"/>
 
- <!-- id badge -->
- <path d="M470 240 H620 L640 260 V320 L620 340 H470 L450 320 V260 Z" fill="url(#badge)" stroke="#fff" stroke-opacity="0.2"/>
- <text x="485" y="280" font-family="${FONTS.mono}" font-size="12" fill="#e2e8f0">ACH ID</text>
- <text x="485" y="316" font-family="${FONTS.display}" font-weight="800" font-size="32" fill="#fff">${esc(id)}</text>
+  <!-- Medali dan trophy seluruhnya SVG. -->
+  <circle cx="252" cy="332" r="132" fill="${color}" fill-opacity="0.045" stroke="${color}" stroke-opacity="0.16"/>
+  <circle cx="252" cy="332" r="108" fill="#ffffff" fill-opacity="0.035" stroke="url(#accent)" stroke-width="2" stroke-dasharray="3 8"/>
+  <path d="M252 210 352 268v128l-100 58-100-58V268Z" fill="${color}" fill-opacity="0.08" stroke="url(#accent)" stroke-width="2"/>
+  <circle cx="252" cy="332" r="68" fill="${color}" fill-opacity="0.12"/>
+  ${svgIcon("trophy", 208, 288, 88, "#fbbf24", 1.35)}
+  <path d="M170 452h164" stroke="${color}" stroke-opacity="0.25"/>
+  <text x="252" y="482" text-anchor="middle" font-family="${FONTS.mono}" font-size="11" fill="#8da4b7" letter-spacing="3">MILESTONE ${esc(id)}</text>
 
- <path d="M70 370 H${W - 90} L${W - 70} 390 V450 L${W - 90} 470 H70 L50 450 V390 Z" fill="#020617" stroke="#1e293b"/>
- <text x="78" y="410" font-family="${FONTS.mono}" font-size="13" fill="#94a3b8" letter-spacing="2">OBJECTIVE</text>
- <text x="78" y="448" font-family="${FONTS.display}" font-size="22" fill="#e2e8f0">${esc(desc)}</text>
+  <text x="442" y="184" font-family="${FONTS.mono}" font-size="12" fill="${color}" letter-spacing="3">NEW ACHIEVEMENT</text>
+  <text x="442" y="246" font-family="${FONTS.display}" font-size="${name.length > 20 ? 34 : 44}" font-weight="800" fill="#f4f8fb">${esc(name)}</text>
+  <text x="442" y="286" font-family="${FONTS.mono}" font-size="11" fill="#7892a7" letter-spacing="2">RARITY / ${starCount} OF 5 STARS</text>
+  ${starsRow(starCount, 454, 326, "#fbbf24", 38)}
 
- <text x="70" y="510" font-family="${FONTS.mono}" font-size="14" fill="#94a3b8">Owner by ID${esc(owner)}</text>
- <text x="${W - 70}" y="510" text-anchor="end" font-family="${FONTS.mono}" font-size="13" fill="#64748b">SUPANIGA · TECH</text>
+  <rect x="442" y="366" width="556" height="102" rx="18" fill="#ffffff" fill-opacity="0.035" stroke="#ffffff" stroke-opacity="0.1"/>
+  ${svgIcon("spark", 462, 387, 26, color)}
+  <text x="504" y="397" font-family="${FONTS.mono}" font-size="11" fill="#8da4b7" letter-spacing="2">OBJECTIVE COMPLETED</text>
+  <text x="464" y="440" font-family="${FONTS.body}" font-size="24" font-weight="600" fill="#e2edf4">${esc(desc)}</text>
+
+  <path d="M54 576H1046" stroke="#ffffff" stroke-opacity="0.08"/>
+  ${svgIcon("user", 56, 592, 22, "#7892a7")}
+  <text x="90" y="609" font-family="${FONTS.mono}" font-size="12" fill="#8da4b7">Unlocked by ${esc(owner)}</text>
+  <text x="1044" y="609" text-anchor="end" font-family="${FONTS.body}" font-size="15" font-weight="700" fill="#9db2c2" letter-spacing="2">SUPANIGA MX • ACHIEVEMENT SYSTEM</text>
 </svg>`;
- return svgToPng(svg);
+  return svgToPng(svg);
 }
 
 module.exports = {
- loadAchievements,
- getAchievement,
- evaluateAchievements,
- renderAchievementCard,
- starsRow,
- starPath,
+  loadAchievements,
+  getAchievement,
+  evaluateAchievements,
+  renderAchievementCard,
+  starsRow,
+  starPath,
 };

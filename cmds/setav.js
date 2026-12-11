@@ -1,16 +1,13 @@
 /**
- * setav — foto profil kustom (ImgBB). Task aktif sampai berhasil / gagal / .cancel
+ * setav — foto profil kustom (Imgur, permanen). Task aktif sampai berhasil / gagal / .cancel
  * Kirim gambar + .setav, atau balas gambar / balas pesan bot dengan foto.
  */
 const { normalizeMessageContent } = require("baileys");
-const axios = require("axios");
-const FormData = require("form-data");
 const store = require("./lib/avatar-store.cjs");
 
-const MAX_BYTES = 32 * 1024 * 1024;
+const MAX_BYTES = 20 * 1024 * 1024;
 const PENDING_TTL = 5 * 60 * 1000;
 const pending = new Map();
-const IMGBB_API_KEY = process.env.IMGBB_API_KEY || "51f50b26a2d10f76116ec6a6a06ffeb3";
 
 function pickImage(event) {
  for (const envelope of [event.mediaMessage, event.quotedMediaMessage]) {
@@ -31,25 +28,24 @@ function pendingKey(chatJid, senderNumber) {
  return `${chatJid}:${senderNumber}`;
 }
 
-async function uploadImgbb(buffer) {
- const form = new FormData();
- form.append("image", buffer.toString("base64"));
- const axiosInstance = typeof axios.default === "function" ? axios.default : axios;
- const response = await axiosInstance.post(
- `https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`,
- form,
- {
- headers: { ...form.getHeaders() },
- maxContentLength: Infinity,
- maxBodyLength: Infinity,
- timeout: 30000,
- },
- );
- const resData = response.data;
- if (!resData?.success || !resData?.data?.url) {
- throw new Error(resData?.error?.message || "Gagal mendapatkan URL dari ImgBB.");
+async function uploadImgur(buffer) {
+ const clientId = String(process.env.IMGUR_CLIENT_ID || "").trim();
+ if (!clientId) throw new Error("IMGUR_CLIENT_ID belum diisi di .env hosting.");
+ const body = new URLSearchParams();
+ body.set("image", buffer.toString("base64"));
+ body.set("type", "base64");
+ const response = await fetch("https://api.imgur.com/3/image", {
+ method: "POST",
+ headers: { Authorization: `Client-ID ${clientId}` },
+ body,
+ signal: AbortSignal.timeout(60000),
+ });
+ const resData = await response.json().catch(() => null);
+ const link = resData?.data?.link;
+ if (!response.ok || !resData?.success || !link) {
+ throw new Error(resData?.data?.error?.message || resData?.data?.error || `Imgur HTTP ${response.status}`);
  }
- return resData.data.url;
+ return String(link).replace(/^http:/, "https:");
 }
 
 async function saveAvatar({ api, event, usersData }) {
@@ -58,14 +54,14 @@ async function saveAvatar({ api, event, usersData }) {
  return api.reply("Kirim gambar bersama .setav, atau balas gambar / balas pesan bot dengan foto.");
  }
  if (Number(found.media.fileLength) > MAX_BYTES) {
- return api.reply("Ukuran gambar terlalu besar (maks 32 MB).");
+ return api.reply("Ukuran gambar terlalu besar (maks 20 MB).");
  }
  const buffer = await api.downloadMedia(found.envelope);
  if (!buffer?.length) return api.reply("Gagal mengunduh gambar.");
- if (buffer.length > MAX_BYTES) return api.reply("Ukuran gambar terlalu besar (maks 32 MB).");
+ if (buffer.length > MAX_BYTES) return api.reply("Ukuran gambar terlalu besar (maks 20 MB).");
 
  try {
- const url = await uploadImgbb(buffer);
+ const url = await uploadImgur(buffer);
  await store.setAvatar(event.senderNumber, url);
  // sinkron ke kolom users.avatar jika ada
  try {
@@ -92,7 +88,7 @@ module.exports = {
  config: {
  name: "setav",
  cooldown: 5,
- description: "Atur foto profil kustom (ImgBB) untuk kartu status",
+ description: "Atur foto profil kustom (Imgur, permanen) untuk kartu status",
  usage: "setav [reset] — kirim/balas gambar",
  category: "User",
  price: 0,

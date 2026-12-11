@@ -31,7 +31,7 @@
     "pixiv": "Pixiv + task + pilih nomor",
     "yta": "YouTube audio + task",
     "cancel": "Batalkan task aktif",
-    "setav": "Avatar ImgBB / reset",
+    "setav": "Avatar permanen Imgur (IMGUR_CLIENT_ID) / reset",
     "setname": "Ubah nama database",
     "status": "Kartu status gambar",
     "imgup": "Upload ImgBB",

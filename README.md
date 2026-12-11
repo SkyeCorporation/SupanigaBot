@@ -151,7 +151,7 @@ Prefix default: `.` · AI tanpa prefix: `esdeath …`
 | `.esdeath` / `esdeath` | AI Esdeath |
 | `.pin` / `.pixiv` / `.yta` | Media + task + pilih nomor |
 | `.cancel` | Batalkan task aktif |
-| `.setav` | Avatar kustom ImgBB · `.setav reset` |
+| `.setav` | Avatar kustom permanen di Imgur (isi `IMGUR_CLIENT_ID` di .env) · `.setav reset` |
 | `.setname` | Ubah nama di DB |
 | `.status` / `.whois` | Kartu status (gambar) |
 | `.imgup` | Upload ImgBB |
