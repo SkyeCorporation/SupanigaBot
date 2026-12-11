@@ -1,8 +1,9 @@
 /**
  * Kolase hasil pencarian bertema futuristic technology space (dipakai .pin).
  * Latar dibuat acak setiap kali: nebula, galaksi, planet bercincin, warp streak, grid hex,
- * lantai grid perspektif, ikon SVG melayang, serta panel HUD. Foto disusun gaya masonry
- * (tinggi kartu mengikuti rasio foto) dengan bentuk sudut yang berselang-seling.
+ * lantai grid perspektif, ikon SVG melayang, serta panel HUD. Foto disusun dalam grid
+ * simetris: semua tile berukuran sama (tinggi mengikuti median rasio foto), baris yang
+ * tidak penuh dipusatkan, dan potongan sudut tile dicerminkan kiri-kanan.
  * Watermark "SupanigaMX" memakai font Orbitron bawaan (assets/fonts), sehingga tampil
  * sama di semua hosting.
  */
@@ -11,13 +12,12 @@ const { svgToPng, esc, fontSafe, FONTS } = require("./render");
 const { icon } = require("./icons");
 
 const TILE_W = 280;
-const MIN_H = 280; // tinggi kartu terpendek (foto lebar)
-const MAX_H = 420; // tinggi kartu tertinggi (foto tinggi)
-const STAGGER = 30; // kolom ganjil turun sedikit agar susunan terasa dinamis
+const MIN_H = 300; // tinggi tile terendah (hasil didominasi foto lebar)
+const MAX_H = 400; // tinggi tile tertinggi (hasil didominasi foto tinggi)
 const GAP = 28;
 const PAD_X = 76;
 const PAD_TOP = 168;
-const PAD_BOTTOM = 128;
+const PAD_BOTTOM = 168;
 const CUT = 22; // potongan sudut tile (chamfer)
 
 const PALETTES = [
@@ -157,27 +157,36 @@ function floorGrid(width, height, theme) {
     `<rect x="0" y="${f1(horizon - 14)}" width="${width}" height="28" fill="${theme.a}" fill-opacity="0.08" filter="url(#haze)"/>`;
 }
 
-/** Bentuk tile dengan sudut terpotong: style 0 = kiri-atas & kanan-bawah, style 1 = kanan-atas & kiri-bawah. */
+/**
+ * Bentuk tile dengan sudut terpotong: style 0 = kiri-atas & kanan-bawah,
+ * style 1 = kanan-atas & kiri-bawah (bayangan cermin style 0), style 2 = keempat sudut (tile tengah).
+ */
 function shapePath(x, y, w, h, c, style) {
+  if (style === 2) return `M${x + c} ${y} H${x + w - c} L${x + w} ${y + c} V${y + h - c} L${x + w - c} ${y + h} H${x + c} L${x} ${y + h - c} V${y + c} Z`;
   if (style === 1) return `M${x} ${y} H${x + w - c} L${x + w} ${y + c} V${y + h} H${x + c} L${x} ${y + h - c} Z`;
   return chamfer(x, y, w, h, c);
 }
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
-/** Susun tile gaya masonry: tiap foto masuk ke kolom yang paling pendek. */
+/**
+ * Susun tile dalam grid simetris. Semua tile sama besar; tingginya mengikuti median rasio foto.
+ * Baris yang tidak penuh dipusatkan, dan style sudut dicerminkan terhadap sumbu tengah.
+ */
 function layoutTiles(ratios, cols) {
-  const colEnd = Array.from({ length: cols }, (_, c) => (c % 2 ? STAGGER : 0));
+  const count = ratios.length;
+  const valid = ratios.filter((r) => Number.isFinite(r) && r > 0).sort((x, y) => x - y);
+  const median = valid.length ? valid[Math.floor(valid.length / 2)] : 1.33;
+  const h = clamp(Math.round(TILE_W * median), MIN_H, MAX_H);
+  const rows = Math.ceil(count / cols);
   const items = ratios.map((ratio, index) => {
-    const h = clamp(Math.round(TILE_W * (ratio || 1.33)), MIN_H, MAX_H);
-    // baris pertama diisi kiri ke kanan agar nomor terbaca natural; sisanya ke kolom terpendek
-    let col = index < cols ? index : 0;
-    if (index >= cols) for (let k = 1; k < cols; k++) if (colEnd[k] < colEnd[col]) col = k;
-    const item = { col, y: colEnd[col], h, ratio };
-    colEnd[col] += h + GAP;
-    return item;
+    const row = Math.floor(index / cols);
+    const inRow = Math.min(cols, count - row * cols);
+    const j = index % cols;
+    const middle = inRow % 2 === 1 && j === (inRow - 1) / 2;
+    return { row, inRow, j, h, ratio, style: middle ? 2 : j < inRow / 2 ? 0 : 1 };
   });
-  return { items, gridH: Math.max(...colEnd) - GAP };
+  return { items, tileH: h, rows, gridH: rows * h + (rows - 1) * GAP };
 }
 
 function orientationOf(ratio) {
@@ -258,30 +267,35 @@ function hud(width, height, theme, info) {
       : `<circle cx="${dx}" cy="${hy + hh - 24}" r="3.5" fill="none" stroke="#ffffff" stroke-opacity="${i < info.page ? 0.6 : 0.25}" stroke-width="1.3"/>`);
   }
 
-  // Footer: data sektor + legenda ikon (kiri), watermark (kanan)
-  const fy = height - PAD_BOTTOM / 2;
-  parts.push(`<text x="${PAD_X}" y="${fy - 14}" font-family="${FONTS.mono}" font-size="12" fill="#ffffff" fill-opacity="0.5" letter-spacing="2">SECTOR ${Math.floor(rand(100, 999))}-${pick(["A", "B", "C", "X"])} · ${theme.name}</text>`);
-  let lx = PAD_X;
-  [["hash", "KETIK NOMOR"], ["clock", `BERLAKU ${info.ttl} MENIT`], ["download", "FOTO ASLI"]].forEach(([name, label]) => {
-    parts.push(icon(name, lx, fy - 2, 20, theme.a, { sw: 2 }));
-    parts.push(`<text x="${lx + 28}" y="${fy + 13}" font-family="${FONTS.mono}" font-size="13" fill="#ffffff" fill-opacity="0.82" letter-spacing="2">${label}</text>`);
-    lx += 28 + label.length * 9.02 + 30;
+  // Footer simetris: info sektor, legenda berikon, lalu watermark, semuanya di tengah
+  const fy = height - PAD_BOTTOM;
+  const cxm = width / 2;
+  parts.push(`<text x="${cxm}" y="${fy + 22}" text-anchor="middle" font-family="${FONTS.mono}" font-size="12" fill="#ffffff" fill-opacity="0.5" letter-spacing="2">SECTOR ${Math.floor(rand(100, 999))}-${pick(["A", "B", "C", "X"])} · ${theme.name}</text>`);
+  const legend = [["hash", "KETIK NOMOR"], ["clock", `BERLAKU ${info.ttl} MENIT`], ["download", "FOTO ASLI"]];
+  const itemW = (label) => 28 + label.length * 9.02;
+  const total = legend.reduce((sum, [, label]) => sum + itemW(label), 0) + (legend.length - 1) * 34;
+  let lx = Math.round(cxm - total / 2);
+  legend.forEach(([name, label]) => {
+    parts.push(icon(name, lx, fy + 40, 20, theme.a, { sw: 2 }));
+    parts.push(`<text x="${lx + 28}" y="${fy + 55}" font-family="${FONTS.mono}" font-size="13" fill="#ffffff" fill-opacity="0.82" letter-spacing="2">${label}</text>`);
+    lx += itemW(label) + 34;
   });
   return parts.join("");
 }
 
 function watermark(width, height, theme) {
-  const fy = height - PAD_BOTTOM / 2 + 14;
-  const x = width - PAD_X;
+  const fy = height - PAD_BOTTOM + 112;
+  const x = width / 2;
   const text = "SupanigaMX";
-  const font = `font-family="${FONTS.display}" font-weight="900" font-size="38" letter-spacing="3" text-anchor="end"`;
+  const font = `font-family="${FONTS.display}" font-weight="900" font-size="38" letter-spacing="3" text-anchor="middle"`;
   return (
     `<g>` +
     `<text x="${x}" y="${fy}" ${font} fill="${theme.a}" opacity="0.8" filter="url(#glow)">${text}</text>` +
     `<text x="${x}" y="${fy}" ${font} fill="url(#wm)" stroke="#ffffff" stroke-opacity="0.35" stroke-width="0.6">${text}</text>` +
-    `<rect x="${x - 300}" y="${fy + 10}" width="300" height="2" fill="url(#edge)"/>` +
-    icon("sparkle", x - 326, fy + 1, 22, theme.b, { sw: 2 }) +
-    `<text x="${x}" y="${fy + 30}" text-anchor="end" font-family="${FONTS.mono}" font-size="12" fill="#ffffff" fill-opacity="0.6" letter-spacing="5">ESDEATH SYSTEM</text>` +
+    `<rect x="${x - 150}" y="${fy + 10}" width="300" height="2" fill="url(#edge)"/>` +
+    icon("sparkle", x - 150 - 32, fy + 1, 22, theme.a, { sw: 2 }) +
+    icon("sparkle", x + 150 + 10, fy + 1, 22, theme.b, { sw: 2 }) +
+    `<text x="${x}" y="${fy + 30}" text-anchor="middle" font-family="${FONTS.mono}" font-size="12" fill="#ffffff" fill-opacity="0.6" letter-spacing="5">ESDEATH SYSTEM</text>` +
     `</g>`
   );
 }
@@ -389,18 +403,20 @@ async function renderCollage(buffers, info = {}) {
   const cols = columnsFor(count);
   const gridW = cols * TILE_W + (cols - 1) * GAP;
   const width = Math.max(PAD_X * 2 + gridW, 980);
-  const startX = Math.round((width - gridW) / 2);
   const ratios = await Promise.all(buffers.map(photoRatio));
   const layout = layoutTiles(ratios, cols);
   const height = PAD_TOP + layout.gridH + PAD_BOTTOM;
-  const positions = layout.items.map((it) => ({
-    left: startX + it.col * (TILE_W + GAP),
-    top: PAD_TOP + it.y,
-    w: TILE_W,
-    h: it.h,
-    style: it.col % 2,
-    orient: orientationOf(it.ratio),
-  }));
+  const positions = layout.items.map((it) => {
+    const rowW = it.inRow * TILE_W + (it.inRow - 1) * GAP;
+    return {
+      left: Math.round((width - rowW) / 2 + it.j * (TILE_W + GAP)),
+      top: PAD_TOP + it.row * (it.h + GAP),
+      w: TILE_W,
+      h: it.h,
+      style: it.style,
+      orient: orientationOf(it.ratio),
+    };
+  });
   const meta = {
     source: fontSafe(info.source || "SUPANIGAMX", 20, "SUPANIGAMX").toUpperCase(),
     query: fontSafe(info.query || "", 48, "RESULT").toUpperCase(),

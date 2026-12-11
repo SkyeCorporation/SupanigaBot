@@ -195,6 +195,31 @@ function recipientNumbers() {
   return [...set];
 }
 
+const FALLBACK_SUMMARY =
+  "*menunduk pelan* Luxion-sama, ada error yang perlu diperbaiki. Tolong periksa script yang tertera pada kartu di atas.";
+
+/** Gambar kartu laporan; bila rendering gagal, jatuh ke teks agar laporan tetap sampai. */
+async function buildReportPayload(entries, summary, aiFailed, aiError) {
+  try {
+    const { svgToPng } = require("../cmds/lib/render");
+    const { buildErrorReportSvg } = require("../cmds/lib/errorCard");
+    const svg = buildErrorReportSvg({
+      entries,
+      summary: summary || FALLBACK_SUMMARY,
+      total: entries.length,
+      aiFailed,
+    });
+    return { image: await svgToPng(svg) };
+  } catch (error) {
+    let body = summary;
+    if (!body) {
+      body = `${formatEsdeathErrorReport(entries, { isLuxion: true })}\n\n_(ringkasan AI gagal: ${aiError})_`;
+    }
+    const header = `*Esdeath · laporan error*\n_${entries.length} entri · gambar gagal dibuat: ${String(error.message || error).slice(0, 80)}_\n\n`;
+    return { text: `${header}${body}\n\nMohon diperbaiki, Luxion/admin.` };
+  }
+}
+
 export async function notifyAdminsWithAiSummary() {
   if (notifying) return;
   const entries = safeRead();
@@ -202,16 +227,15 @@ export async function notifyAdminsWithAiSummary() {
   notifying = true;
 
   try {
-    let summary;
+    let summary = null;
+    let aiFailed = false;
+    let aiError = "";
     try {
       summary = await summarizeWithActiveBrain(entries);
     } catch (error) {
-      summary = formatEsdeathErrorReport(entries, { isLuxion: true });
-      summary = `${summary}\n\n_(ringkasan AI gagal: ${String(error.message || error).slice(0, 120)})_`;
+      aiFailed = true;
+      aiError = String(error.message || error).slice(0, 120);
     }
-
-    const header = `*Esdeath · laporan error*\n_${entries.length} entri · brain aktif_\n\n`;
-    const text = `${header}${summary}\n\nMohon diperbaiki, Luxion/admin.`;
 
     let sock;
     try {
@@ -224,13 +248,16 @@ export async function notifyAdminsWithAiSummary() {
       return;
     }
 
+    // Laporan dikirim sebagai gambar. Teks hanya dipakai bila gambar gagal dibuat.
+    const payload = await buildReportPayload(entries, summary, aiFailed, aiError);
+
     const { numberToJid } = await import("./number.js");
     const targets = recipientNumbers();
     for (const num of targets) {
       const jid = numberToJid(num);
       if (!jid) continue;
       try {
-        await sock.sendMessage(jid, { text });
+        await sock.sendMessage(jid, payload);
       } catch {
         /* continue */
       }

@@ -166,7 +166,10 @@ function buildShellLoopSvg(shells, conclusion) {
   }
 
   // kesimpulan
-  const cleaned = String(conclusion || "").replace(/[*_`#>]+/g, " ");
+  // hapus penanda markdown, tetapi pertahankan garis bawah pada nama teknis (mis. my_var_name)
+  const cleaned = String(conclusion || "")
+    .replace(/(^|\s)_([^_\n]+)_(?=\s|$|[.,;:!?])/g, "$1$2")
+    .replace(/[*`#>]+/g, " ");
   const concMax = Math.floor((CARD_W - 56) / (20 * BODY_EM));
   const concLines = wrapText(fontSafe(cleaned, concMax * 5, "Selesai."), concMax, 5);
   const concH = 64 + concLines.length * 29;

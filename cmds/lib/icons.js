@@ -17,6 +17,11 @@ const PATHS = Object.freeze({
   portrait: '<rect x="7" y="3" width="10" height="18" rx="2"/>',
   landscape: '<rect x="3" y="7" width="18" height="10" rx="2"/>',
   square: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+  alert: '<path d="M12 3.5 2.8 19.5h18.4L12 3.5z"/><path d="M12 10v4.5M12 17.6v.1"/>',
+  bug: '<rect x="8" y="8" width="8" height="11.5" rx="4"/><path d="M12 8v11.5M8 12.5H4M16 12.5h4M8.3 16.8 5 19.5M15.7 16.8l3.3 2.7M9.5 8 7.5 5M14.5 8l2-3"/>',
+  file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12.5h6M9 16.5h6"/>',
+  wrench: '<path d="M14.7 6.3a4.2 4.2 0 0 0 5 5.6 4.2 4.2 0 0 1-5.6 3.9L7 21a2.1 2.1 0 0 1-3-3l7.2-7.1A4.2 4.2 0 0 1 14.7 6.3z"/>',
+  shield: '<path d="M12 3 4.5 6v5.5c0 4.7 3.1 7.8 7.5 9.5 4.4-1.7 7.5-4.8 7.5-9.5V6L12 3z"/>',
 });
 
 /**
