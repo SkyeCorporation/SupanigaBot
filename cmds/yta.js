@@ -1,9 +1,12 @@
 const yts = require("yt-search");
 const { Ytdl, Quality, chooseFormat } = require("@distube/ytdl-core");
 const { ProxyAgent } = require("undici");
+const selection = require("./lib/selection");
 
 const MAX_DURATION_SEC = 10 * 60;
 const MAX_AUDIO_BYTES = 30 * 1024 * 1024;
+const MAX_RESULTS = 10;
+const SELECTION_TTL_MS = 10 * 60 * 1000;
 const proxyUrls = (process.env.YTA_PROXY_URLS || "")
  .split(/[\s,]+/)
  .filter(Boolean);
@@ -120,10 +123,44 @@ module.exports = {
  category: "Media",
  price: 0,
  role: 0,
+ task: "Pencarian YouTube Audio",
  },
 
- async onStart({ api, args, prefix }) {
+ hasPendingSelection(chatJid, senderNumber, _quotedMessageId, text = "") {
+ return (
+ !!selection.parseNumbers(text, { multiple: false }) &&
+ !!selection.get(chatJid, senderNumber, "yta")
+ );
+ },
+
+ async onReply({ api, event, text, usersData }) {
+ const pending = selection.get(event.chatJid, event.senderNumber, "yta");
+ const numbers = selection.parseNumbers(text, { multiple: false });
+ if (!pending || !numbers) return false;
+
+ const video = pending.results[numbers[0] - 1];
+ if (!video) {
+ await api.reply(`Nomor tidak tersedia. Pilih 1-${pending.results.length}.`);
+ return true;
+ }
+
+ selection.clear(event.chatJid, event.senderNumber, "yta");
+ if (typeof usersData?.clearTask === "function") {
+ await usersData.clearTask(event.senderNumber).catch(() => {});
+ }
+
+ try {
+ await sendAudio(api, video.url, video.title);
+ } catch (err) {
+ console.error("[yta]", errorText(err));
+ await api.reply("Gagal mengunduh audio. Coba lagi beberapa saat lagi.");
+ }
+ return true;
+ },
+
+ async onStart({ api, args, event, prefix }) {
  const query = args.join(" ").trim();
+ selection.clear(event.chatJid, event.senderNumber, "yta");
  if (!query) {
  return api.reply(`Contoh:\n${prefix}yta cruel angel thesis\n${prefix}yta https://youtu.be/xxxxx`);
  }
@@ -138,14 +175,36 @@ module.exports = {
  } else if (/^https?:\/\//i.test(query)) {
  return api.reply("Link bukan YouTube yang valid.");
  } else {
+ await api.reply(`Mencari "${clean(query, 60)}"...`);
  const searchResult = await yts(query);
- const topVideo = searchResult.videos?.[0];
- if (!topVideo) return api.reply("Lagu tidak ditemukan.");
- if (!isDurationAllowed(topVideo.seconds)) {
- return api.reply("Durasi video maksimal 10 menit.");
- }
- videoUrl = topVideo.url;
- title = topVideo.title;
+ const videos = (searchResult.videos || [])
+ .filter((video) => video.videoId && isDurationAllowed(video.seconds))
+ .slice(0, MAX_RESULTS)
+ .map((video) => ({
+ videoId: video.videoId,
+ url: video.url,
+ title: video.title,
+ author: video.author?.name || "",
+ seconds: video.seconds,
+ timestamp: video.timestamp || "",
+ }));
+ if (!videos.length) return api.reply("Lagu tidak ditemukan dengan durasi maksimal 10 menit.");
+
+ selection.set(
+ event.chatJid,
+ event.senderNumber,
+ "yta",
+ { results: videos },
+ SELECTION_TTL_MS
+ );
+
+ const lines = videos.map(
+ (video, index) =>
+ `${index + 1}. ${clean(video.title, 70)}\n   ${clean(video.author, 40)} • ${video.timestamp || formatDuration(video.seconds)}`
+ );
+ return api.reply(
+ `*Hasil pencarian YouTube:*\n\n${lines.join("\n\n")}\n\nKetik nomor 1-${videos.length} untuk mengunduh. Berlaku 10 menit.`
+ );
  }
 
  await sendAudio(api, videoUrl, title);
