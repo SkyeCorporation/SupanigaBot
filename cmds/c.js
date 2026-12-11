@@ -22,67 +22,146 @@ async function findGroup({ api, event, groupsData, prefix }, action, value) {
  return groupsData.get(event.chatJid);
 }
 
+function formatDateTime(value) {
+ const date = value instanceof Date ? value : new Date(value);
+ if (Number.isNaN(date.getTime())) return String(value || "—");
+ return new Intl.DateTimeFormat("id-ID", {
+ dateStyle: "medium",
+ timeStyle: "short",
+ }).format(date);
+}
+
+function wrapLine(text, maxChars, maxLines) {
+ const words = String(text || "").split(" ").filter(Boolean);
+ const lines = [];
+ let line = "";
+ for (let word of words) {
+ while (word.length > maxChars) {
+ if (line) { lines.push(line); line = ""; }
+ lines.push(word.slice(0, maxChars));
+ word = word.slice(maxChars);
+ }
+ if (!line) line = word;
+ else if (line.length + 1 + word.length <= maxChars) line += ` ${word}`;
+ else { lines.push(line); line = word; }
+ if (lines.length === maxLines) break;
+ }
+ if (line && lines.length < maxLines) lines.push(line);
+ if (words.length && lines.length === maxLines) {
+ const joined = lines.join(" ");
+ if (joined.length < String(text || "").length) {
+ const last = lines[maxLines - 1];
+ lines[maxLines - 1] = `${last.slice(0, Math.max(1, maxChars - 1))}…`;
+ }
+ }
+ return lines.filter(Boolean);
+}
+
 async function renderGroupInfoImage(group) {
  const { svgToPng, esc, fontSafe, FONTS } = require("./lib/render");
- const W = 1100;
- const H = 720;
- const regist = group.status?.regist ? "REGISTERED" : "PENDING";
- const banned = group.status?.banned ? "BANNED" : "CLEAR";
- const registColor = group.status?.regist ? "#34d399" : "#fbbf24";
- const banColor = group.status?.banned ? "#f87171" : "#67e8f9";
+ const { svgIcon } = require("./lib/card-icons");
+ const W = 1200;
+ const H = 780;
+ const registration = group.status?.regist ? "VERIFIED" : "PENDING";
+ const access = group.status?.banned ? "LOCKED" : "ACTIVE";
+ const registrationColor = group.status?.regist ? "#34d399" : "#fbbf24";
+ const accessColor = group.status?.banned ? "#f87171" : "#67e8f9";
  const name = fontSafe(group.groupName || "Unknown Group", 36, "Group");
- const gid = String(group.gid ?? "—");
- const gidFull = fontSafe(String(group.groupID || "—"), 48, "—");
- const created = fontSafe(String(group.createdAt || "—"), 28, "—");
+ const gid = fontSafe(String(group.gid ?? "—"), 14, "—");
+ const gidFull = fontSafe(String(group.groupID || "—"), 64, "—");
+ const created = fontSafe(formatDateTime(group.createdAt), 36, "—");
  const reason = group.status?.bannedReason
- ? fontSafe(String(group.status.bannedReason), 40, "")
+ ? fontSafe(String(group.status.bannedReason), 72, "")
  : "";
+ const securityLines = reason
+ ? wrapLine(`Banned: ${reason}`, 36, 2)
+ : ["No active restriction"];
 
  const svg = `
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
  <defs>
  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
  <stop offset="0%" stop-color="#020617"/>
- <stop offset="55%" stop-color="#0f172a"/>
+ <stop offset="52%" stop-color="#0f172a"/>
  <stop offset="100%" stop-color="#082f49"/>
  </linearGradient>
- <linearGradient id="neon" x1="0" y1="0" x2="1" y2="0">
+ <linearGradient id="surface" x1="0" y1="0" x2="1" y2="1">
+ <stop offset="0%" stop-color="#162033"/>
+ <stop offset="100%" stop-color="#0b1120"/>
+ </linearGradient>
+ <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
  <stop offset="0%" stop-color="#22d3ee"/>
- <stop offset="50%" stop-color="#a78bfa"/>
+ <stop offset="48%" stop-color="#818cf8"/>
  <stop offset="100%" stop-color="#34d399"/>
  </linearGradient>
- <filter id="glow"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+ <stop offset="0%" stop-color="#172036"/>
+ <stop offset="100%" stop-color="#0f172a"/>
+ </linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
  </defs>
+
  <rect width="${W}" height="${H}" fill="url(#bg)"/>
- <circle cx="980" cy="80" r="160" fill="#22d3ee" opacity="0.07"/>
- <circle cx="120" cy="600" r="200" fill="#a78bfa" opacity="0.08"/>
- <rect x="36" y="36" width="${W - 72}" height="${H - 72}" rx="28" fill="#0b1224" stroke="url(#neon)" stroke-width="2" opacity="0.95"/>
- <text x="72" y="100" font-family="${FONTS.display}" font-size="22" fill="#67e8f9" letter-spacing="4">CARDINAL · GROUP INTEL</text>
- <text x="72" y="158" font-family="${FONTS.display}" font-weight="700" font-size="42" fill="#f8fafc">${esc(name)}</text>
- <rect x="72" y="180" width="220" height="4" rx="2" fill="url(#neon)" filter="url(#glow)"/>
+ <path d="M0 620 C240 560 360 690 620 610 C850 540 980 640 1200 580 L1200 780 L0 780 Z" fill="#0ea5e9" opacity="0.06"/>
+ <circle cx="1020" cy="118" r="185" fill="#22d3ee" opacity="0.07"/>
+ <circle cx="130" cy="650" r="210" fill="#818cf8" opacity="0.08"/>
 
- <rect x="72" y="220" width="440" height="120" rx="18" fill="#111827" stroke="#1e293b"/>
- <text x="96" y="258" font-family="${FONTS.mono}" font-size="14" fill="#94a3b8">BOT GID</text>
- <text x="96" y="310" font-family="${FONTS.display}" font-weight="700" font-size="48" fill="#22d3ee">${esc(gid)}</text>
+ <rect x="52" y="54" width="1116" height="696" rx="34" fill="#020617" opacity="0.45"/>
+ <rect x="42" y="42" width="1116" height="696" rx="34" fill="url(#surface)" stroke="url(#edge)" stroke-width="2.5"/>
+ <rect x="58" y="58" width="1084" height="664" rx="26" fill="none" stroke="#243247" stroke-width="1.4" opacity="0.9"/>
 
- <rect x="540" y="220" width="450" height="120" rx="18" fill="#111827" stroke="#1e293b"/>
- <text x="564" y="258" font-family="${FONTS.mono}" font-size="14" fill="#94a3b8">STATUS</text>
- <text x="564" y="300" font-family="${FONTS.display}" font-weight="700" font-size="28" fill="${registColor}">${regist}</text>
- <text x="564" y="336" font-family="${FONTS.display}" font-weight="600" font-size="22" fill="${banColor}">SECURITY · ${banned}</text>
+ <g opacity="0.16">
+ <polygon points="928,606 1010,562 1092,606 1010,650" fill="#164e63"/>
+ <polygon points="928,606 1010,650 1010,716 928,672" fill="#0e7490"/>
+ <polygon points="1092,606 1010,650 1010,716 1092,672" fill="#155e75"/>
+ <path d="M1010 562v126M928 606l164 0" stroke="#67e8f9" stroke-width="1" opacity="0.35"/>
+ </g>
 
- <rect x="72" y="370" width="918" height="100" rx="18" fill="#0f172a" stroke="#1e293b"/>
- <text x="96" y="408" font-family="${FONTS.mono}" font-size="14" fill="#94a3b8">GROUP ID / THREAD</text>
- <text x="96" y="448" font-family="${FONTS.mono}" font-size="20" fill="#e2e8f0">${esc(gidFull)}</text>
+ <text x="84" y="106" font-family="${FONTS.display}" font-size="20" fill="#67e8f9" letter-spacing="4">CARDINAL · GROUP INTELLIGENCE</text>
+ <text x="84" y="164" font-family="${FONTS.display}" font-weight="700" font-size="42" fill="#f8fafc">${esc(name)}</text>
+ <rect x="84" y="184" width="300" height="5" rx="2.5" fill="url(#edge)" filter="url(#glow)"/>
 
- <rect x="72" y="500" width="918" height="100" rx="18" fill="#0f172a" stroke="#1e293b"/>
- <text x="96" y="538" font-family="${FONTS.mono}" font-size="14" fill="#94a3b8">CREATED</text>
- <text x="96" y="578" font-family="${FONTS.display}" font-size="24" fill="#cbd5e1">${esc(created)}</text>
- ${
- reason
- ? `<text x="520" y="578" font-family="${FONTS.mono}" font-size="16" fill="#fca5a5">BAN: ${esc(reason)}</text>`
- : ""
- }
- <text x="72" y="660" font-family="${FONTS.mono}" font-size="13" fill="#64748b">SUPANIGA · PENGUIN · LIVE INTEL CARD</text>
+ <rect x="770" y="86" width="156" height="42" rx="21" fill="#0f172a" stroke="#1e293b"/>
+ <circle cx="794" cy="107" r="6" fill="${registrationColor}"/>
+ <text x="810" y="113" font-family="${FONTS.display}" font-weight="700" font-size="17" fill="${registrationColor}">${registration}</text>
+ <rect x="944" y="86" width="156" height="42" rx="21" fill="#0f172a" stroke="#1e293b"/>
+ ${svgIcon("shield", 960, 95, 24, accessColor, 1.8)}
+ <text x="994" y="113" font-family="${FONTS.display}" font-weight="700" font-size="17" fill="${accessColor}">${access}</text>
+
+ <rect x="84" y="226" width="500" height="150" rx="22" fill="#0b1220" opacity="0.55"/>
+ <rect x="78" y="220" width="500" height="150" rx="22" fill="url(#panel)" stroke="#263349" stroke-width="1.5"/>
+ ${svgIcon("id", 108, 246, 34, "#22d3ee", 1.8)}
+ <text x="156" y="258" font-family="${FONTS.mono}" font-size="14" fill="#94a3b8" letter-spacing="2">BOT GROUP ID</text>
+ <text x="108" y="326" font-family="${FONTS.display}" font-weight="700" font-size="58" fill="#22d3ee">${esc(gid)}</text>
+
+ <rect x="622" y="226" width="494" height="150" rx="22" fill="#0b1220" opacity="0.55"/>
+ <rect x="616" y="220" width="494" height="150" rx="22" fill="url(#panel)" stroke="#263349" stroke-width="1.5"/>
+ ${svgIcon("check", 646, 246, 34, registrationColor, 1.8)}
+ <text x="694" y="258" font-family="${FONTS.mono}" font-size="14" fill="#94a3b8" letter-spacing="2">REGISTRATION STATUS</text>
+ <text x="646" y="308" font-family="${FONTS.display}" font-weight="700" font-size="30" fill="${registrationColor}">${registration}</text>
+ <text x="646" y="342" font-family="${FONTS.mono}" font-size="16" fill="#94a3b8">Access: ${access}</text>
+ ${svgIcon("shield", 1034, 246, 34, accessColor, 1.8)}
+
+ <rect x="84" y="408" width="1032" height="126" rx="22" fill="#0b1220" opacity="0.55"/>
+ <rect x="78" y="402" width="1032" height="126" rx="22" fill="#0f172a" stroke="#263349" stroke-width="1.5"/>
+ ${svgIcon("chat", 108, 442, 38, "#a78bfa", 1.7)}
+ <text x="164" y="444" font-family="${FONTS.mono}" font-size="14" fill="#94a3b8" letter-spacing="2">GROUP ID / THREAD</text>
+ <text x="108" y="494" font-family="${FONTS.mono}" font-size="24" fill="#e2e8f0">${esc(gidFull)}</text>
+
+ <rect x="84" y="566" width="500" height="110" rx="20" fill="#0b1220" opacity="0.55"/>
+ <rect x="78" y="560" width="500" height="110" rx="20" fill="url(#panel)" stroke="#263349" stroke-width="1.5"/>
+ ${svgIcon("race", 108, 586, 34, "#fbbf24", 1.8)}
+ <text x="156" y="598" font-family="${FONTS.mono}" font-size="14" fill="#94a3b8" letter-spacing="2">CREATED</text>
+ <text x="108" y="644" font-family="${FONTS.display}" font-size="25" fill="#cbd5e1">${esc(created)}</text>
+
+ <rect x="622" y="566" width="494" height="110" rx="20" fill="#0b1220" opacity="0.55"/>
+ <rect x="616" y="560" width="494" height="110" rx="20" fill="${reason ? "#2a1218" : "url(#panel)"}" stroke="${reason ? "#7f1d1d" : "#263349"}" stroke-width="1.5"/>
+ ${svgIcon(reason ? "shield" : "spark", 646, 586, 34, reason ? "#f87171" : "#34d399", 1.8)}
+ <text x="694" y="598" font-family="${FONTS.mono}" font-size="14" fill="#94a3b8" letter-spacing="2">SECURITY NOTE</text>
+ <text x="646" y="632" font-family="${FONTS.display}" font-size="20" fill="${reason ? "#fca5a5" : "#a7f3d0"}">${esc(securityLines[0] || "")}</text>
+ ${securityLines[1] ? `<text x="646" y="658" font-family="${FONTS.display}" font-size="16" fill="#fda4af">${esc(securityLines[1])}</text>` : ""}
+
+ <text x="84" y="704" font-family="${FONTS.mono}" font-size="13" fill="#64748b">SUPANIGA MX · PENGUIN · LIVE GROUP SNAPSHOT</text>
 </svg>`;
  return svgToPng(svg);
 }
@@ -160,6 +239,8 @@ async function notifyRegist(context, group, action) {
 }
 
 module.exports = {
+ renderGroupInfoImage,
+ renderUserInfoImage,
  config: {
  name: "c",
  aliases: ["cardinal"],
