@@ -10,13 +10,14 @@ const { ProxyAgent, fetch: undiciFetch } = require("undici");
 const selection = require("./lib/selection");
 
 const MAX_DURATION_SEC = 10 * 60;
-const MAX_AUDIO_BYTES = 30 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 12 * 1024 * 1024;
 const MAX_RESULTS = 10;
 const SELECTION_TTL_MS = 10 * 60 * 1000;
 const proxyUrls = (process.env.YTA_PROXY_URLS || "")
  .split(/[\s,]+/)
  .filter(Boolean);
 let proxyIndex = 0;
+let downloadInProgress = false;
 
 function clean(text, max = 120) {
  return String(text || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
@@ -124,7 +125,7 @@ async function downloadAudio(videoUrl) {
 
  stage = "memilih format audio";
  const options = {
- quality: Quality.HighestAudio,
+ quality: Quality.LowestAudio,
  filter: { hasAudio: true, hasVideo: false },
  };
  const audioFormat = chooseFormat(info.formats, options);
@@ -137,7 +138,7 @@ async function downloadAudio(videoUrl) {
  transform(chunk, _encoding, callback) {
  size += chunk.length;
  if (size > MAX_AUDIO_BYTES) {
- callback(new Error("Ukuran audio maksimal 30 MB."));
+ callback(new Error("Ukuran audio maksimal 12 MB."));
  } else {
  callback(null, chunk);
  }
@@ -200,11 +201,17 @@ function formatDuration(seconds) {
 }
 
 async function sendAudio(api, videoUrl, fallbackTitle = "") {
- await api.reply("Mengunduh audio...");
- const result = await downloadAudio(videoUrl);
- const title = result.title || fallbackTitle || "YouTube Audio";
+ if (downloadInProgress) {
+ throw new Error("Unduhan YTA lain sedang berjalan. Coba lagi beberapa saat.");
+ }
+ downloadInProgress = true;
+ let result;
 
  try {
+ await api.reply("Mengunduh audio kualitas ringan...");
+ result = await downloadAudio(videoUrl);
+ const title = result.title || fallbackTitle || "YouTube Audio";
+
  try {
  await api.sendMessage({
  audio: { url: result.filepath, seconds: result.duration },
@@ -220,7 +227,8 @@ async function sendAudio(api, videoUrl, fallbackTitle = "") {
  `*${title}*\nDurasi: ${formatDuration(result.duration)}\n${videoUrl}`
  );
  } finally {
- await result.cleanup();
+ if (result) await result.cleanup();
+ downloadInProgress = false;
  }
 }
 
