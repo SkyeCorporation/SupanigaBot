@@ -1,3 +1,9 @@
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const { createWriteStream } = require("node:fs");
+const { Transform } = require("node:stream");
+const { pipeline } = require("node:stream/promises");
 const yts = require("yt-search");
 const { Ytdl, Quality, chooseFormat } = require("@distube/ytdl-core");
 const { ProxyAgent, fetch: undiciFetch } = require("undici");
@@ -97,6 +103,7 @@ async function downloadAudio(videoUrl) {
  let stage = "menyiapkan proxy";
  let proxyAgent = null;
  let failed = false;
+ let tempDir = null;
  try {
  const rawProxyUrl = nextProxyUrl();
  const proxyUrl = rawProxyUrl ? normalizeProxyUrl(rawProxyUrl) : null;
@@ -122,29 +129,57 @@ async function downloadAudio(videoUrl) {
  };
  const audioFormat = chooseFormat(info.formats, options);
  const audioStream = yt.download(info, { ...options, format: audioFormat });
- const chunks = [];
  let size = 0;
-
- stage = "mengunduh stream audio";
- for await (const chunk of audioStream) {
+ const ext = audioFormat.container === "webm" ? "webm" : "m4a";
+ tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "supanigabot-yta-"));
+ const filepath = path.join(tempDir, `audio.${ext}`);
+ const sizeLimit = new Transform({
+ transform(chunk, _encoding, callback) {
  size += chunk.length;
  if (size > MAX_AUDIO_BYTES) {
- audioStream.destroy();
- throw new Error("Ukuran audio maksimal 30 MB.");
+ callback(new Error("Ukuran audio maksimal 30 MB."));
+ } else {
+ callback(null, chunk);
  }
- chunks.push(chunk);
+ },
+ });
+
+ stage = "mengunduh stream audio";
+ await pipeline(audioStream, sizeLimit, createWriteStream(filepath, { flags: "wx" }));
+
+ const cleanup = async () => {
+ if (!tempDir) return;
+ try {
+ await fs.rm(tempDir, { recursive: true, force: true });
+ tempDir = null;
+ } catch (err) {
+ console.warn(`[yta] Gagal menghapus file sementara: ${errorText(err)}`);
+ }
+ };
+
+ if (proxyAgent) {
+ stage = "menutup koneksi proxy";
+ await proxyAgent.close();
+ proxyAgent = null;
  }
 
- const ext = audioFormat.container === "webm" ? "webm" : "m4a";
  return {
- audio: Buffer.concat(chunks),
+ filepath,
  title: clean(info.videoDetails.title, 100),
  duration,
  mimetype: ext === "webm" ? "audio/webm" : "audio/mp4",
  extension: ext,
+ cleanup,
  };
  } catch (err) {
  failed = true;
+ if (tempDir) {
+ try {
+ await fs.rm(tempDir, { recursive: true, force: true });
+ } catch (cleanupErr) {
+ console.warn(`[yta] Gagal menghapus file sementara: ${errorText(cleanupErr)}`);
+ }
+ }
  throw stageError(stage, err);
  } finally {
  if (proxyAgent) {
@@ -170,8 +205,9 @@ async function sendAudio(api, videoUrl, fallbackTitle = "") {
  const title = result.title || fallbackTitle || "YouTube Audio";
 
  try {
+ try {
  await api.sendMessage({
- audio: result.audio,
+ audio: { url: result.filepath, seconds: result.duration },
  mimetype: result.mimetype,
  fileName: `${clean(title, 60)}.${result.extension}`,
  ptt: false,
@@ -183,6 +219,9 @@ async function sendAudio(api, videoUrl, fallbackTitle = "") {
  await api.reply(
  `*${title}*\nDurasi: ${formatDuration(result.duration)}\n${videoUrl}`
  );
+ } finally {
+ await result.cleanup();
+ }
 }
 
 module.exports = {
