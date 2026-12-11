@@ -1,6 +1,6 @@
 const yts = require("yt-search");
 const { Ytdl, Quality, chooseFormat } = require("@distube/ytdl-core");
-const { ProxyAgent } = require("undici");
+const { ProxyAgent, fetch: undiciFetch } = require("undici");
 const selection = require("./lib/selection");
 
 const MAX_DURATION_SEC = 10 * 60;
@@ -17,7 +17,17 @@ function clean(text, max = 120) {
 }
 
 function errorText(err) {
- return String(err?.message || err || "Unknown error").replace(/[\r\n\t]+/g, " ").slice(0, 400);
+ const message = String(err?.message || err || "Unknown error");
+ const cause = err?.cause?.message;
+ const detail = cause && !message.includes(cause) ? `${message} (${cause})` : message;
+ return detail
+ .replace(/https?:\/\/[^/\s@]+@/gi, (match) => `${match.match(/^https?:\/\//i)[0]}[redacted]@`)
+ .replace(/[\r\n\t]+/g, " ")
+ .slice(0, 400);
+}
+
+function stageError(stage, err) {
+ return new Error(`${stage}: ${errorText(err)}`, { cause: err });
 }
 
 function youtubeId(input) {
@@ -53,18 +63,59 @@ function nextProxyUrl() {
  return proxyUrl;
 }
 
-async function downloadAudio(videoUrl) {
- const proxyUrl = nextProxyUrl();
- const proxyAgent = proxyUrl ? new ProxyAgent(proxyUrl) : null;
- const yt = new Ytdl(proxyAgent ? { requestOptions: { dispatcher: proxyAgent } } : {});
+function normalizeProxyUrl(value) {
+ const input = String(value || "").trim();
+ let url;
 
+ if (/^https?:\/\//i.test(input)) {
  try {
+ url = new URL(input);
+ } catch {
+ throw new Error("URL proxy tidak valid; gunakan http:// atau https://.");
+ }
+ } else {
+ const match = input.match(/^([^:/]+):(\d+)(?::([^:]+):(.+))?$/);
+ if (!match) {
+ throw new Error("Format proxy tidak valid; gunakan URL atau host:port:user:pass.");
+ }
+ const [, host, port, username, password] = match;
+ const auth = username ? `${encodeURIComponent(username)}:${encodeURIComponent(password)}@` : "";
+ try {
+ url = new URL(`http://${auth}${host}:${port}`);
+ } catch {
+ throw new Error("Alamat proxy tidak valid.");
+ }
+ }
+
+ if (!["http:", "https:"].includes(url.protocol) || !url.hostname) {
+ throw new Error("Proxy harus memakai protokol http atau https.");
+ }
+ return url.href;
+}
+
+async function downloadAudio(videoUrl) {
+ let stage = "menyiapkan proxy";
+ let proxyAgent = null;
+ let failed = false;
+ try {
+ const rawProxyUrl = nextProxyUrl();
+ const proxyUrl = rawProxyUrl ? normalizeProxyUrl(rawProxyUrl) : null;
+ if (proxyUrl) proxyAgent = new ProxyAgent(proxyUrl);
+
+ stage = "menginisialisasi downloader YouTube";
+ const yt = new Ytdl(proxyAgent
+ ? { fetch: (input, init) => undiciFetch(input, { ...init, dispatcher: proxyAgent }) }
+ : {});
+
+ stage = "mengambil metadata video";
  const info = await yt.getInfo(videoUrl);
+ stage = "memvalidasi durasi video";
  const duration = Number.parseInt(info.videoDetails.lengthSeconds, 10);
  if (!isDurationAllowed(duration)) {
  throw new Error("Durasi video maksimal 10 menit.");
  }
 
+ stage = "memilih format audio";
  const options = {
  quality: Quality.HighestAudio,
  filter: { hasAudio: true, hasVideo: false },
@@ -74,6 +125,7 @@ async function downloadAudio(videoUrl) {
  const chunks = [];
  let size = 0;
 
+ stage = "mengunduh stream audio";
  for await (const chunk of audioStream) {
  size += chunk.length;
  if (size > MAX_AUDIO_BYTES) {
@@ -91,8 +143,17 @@ async function downloadAudio(videoUrl) {
  mimetype: ext === "webm" ? "audio/webm" : "audio/mp4",
  extension: ext,
  };
+ } catch (err) {
+ failed = true;
+ throw stageError(stage, err);
  } finally {
- if (proxyAgent) await proxyAgent.close();
+ if (proxyAgent) {
+ try {
+ await proxyAgent.close();
+ } catch (err) {
+ if (!failed) throw stageError("menutup koneksi proxy", err);
+ }
+ }
  }
 }
 
@@ -108,12 +169,16 @@ async function sendAudio(api, videoUrl, fallbackTitle = "") {
  const result = await downloadAudio(videoUrl);
  const title = result.title || fallbackTitle || "YouTube Audio";
 
+ try {
  await api.sendMessage({
  audio: result.audio,
  mimetype: result.mimetype,
  fileName: `${clean(title, 60)}.${result.extension}`,
  ptt: false,
  });
+ } catch (err) {
+ throw stageError("mengirim audio ke WhatsApp", err);
+ }
 
  await api.reply(
  `*${title}*\nDurasi: ${formatDuration(result.duration)}\n${videoUrl}`
@@ -159,8 +224,8 @@ module.exports = {
  try {
  await sendAudio(api, youtubeUrl(video.videoId), video.title);
  } catch (err) {
- console.error("[yta]", errorText(err));
- await api.reply("Gagal mengunduh audio. Coba lagi beberapa saat lagi.");
+ console.error(`[yta] ${errorText(err)}`);
+ await api.reply(`Gagal mengunduh audio: ${errorText(err)}`);
  }
  return true;
  },
@@ -183,7 +248,12 @@ module.exports = {
  return api.reply("Link bukan YouTube yang valid.");
  } else {
  await api.reply(`Mencari "${clean(query, 60)}"...`);
- const searchResult = await yts(query);
+ let searchResult;
+ try {
+ searchResult = await yts(query);
+ } catch (err) {
+ throw stageError("mencari video YouTube", err);
+ }
  const videos = (searchResult.videos || [])
  .filter((video) => /^[A-Za-z0-9_-]{11}$/.test(video.videoId) && isDurationAllowed(video.seconds))
  .slice(0, MAX_RESULTS)
@@ -215,11 +285,12 @@ module.exports = {
 
  await sendAudio(api, videoUrl, title);
  } catch (err) {
- console.error("[yta]", errorText(err));
- await api.reply("Gagal mengunduh audio. Coba lagi beberapa saat lagi.");
+ console.error(`[yta] ${errorText(err)}`);
+ await api.reply(`Gagal memproses YTA: ${errorText(err)}`);
  }
  },
 
  isDurationAllowed,
+ normalizeProxyUrl,
  youtubeUrl,
 };
