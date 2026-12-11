@@ -128,7 +128,7 @@ module.exports = {
  });
  if (!sent.length) throw new Error(`Semua foto gagal diambil. ${errors[0] || ""}`.trim());
 
- const grid = await renderCollage(buffers, { source: "Pinterest", query: keyword, page });
+ const grid = await renderCollage(buffers, { source: "Pinterest", query: keyword, page, ttl: Math.round(RESULT_TTL / 60000) });
  selection.set(event.chatJid, event.senderNumber, "pin", { keyword, images: sent }, RESULT_TTL);
  await api.sendMessage({
  image: grid,

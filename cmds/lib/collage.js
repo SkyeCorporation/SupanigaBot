@@ -1,17 +1,22 @@
 /**
- * Kolase hasil pencarian bertema futuristic technology space (dipakai .pin dan .pixiv).
+ * Kolase hasil pencarian bertema futuristic technology space (dipakai .pin).
  * Latar dibuat acak setiap kali: nebula, galaksi, planet bercincin, warp streak, grid hex,
- * lantai grid perspektif, serta panel HUD. Watermark "SupanigaMX" memakai font Orbitron
- * bawaan (assets/fonts), sehingga tampil sama di semua hosting.
+ * lantai grid perspektif, ikon SVG melayang, serta panel HUD. Foto disusun gaya masonry
+ * (tinggi kartu mengikuti rasio foto) dengan bentuk sudut yang berselang-seling.
+ * Watermark "SupanigaMX" memakai font Orbitron bawaan (assets/fonts), sehingga tampil
+ * sama di semua hosting.
  */
 const sharp = require("sharp");
 const { svgToPng, esc, fontSafe, FONTS } = require("./render");
+const { icon } = require("./icons");
 
 const TILE_W = 280;
-const TILE_H = 372;
+const MIN_H = 280; // tinggi kartu terpendek (foto lebar)
+const MAX_H = 420; // tinggi kartu tertinggi (foto tinggi)
+const STAGGER = 30; // kolom ganjil turun sedikit agar susunan terasa dinamis
 const GAP = 28;
 const PAD_X = 76;
-const PAD_TOP = 150;
+const PAD_TOP = 168;
 const PAD_BOTTOM = 128;
 const CUT = 22; // potongan sudut tile (chamfer)
 
@@ -38,7 +43,7 @@ function columnsFor(count) {
 }
 
 /** Nebula lembut: dirender kecil, diburamkan, lalu diperbesar (cepat & halus). */
-async function nebulaLayer(width, height, theme, extraColor) {
+function nebulaSvg(width, height, theme, extraColor) {
   const scale = 8;
   const w = Math.ceil(width / scale);
   const h = Math.ceil(height / scale);
@@ -47,11 +52,15 @@ async function nebulaLayer(width, height, theme, extraColor) {
     `<ellipse cx="${f1(rand(-0.1, 1.1) * w)}" cy="${f1(rand(-0.1, 1.0) * h)}" rx="${f1(rand(0.12, 0.34) * w)}" ry="${f1(rand(0.08, 0.24) * h)}" ` +
     `fill="${colors[i % colors.length]}" fill-opacity="${f1(rand(0.12, 0.32))}" transform="rotate(${Math.round(rand(-40, 40))} ${w / 2} ${h / 2})"/>`,
   ).join("");
-  const svg = Buffer.from(
+  return Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="bg" x1="0" y1="0" x2="${f1(rand(0.3, 1))}" y2="1">` +
     `<stop offset="0" stop-color="${theme.base1}"/><stop offset="0.55" stop-color="${theme.base2}"/><stop offset="1" stop-color="${theme.base1}"/></linearGradient></defs>` +
     `<rect width="100%" height="100%" fill="url(#bg)"/>${blobs}</svg>`,
   );
+}
+
+async function nebulaLayer(width, height, theme, extraColor) {
+  const svg = nebulaSvg(width, height, theme, extraColor);
   return sharp(svg).blur(12).resize(width, height, { kernel: "cubic" }).blur(5).png().toBuffer();
 }
 
@@ -148,6 +157,64 @@ function floorGrid(width, height, theme) {
     `<rect x="0" y="${f1(horizon - 14)}" width="${width}" height="28" fill="${theme.a}" fill-opacity="0.08" filter="url(#haze)"/>`;
 }
 
+/** Bentuk tile dengan sudut terpotong: style 0 = kiri-atas & kanan-bawah, style 1 = kanan-atas & kiri-bawah. */
+function shapePath(x, y, w, h, c, style) {
+  if (style === 1) return `M${x} ${y} H${x + w - c} L${x + w} ${y + c} V${y + h} H${x + c} L${x} ${y + h - c} Z`;
+  return chamfer(x, y, w, h, c);
+}
+
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+/** Susun tile gaya masonry: tiap foto masuk ke kolom yang paling pendek. */
+function layoutTiles(ratios, cols) {
+  const colEnd = Array.from({ length: cols }, (_, c) => (c % 2 ? STAGGER : 0));
+  const items = ratios.map((ratio, index) => {
+    const h = clamp(Math.round(TILE_W * (ratio || 1.33)), MIN_H, MAX_H);
+    // baris pertama diisi kiri ke kanan agar nomor terbaca natural; sisanya ke kolom terpendek
+    let col = index < cols ? index : 0;
+    if (index >= cols) for (let k = 1; k < cols; k++) if (colEnd[k] < colEnd[col]) col = k;
+    const item = { col, y: colEnd[col], h, ratio };
+    colEnd[col] += h + GAP;
+    return item;
+  });
+  return { items, gridH: Math.max(...colEnd) - GAP };
+}
+
+function orientationOf(ratio) {
+  if (ratio > 1.12) return "portrait";
+  if (ratio < 0.88) return "landscape";
+  return "square";
+}
+
+function chip(rightX, y, iconName, text, color) {
+  const w = Math.round(16 + 20 + 8 + text.length * 9.02 + 6);
+  const x = rightX - w;
+  return {
+    w,
+    svg:
+      `<rect x="${x}" y="${y}" width="${w}" height="28" rx="14" fill="${color}" fill-opacity="0.12" stroke="${color}" stroke-opacity="0.6"/>` +
+      icon(iconName, x + 11, y + 5, 18, color, { sw: 2.2 }) +
+      `<text x="${x + 36}" y="${y + 19}" font-family="${FONTS.mono}" font-size="13" fill="#ffffff" fill-opacity="0.9" letter-spacing="2">${esc(text)}</text>`,
+  };
+}
+
+/** Ikon besar samar yang melayang di latar (pin, kilau, foto, dll). */
+function floatingIcons(width, height, theme) {
+  const names = ["pin", "sparkle", "photo", "search", "layers", "hash", "grid"];
+  const out = [];
+  for (let i = 0; i < 9; i++) {
+    const size = rand(34, 92);
+    out.push(
+      icon(pick(names), f1(rand(0, width - size)), f1(rand(PAD_TOP * 0.55, height - PAD_BOTTOM - size)), f1(size), i % 2 ? theme.b : theme.a, {
+        sw: 1.3,
+        opacity: f1(rand(0.07, 0.16)),
+        rotate: Math.round(rand(-28, 28)),
+      }),
+    );
+  }
+  return out.join("");
+}
+
 function hud(width, height, theme, info) {
   const m = 20, c = 46;
   const parts = [];
@@ -157,19 +224,49 @@ function hud(width, height, theme, info) {
   parts.push(`<path d="${ticks.join(" ")}" stroke="#fff" stroke-opacity="0.25" stroke-width="1"/>`);
 
   // Panel header
-  const hy = 44, hh = 70;
+  const hy = 44, hh = 100;
+  const rightEdge = width - PAD_X - 14;
   parts.push(`<path d="${chamfer(PAD_X - 6, hy, width - (PAD_X - 6) * 2, hh, 16)}" fill="${theme.base1}" fill-opacity="0.62" stroke="url(#edge)" stroke-width="1.5"/>`);
-  parts.push(`<rect x="${PAD_X + 14}" y="${hy + 16}" width="4" height="${hh - 32}" fill="${theme.a}"/>`);
-  parts.push(`<text x="${PAD_X + 30}" y="${hy + 30}" font-family="${FONTS.mono}" font-size="15" fill="${theme.a}" letter-spacing="3">${esc(info.source)} // VISUAL SEARCH${info.badge ? ` // ${esc(info.badge)}` : ""}</text>`);
-  parts.push(`<text x="${PAD_X + 30}" y="${hy + 56}" font-family="${FONTS.display}" font-weight="700" font-size="24" fill="#ffffff" letter-spacing="1.5">${esc(info.query)}</text>`);
-  parts.push(`<text x="${width - PAD_X - 14}" y="${hy + 30}" text-anchor="end" font-family="${FONTS.mono}" font-size="14" fill="#ffffff" fill-opacity="0.7" letter-spacing="2">PAGE ${String(info.page).padStart(2, "0")} · ${String(info.count).padStart(2, "0")} ITEMS</text>`);
-  const bars = Array.from({ length: 14 }, (_, i) => `<rect x="${width - PAD_X - 14 - (14 - i) * 9}" y="${hy + 54 - rand(4, 16)}" width="5" height="${f1(rand(4, 16))}" fill="${i % 3 ? theme.a : theme.b}" fill-opacity="0.85"/>`);
-  parts.push(bars.join(""));
+  // lencana pencarian: cincin neon + ikon search
+  const cx = PAD_X + 46, cy = hy + hh / 2;
+  parts.push(`<circle cx="${cx}" cy="${cy}" r="34" fill="none" stroke="${theme.b}" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="3 6"/>`);
+  parts.push(`<circle cx="${cx}" cy="${cy}" r="27" fill="${theme.base1}" fill-opacity="0.9" stroke="url(#edge)" stroke-width="2.5"/>`);
+  parts.push(icon("search", cx - 14, cy - 14, 28, "#ffffff", { sw: 2.2 }));
+  // teks
+  const textX = PAD_X + 98;
+  parts.push(`<text x="${textX}" y="${hy + 36}" font-family="${FONTS.mono}" font-size="15" fill="${theme.a}" letter-spacing="3">${esc(info.source)} // VISUAL SEARCH${info.badge ? ` // ${esc(info.badge)}` : ""}</text>`);
+  const availW = rightEdge - 170 - textX;
+  // Orbitron kapital rata-rata 0,72em (huruf W/M lebih lebar), pakai 0,8 sebagai faktor aman
+  let query = info.query;
+  let qSize = Math.floor((availW / Math.max(query.length, 1) - 1.5) / 0.8);
+  if (qSize < 16) {
+    qSize = 16;
+    query = fontSafe(query, Math.floor(availW / (16 * 0.8 + 1.5)), "RESULT");
+  }
+  qSize = Math.min(28, qSize);
+  parts.push(`<text x="${textX}" y="${hy + 74}" font-family="${FONTS.display}" font-weight="700" font-size="${qSize}" fill="#ffffff" letter-spacing="1.5">${esc(query)}</text>`);
+  // chip info (kanan atas)
+  const itemsChip = chip(rightEdge, hy + 16, "photo", `${String(info.count).padStart(2, "0")} ITEMS`, theme.b);
+  const pageChip = chip(rightEdge - itemsChip.w - 10, hy + 16, "layers", `PAGE ${String(info.page).padStart(2, "0")}`, theme.a);
+  parts.push(itemsChip.svg, pageChip.svg);
+  // indikator halaman (10 titik, halaman aktif menyala)
+  for (let i = 1; i <= 10; i++) {
+    const dx = rightEdge - (10 - i) * 14 - 4;
+    const on = i === Math.min(info.page, 10);
+    parts.push(on
+      ? `<circle cx="${dx}" cy="${hy + hh - 24}" r="5" fill="${theme.a}" filter="url(#glow)"/><circle cx="${dx}" cy="${hy + hh - 24}" r="4.5" fill="#ffffff"/>`
+      : `<circle cx="${dx}" cy="${hy + hh - 24}" r="3.5" fill="none" stroke="#ffffff" stroke-opacity="${i < info.page ? 0.6 : 0.25}" stroke-width="1.3"/>`);
+  }
 
-  // Footer: data kecil kiri + watermark kanan
+  // Footer: data sektor + legenda ikon (kiri), watermark (kanan)
   const fy = height - PAD_BOTTOM / 2;
-  parts.push(`<text x="${PAD_X}" y="${fy - 4}" font-family="${FONTS.mono}" font-size="13" fill="#ffffff" fill-opacity="0.55" letter-spacing="2">SECTOR ${Math.floor(rand(100, 999))}-${pick(["A", "B", "C", "X"])} · ${theme.name}</text>`);
-  parts.push(`<text x="${PAD_X}" y="${fy + 16}" font-family="${FONTS.mono}" font-size="13" fill="${theme.a}" fill-opacity="0.8" letter-spacing="2">KETIK NOMOR UNTUK MENERIMA FOTO ASLI</text>`);
+  parts.push(`<text x="${PAD_X}" y="${fy - 14}" font-family="${FONTS.mono}" font-size="12" fill="#ffffff" fill-opacity="0.5" letter-spacing="2">SECTOR ${Math.floor(rand(100, 999))}-${pick(["A", "B", "C", "X"])} · ${theme.name}</text>`);
+  let lx = PAD_X;
+  [["hash", "KETIK NOMOR"], ["clock", `BERLAKU ${info.ttl} MENIT`], ["download", "FOTO ASLI"]].forEach(([name, label]) => {
+    parts.push(icon(name, lx, fy - 2, 20, theme.a, { sw: 2 }));
+    parts.push(`<text x="${lx + 28}" y="${fy + 13}" font-family="${FONTS.mono}" font-size="13" fill="#ffffff" fill-opacity="0.82" letter-spacing="2">${label}</text>`);
+    lx += 28 + label.length * 9.02 + 30;
+  });
   return parts.join("");
 }
 
@@ -183,6 +280,7 @@ function watermark(width, height, theme) {
     `<text x="${x}" y="${fy}" ${font} fill="${theme.a}" opacity="0.8" filter="url(#glow)">${text}</text>` +
     `<text x="${x}" y="${fy}" ${font} fill="url(#wm)" stroke="#ffffff" stroke-opacity="0.35" stroke-width="0.6">${text}</text>` +
     `<rect x="${x - 300}" y="${fy + 10}" width="300" height="2" fill="url(#edge)"/>` +
+    icon("sparkle", x - 326, fy + 1, 22, theme.b, { sw: 2 }) +
     `<text x="${x}" y="${fy + 30}" text-anchor="end" font-family="${FONTS.mono}" font-size="12" fill="#ffffff" fill-opacity="0.6" letter-spacing="5">ESDEATH SYSTEM</text>` +
     `</g>`
   );
@@ -203,8 +301,8 @@ function overlaySvg(width, height, theme, positions, info) {
     `<pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1" fill="#000" fill-opacity="0.18"/></pattern>` +
     `</defs>`;
   const tileGlow = positions.map((p) =>
-    `<path d="${chamfer(p.left, p.top + 14, TILE_W, TILE_H, CUT)}" fill="#000" fill-opacity="0.75"/>` +
-    `<path d="${chamfer(p.left - 5, p.top - 5, TILE_W + 10, TILE_H + 10, CUT + 4)}" fill="none" stroke="url(#edge)" stroke-width="10" stroke-opacity="0.7"/>`,
+    `<path d="${shapePath(p.left, p.top + 14, p.w, p.h, CUT, p.style)}" fill="#000" fill-opacity="0.75"/>` +
+    `<path d="${shapePath(p.left - 5, p.top - 5, p.w + 10, p.h + 10, CUT + 4, p.style)}" fill="none" stroke="url(#edge)" stroke-width="10" stroke-opacity="0.7"/>`,
   ).join("");
   const variant = Math.random();
   return (
@@ -215,6 +313,7 @@ function overlaySvg(width, height, theme, positions, info) {
     hexGrid(width, height, theme) +
     planet(width, height, theme) +
     floorGrid(width, height, theme) +
+    floatingIcons(width, height, theme) +
     `<rect width="${width}" height="${height}" fill="url(#scan)"/>` +
     `<g filter="url(#tileGlow)">${tileGlow}</g>` +
     hud(width, height, theme, info) +
@@ -223,32 +322,43 @@ function overlaySvg(width, height, theme, positions, info) {
   );
 }
 
-/** Frame tile (dirender terpisah di atas foto): tepi neon, sudut HUD, dan badge nomor. */
-function tileFrameSvg(number, theme) {
-  const n = String(number);
+/** Frame tile (dirender terpisah di atas foto): tepi neon, badge pin + nomor, chip orientasi. */
+function tileFrameSvg(number, theme, spec) {
+  const { w, h, style, orient } = spec;
+  const pairs = [[theme.a, theme.b], [theme.b, theme.c], [theme.c, theme.a]];
+  const [c1, c2] = pairs[(number - 1) % 3];
+  const label = orient.toUpperCase();
+  const chipW = Math.round(36 + label.length * 8 + 6);
+  const chipX = CUT + 4, chipY = h - 44;
+  const n = String(number).padStart(2, "0");
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${TILE_W}" height="${TILE_H}"><defs>` +
-    `<linearGradient id="e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${theme.a}"/><stop offset="1" stop-color="${theme.b}"/></linearGradient>` +
-    `<linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.5"/><stop offset="0.28" stop-color="#000" stop-opacity="0"/><stop offset="0.78" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="${theme.base1}" stop-opacity="0.6"/></linearGradient></defs>` +
-    `<path d="${chamfer(0, 0, TILE_W, TILE_H, CUT)}" fill="url(#shade)"/>` +
-    `<path d="${chamfer(1.5, 1.5, TILE_W - 3, TILE_H - 3, CUT - 1)}" fill="none" stroke="url(#e)" stroke-width="3"/>` +
-    `<path d="M${TILE_W - 40} ${TILE_H - 12} H${TILE_W - 12} V${TILE_H - 40}" fill="none" stroke="#fff" stroke-opacity="0.8" stroke-width="2.5"/>` +
-    `<path d="M14 ${TILE_H - 16} H70" stroke="${theme.a}" stroke-width="2"/><path d="M14 ${TILE_H - 24} H44" stroke="${theme.b}" stroke-width="2"/>` +
-    `<path d="M10 ${CUT + 6} L${CUT + 6} 10 H84 L94 20 V56 L84 66 H10 Z" fill="${theme.base1}" fill-opacity="0.85" stroke="url(#e)" stroke-width="2"/>` +
-    `<text x="52" y="52" text-anchor="middle" font-family="${FONTS.display}" font-weight="900" font-size="30" fill="#ffffff">${n.padStart(2, "0")}</text>` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs>` +
+    `<linearGradient id="e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>` +
+    `<linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.5"/><stop offset="0.28" stop-color="#000" stop-opacity="0"/><stop offset="0.72" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="${theme.base1}" stop-opacity="0.7"/></linearGradient></defs>` +
+    `<path d="${shapePath(0, 0, w, h, CUT, style)}" fill="url(#shade)"/>` +
+    `<path d="${shapePath(1.5, 1.5, w - 3, h - 3, CUT - 1, style)}" fill="none" stroke="url(#e)" stroke-width="3"/>` +
+    `<path d="M${w - 40} ${h - 12} H${w - 12} V${h - 40}" fill="none" stroke="#fff" stroke-opacity="0.8" stroke-width="2.5"/>` +
+    // badge nomor: ikon pin + angka
+    `<path d="M10 ${CUT + 8} L${CUT + 8} 10 H100 L110 20 V50 L100 60 H10 Z" fill="${theme.base1}" fill-opacity="0.86" stroke="url(#e)" stroke-width="2"/>` +
+    icon("pin", 24, 22, 26, c1, { sw: 2.1 }) +
+    `<text x="82" y="46" text-anchor="middle" font-family="${FONTS.display}" font-weight="900" font-size="26" fill="#ffffff">${n}</text>` +
+    // chip orientasi foto
+    `<rect x="${chipX}" y="${chipY}" width="${chipW}" height="26" rx="7" fill="${theme.base1}" fill-opacity="0.8" stroke="${c2}" stroke-opacity="0.75"/>` +
+    icon(orient, chipX + 8, chipY + 4, 18, c2, { sw: 2.2 }) +
+    `<text x="${chipX + 32}" y="${chipY + 18}" font-family="${FONTS.mono}" font-size="11" fill="#ffffff" fill-opacity="0.88" letter-spacing="2">${label}</text>` +
     `</svg>`
   );
 }
 
-async function tileImage(buffer, theme, number) {
-  const mask = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${TILE_W}" height="${TILE_H}"><path d="${chamfer(0, 0, TILE_W, TILE_H, CUT)}" fill="#fff"/></svg>`);
+async function tileImage(buffer, theme, number, spec) {
+  const mask = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${spec.w}" height="${spec.h}"><path d="${shapePath(0, 0, spec.w, spec.h, CUT, spec.style)}" fill="#fff"/></svg>`);
   const photo = await sharp(buffer, { failOn: "none" })
     .rotate()
-    .resize(TILE_W, TILE_H, { fit: "cover", position: "attention" })
+    .resize(spec.w, spec.h, { fit: "cover", position: "attention" })
     .composite([{ input: mask, blend: "dest-in" }])
     .png()
     .toBuffer();
-  return sharp(photo).composite([{ input: svgToPng(tileFrameSvg(number, theme)) }]).png().toBuffer();
+  return sharp(photo).composite([{ input: svgToPng(tileFrameSvg(number, theme, spec)) }]).png().toBuffer();
 }
 
 async function photoColor(buffer) {
@@ -258,9 +368,18 @@ async function photoColor(buffer) {
   } catch { return null; }
 }
 
+/** Rasio tinggi/lebar foto setelah orientasi EXIF diterapkan. */
+async function photoRatio(buffer) {
+  try {
+    const meta = await sharp(buffer, { failOn: "none" }).metadata();
+    const [w, h] = meta.orientation >= 5 ? [meta.height, meta.width] : [meta.width, meta.height];
+    return w && h ? h / w : 1.33;
+  } catch { return 1.33; }
+}
+
 /**
  * @param {Buffer[]} buffers foto (maks 8)
- * @param {{ source?: string, query?: string, page?: number, badge?: string, palette?: string[] }} [info]
+ * @param {{ source?: string, query?: string, page?: number, badge?: string, ttl?: number, palette?: string[] }} [info]
  * @returns {Promise<Buffer>} JPEG kolase
  */
 async function renderCollage(buffers, info = {}) {
@@ -268,27 +387,31 @@ async function renderCollage(buffers, info = {}) {
   const theme = pick(palettes.length ? palettes : PALETTES);
   const count = buffers.length;
   const cols = columnsFor(count);
-  const rows = Math.ceil(count / cols);
-  const width = Math.max(PAD_X * 2 + cols * TILE_W + (cols - 1) * GAP, 980);
-  const height = PAD_TOP + PAD_BOTTOM + rows * TILE_H + (rows - 1) * GAP;
   const gridW = cols * TILE_W + (cols - 1) * GAP;
+  const width = Math.max(PAD_X * 2 + gridW, 980);
   const startX = Math.round((width - gridW) / 2);
-  const positions = buffers.map((_, i) => {
-    const row = Math.floor(i / cols);
-    const inRow = Math.min(cols, count - row * cols);
-    const offset = ((cols - inRow) * (TILE_W + GAP)) / 2;
-    return { left: Math.round(startX + offset + (i % cols) * (TILE_W + GAP)), top: PAD_TOP + row * (TILE_H + GAP) };
-  });
+  const ratios = await Promise.all(buffers.map(photoRatio));
+  const layout = layoutTiles(ratios, cols);
+  const height = PAD_TOP + layout.gridH + PAD_BOTTOM;
+  const positions = layout.items.map((it) => ({
+    left: startX + it.col * (TILE_W + GAP),
+    top: PAD_TOP + it.y,
+    w: TILE_W,
+    h: it.h,
+    style: it.col % 2,
+    orient: orientationOf(it.ratio),
+  }));
   const meta = {
     source: fontSafe(info.source || "SUPANIGAMX", 20, "SUPANIGAMX").toUpperCase(),
     query: fontSafe(info.query || "", 48, "RESULT").toUpperCase(),
     page: Number(info.page) || 1,
     count,
     badge: info.badge ? fontSafe(info.badge, 12).toUpperCase() : "",
+    ttl: Number(info.ttl) || 15,
   };
   const [nebula, tiles] = await Promise.all([
     photoColor(buffers[0]).then((color) => nebulaLayer(width, height, theme, color)),
-    Promise.all(buffers.map((b, i) => tileImage(b, theme, i + 1))),
+    Promise.all(buffers.map((b, i) => tileImage(b, theme, i + 1, positions[i]))),
   ]);
   const overlay = svgToPng(overlaySvg(width, height, theme, positions, meta));
   const layers = [{ input: overlay, left: 0, top: 0 }];
@@ -296,4 +419,9 @@ async function renderCollage(buffers, info = {}) {
   return sharp(nebula).composite(layers).jpeg({ quality: 88, mozjpeg: true }).toBuffer();
 }
 
-module.exports = { renderCollage, PALETTES };
+module.exports = {
+  renderCollage,
+  PALETTES,
+  // dipakai untuk pengujian tanpa sharp
+  _internals: { overlaySvg, tileFrameSvg, nebulaSvg, layoutTiles, columnsFor, orientationOf, shapePath, TILE_W, PAD_X, PAD_TOP, PAD_BOTTOM, GAP },
+};
