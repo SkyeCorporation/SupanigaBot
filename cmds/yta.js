@@ -35,6 +35,13 @@ function youtubeId(input) {
  }
 }
 
+function youtubeUrl(videoId) {
+ if (!/^[A-Za-z0-9_-]{11}$/.test(String(videoId || ""))) {
+ throw new Error("ID video YouTube tidak valid.");
+ }
+ return `https://www.youtube.com/watch?v=${videoId}`;
+}
+
 function isDurationAllowed(seconds) {
  return Number.isFinite(seconds) && seconds > 0 && seconds <= MAX_DURATION_SEC;
 }
@@ -150,7 +157,7 @@ module.exports = {
  }
 
  try {
- await sendAudio(api, video.url, video.title);
+ await sendAudio(api, youtubeUrl(video.videoId), video.title);
  } catch (err) {
  console.error("[yta]", errorText(err));
  await api.reply("Gagal mengunduh audio. Coba lagi beberapa saat lagi.");
@@ -178,11 +185,10 @@ module.exports = {
  await api.reply(`Mencari "${clean(query, 60)}"...`);
  const searchResult = await yts(query);
  const videos = (searchResult.videos || [])
- .filter((video) => video.videoId && isDurationAllowed(video.seconds))
+ .filter((video) => /^[A-Za-z0-9_-]{11}$/.test(video.videoId) && isDurationAllowed(video.seconds))
  .slice(0, MAX_RESULTS)
  .map((video) => ({
  videoId: video.videoId,
- url: video.url,
  title: video.title,
  author: video.author?.name || "",
  seconds: video.seconds,
@@ -215,4 +221,5 @@ module.exports = {
  },
 
  isDurationAllowed,
+ youtubeUrl,
 };
