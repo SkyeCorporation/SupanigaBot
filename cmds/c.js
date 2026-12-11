@@ -57,7 +57,7 @@ function wrapLine(text, maxChars, maxLines) {
  return lines.filter(Boolean);
 }
 
-async function renderGroupInfoImage(group) {
+async function renderGroupInfoImageLegacy(group) {
  const { svgToPng, esc, fontSafe, FONTS } = require("./lib/render");
  const { svgIcon } = require("./lib/card-icons");
  const W = 1200;
@@ -166,7 +166,7 @@ async function renderGroupInfoImage(group) {
  return svgToPng(svg);
 }
 
-async function renderUserInfoImage(user, roleLabel) {
+async function renderUserInfoImageLegacy(user, roleLabel) {
  const { svgToPng, esc, fontSafe, FONTS } = require("./lib/render");
  const W = 1100;
  const H = 680;
@@ -215,6 +215,68 @@ async function renderUserInfoImage(user, roleLabel) {
  <text x="96" y="572" font-family="${FONTS.display}" font-size="24" fill="#fbbf24">${esc(task)}</text>
 </svg>`;
  return svgToPng(svg);
+}
+
+const intel = require("./lib/intelCards");
+
+async function renderGroupInfoImage(group, live = null, stats = null) {
+ try {
+  return await intel.renderGroupIntelImage({ group, live, stats, now: new Date() });
+ } catch (error) {
+  console.error("[c gi] kartu intel gagal, pakai desain lama:", error.message);
+  return renderGroupInfoImageLegacy(group);
+ }
+}
+
+async function renderUserInfoImage(user, roleLabel, extra = {}) {
+ try {
+  return await intel.renderUserIntelImage({ user, roleLabel, extra, now: new Date() });
+ } catch (error) {
+  console.error("[c ui] kartu intel gagal, pakai desain lama:", error.message);
+  return renderUserInfoImageLegacy(user, roleLabel);
+ }
+}
+
+async function collectGroupExtras({ api, groupsData }, group) {
+ let live = null;
+ const jid = String(group.groupID || "");
+ if (api?.sock?.groupMetadata && jid.endsWith("@g.us")) {
+  try {
+   const meta = await Promise.race([
+    api.sock.groupMetadata(jid),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 3500)),
+   ]);
+   live = intel.normalizeLive(meta);
+  } catch {}
+ }
+ let stats = null;
+ try {
+  const all = await groupsData.getAll();
+  if (Array.isArray(all)) stats = { total: all.length, registered: all.filter((g) => g?.status?.regist).length };
+ } catch {}
+ return { live, stats };
+}
+
+async function collectUserExtras({ usersData }, user) {
+ const extra = {};
+ try {
+  const { raceLabel } = require("./lib/race");
+  extra.raceName = raceLabel(user.race);
+ } catch {}
+ try {
+  const { getAchievement } = require("./lib/achievements");
+  extra.achievementTitle = getAchievement(user.equippedAch)?.name || null;
+ } catch {}
+ try {
+  const all = await usersData.getAll();
+  if (Array.isArray(all) && all.length) {
+   extra.totalUsers = all.length;
+   const lvl = (u) => (Number(u.level) || 0) * 1e9 + (Number(u.exp) || 0);
+   extra.rankLevel = 1 + all.filter((u) => lvl(u) > lvl(user)).length;
+   extra.rankMoney = 1 + all.filter((u) => (Number(u.money) || 0) > (Number(user.money) || 0)).length;
+  }
+ } catch {}
+ return extra;
 }
 
 async function notifyRegist(context, group, action) {
@@ -287,7 +349,8 @@ module.exports = {
  const group = await findGroup(context, action, target);
  if (!group) return;
  try {
- const image = await renderGroupInfoImage(group);
+ const { live, stats } = await collectGroupExtras(context, group);
+ const image = await renderGroupInfoImage(group, live, stats);
  return api.reply({ image });
  } catch (error) {
  return api.reply(`Gagal render info grup: ${error.message}`);
@@ -307,7 +370,8 @@ module.exports = {
  return "User";
  })();
  try {
- const image = await renderUserInfoImage(targetUser, roleLabel);
+ const extra = await collectUserExtras(context, targetUser);
+ const image = await renderUserInfoImage(targetUser, roleLabel, extra);
  return api.reply({ image });
  } catch (error) {
  return api.reply(`Gagal render user intel: ${error.message}`);

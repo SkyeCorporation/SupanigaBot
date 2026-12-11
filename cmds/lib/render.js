@@ -14,6 +14,9 @@ const FONTS = Object.freeze({
   display: "Orbitron",
   body: "Rajdhani",
   mono: "Share Tech Mono",
+  // Kartu intel Cardinal (c gi / c ui): Chakra Petch untuk judul + label, IBM Plex Mono untuk ID dan angka.
+  ui: "Chakra Petch",
+  code: "IBM Plex Mono",
 });
 
 let ResvgClass = null;

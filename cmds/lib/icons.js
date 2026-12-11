@@ -4,6 +4,9 @@
  * dan tidak membutuhkan font ikon.
  */
 
+// ikon kartu profil (coin, trophy, level, chat, command, id, race, user, check) ikut tersedia lewat icon()
+const { ICONS: CARD_ICONS } = require("./card-icons");
+
 const PATHS = Object.freeze({
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/>',
   pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
@@ -22,6 +25,18 @@ const PATHS = Object.freeze({
   file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12.5h6M9 16.5h6"/>',
   wrench: '<path d="M14.7 6.3a4.2 4.2 0 0 0 5 5.6 4.2 4.2 0 0 1-5.6 3.9L7 21a2.1 2.1 0 0 1-3-3l7.2-7.1A4.2 4.2 0 0 1 14.7 6.3z"/>',
   shield: '<path d="M12 3 4.5 6v5.5c0 4.7 3.1 7.8 7.5 9.5 4.4-1.7 7.5-4.8 7.5-9.5V6L12 3z"/>',
+  users: '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17.5" cy="9.5" r="2.7"/><path d="M17.5 14.5a5 5 0 0 1 4 5.5"/>',
+  crown: '<path d="m3 8 4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z"/><path d="M5.5 19h13"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2.5"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  megaphone: '<path d="M4 10v4h3l6 4V6L7 10H4z"/><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/>',
+  edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/>',
+  userplus: '<circle cx="10" cy="8.5" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/>',
+  activity: '<path d="M3 12h4l2.5-6.5 5 13L17 12h4"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/>',
+  bolt: '<path d="M13 2.5 5 13.5h6l-1 8 8-11h-6l1-8z"/>',
+  medal: '<circle cx="12" cy="14.5" r="5.5"/><path d="m8.5 9.5-3-6.5M15.5 9.5l3-6.5"/>',
 });
 
 /**
@@ -34,7 +49,7 @@ const PATHS = Object.freeze({
  * @param {{ sw?: number, opacity?: number, rotate?: number }} [opts] sw = tebal garis (satuan grid 24)
  */
 function icon(name, x, y, size, color, opts = {}) {
-  const body = PATHS[name];
+  const body = PATHS[name] || CARD_ICONS[name];
   if (!body) return "";
   const sw = opts.sw ?? 2;
   const opacity = opts.opacity ?? 1;
@@ -45,4 +60,4 @@ function icon(name, x, y, size, color, opts = {}) {
   );
 }
 
-module.exports = { icon, ICON_NAMES: Object.keys(PATHS) };
+module.exports = { icon, ICON_NAMES: [...new Set([...Object.keys(PATHS), ...Object.keys(CARD_ICONS)])] };
