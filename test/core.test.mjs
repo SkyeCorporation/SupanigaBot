@@ -51,13 +51,10 @@ test("Pilihan nomor: angka tunggal atau daftar, pencarian terbaru menggantikan y
   assert.deepEqual(selection.get("chat", "user", "yta"), { b: 2 });
 });
 
-test("YTA menerima angka 1-10 hanya bila ada pencarian aktif", () => {
-  const selection = require("../cmds/lib/selection.js");
+test("YTA tidak lagi mendaftarkan pilihan balasan angka", () => {
   const yta = require("../cmds/yta.js");
-  selection.clear("c2", "u2");
-  assert.equal(yta.hasPendingSelection("c2", "u2", null, "1"), false);
-  selection.set("c2", "u2", "yta", { results: [{ videoId: "x" }] }, 60000);
-  assert.equal(yta.hasPendingSelection("c2", "u2", null, "1"), true);
+  assert.equal(yta.hasPendingSelection, undefined);
+  assert.equal(yta.onReply, undefined);
 });
 
 test("AI: tag ekspresi dihapus dari teks dan dicocokkan ke nama file", () => {
