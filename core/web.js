@@ -13,6 +13,7 @@ import { bus, publicStatus } from "./state.js";
 import { systemInfo } from "./system.js";
 import { publicCommands, loadCommands } from "./commands.js";
 import { usersData, groupsData } from "./database.js";
+import { sqliteEngine } from "./sqlite.js";
 import { logoutBot } from "./bot.js";
 import { runShell, shellEnabled } from "./shell.js";
 import {
@@ -113,7 +114,7 @@ async function overview() {
     system: systemInfo(),
     commands: publicCommands(),
     database: {
-      engine: "SQLite (better-sqlite3)", users, groups,
+      engine: `SQLite (${sqliteEngine || "?"})`, users, groups,
       groupList: groupList.slice(-50).reverse(), admins: config.admin.length, moderators: config.moderator.length,
     },
     logs: getLogs(),

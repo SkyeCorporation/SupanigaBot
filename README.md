@@ -30,7 +30,8 @@ Bot multi-platform dengan database user/grup terpadu, command modular, Esdeath A
 
 ```text
 SupanigaBot/
-├── index.js                 # Entry point
+├── index.js                 # Launcher self-healing (jalankan ini)
+├── app.js                   # Aplikasi utama
 ├── config.json              # Prefix, admin, dashboard
 ├── package.json
 ├── update.json              # Info versi (dibaca command .z)

@@ -4,7 +4,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import Database from "better-sqlite3";
+import { openSqlite } from "./sqlite.js";
 import { DATABASE_DIR } from "./paths.js";
 import { normalizeNumber } from "./number.js";
 import { applyExp, expToNext, roundMoney, MAX_LEVEL } from "./level.js";
@@ -13,7 +13,7 @@ let db = null;
 
 export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATABASE_DIR, "supaniga.db")) {
   if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
-  db = new Database(file);
+  db = openSqlite(file);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   db.exec(`
