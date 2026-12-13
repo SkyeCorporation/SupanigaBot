@@ -20,6 +20,8 @@ function getAchievement(id) {
 }
 
 /** Polygon bintang SVG (tanpa emoji). */
+const { fantasyStarRow } = require("./fantasyStar");
+
 function starPath(cx, cy, outer = 14, inner = 6, points = 5) {
   const pts = [];
   for (let i = 0; i < points * 2; i++) {
@@ -31,13 +33,9 @@ function starPath(cx, cy, outer = 14, inner = 6, points = 5) {
 }
 
 function starsRow(count, x, y, color, gap = 36) {
+  // Bintang putih bergaya fantasi; parameter color dipertahankan demi kompatibilitas.
   const n = Math.min(5, Math.max(1, Number(count) || 1));
-  let out = "";
-  for (let i = 0; i < n; i++) {
-    const cx = x + i * gap;
-    out += `<path d="${starPath(cx, y, 13, 5.5)}" fill="${color}" stroke="#fff" stroke-opacity="0.35" stroke-width="1"/>`;
-  }
-  return out;
+  return fantasyStarRow(n, x, y, { size: Math.min(15, gap * 0.4), gap, onlyFilled: false });
 }
 
 async function evaluateAchievements(user, usersData) {

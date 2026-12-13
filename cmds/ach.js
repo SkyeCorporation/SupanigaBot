@@ -3,6 +3,7 @@
  * .ach | .ach 1 | .ach 2
  */
 const { loadAchievements, getAchievement, starPath } = require("./lib/achievements");
+const { fantasyStarRow } = require("./lib/fantasyStar");
 const { svgToPng, esc, fontSafe, FONTS } = require("./lib/render");
 const { svgIcon } = require("./lib/card-icons");
 
@@ -10,11 +11,7 @@ const PER_PAGE = 6;
 
 function cardStars(count, x, y, color) {
   const earned = Math.min(5, Math.max(1, Number(count) || 1));
-  let out = "";
-  for (let index = 0; index < 5; index++) {
-    out += `<path d="${starPath(x + index * 23, y, 8.5, 3.6)}" fill="${index < earned ? "#fbbf24" : "#334155"}" stroke="${index < earned ? "#fde68a" : "#526579"}" stroke-opacity="0.45"/>`;
-  }
-  return out;
+  return fantasyStarRow(earned, x, y, { size: 9.5, gap: 23, total: 5 });
 }
 
 function renderOwnedPage({ owned, page, totalPages, equipped, userID, userName, ownedCount, totalCount }) {

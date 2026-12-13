@@ -7,12 +7,23 @@ const sharp = require("sharp");
 const { svgToPng, esc, fontSafe, FONTS } = require("./render");
 const { PALETTES } = require("./collage");
 const { svgIcon } = require("./card-icons");
+const { fantasyStar } = require("./fantasyStar");
 
 const W = 1400;
 const H = 840;
 const AV = 288;
 const AX = 92;
 const AY = 186;
+
+const TIERS = [
+  { min: 50, name: "MYTHIC", color: "#f0abfc" },
+  { min: 35, name: "DIAMOND", color: "#67e8f9" },
+  { min: 25, name: "PLATINUM", color: "#c7d2fe" },
+  { min: 15, name: "GOLD", color: "#fbbf24" },
+  { min: 7, name: "SILVER", color: "#cbd5e1" },
+  { min: 0, name: "BRONZE", color: "#fb923c" },
+];
+const tierOf = (level) => TIERS.find((tier) => (Number(level) || 0) >= tier.min) || TIERS[TIERS.length - 1];
 
 function formatMoney(value) {
   const number = Math.round((Number(value) || 0) * 100) / 100;
@@ -103,6 +114,7 @@ function overlay(theme, data) {
   const parts = [];
 
   // Header dan identitas produk.
+  parts.push(`<rect x="22" y="22" width="1356" height="796" rx="36" fill="none" stroke="url(#accent)" stroke-opacity="0.38" stroke-width="1.5"/><rect x="30" y="30" width="1340" height="780" rx="30" fill="none" stroke="#ffffff" stroke-opacity="0.05"/>`);
   parts.push(`<path d="M56 86V56h30M1314 56h30v30M56 754v30h30M1314 784h30v-30" fill="none" stroke="${theme.a}" stroke-opacity="0.55" stroke-width="2"/>`);
   parts.push(`<rect x="58" y="48" width="34" height="34" rx="10" fill="url(#accent)" fill-opacity="0.2" stroke="${theme.a}" stroke-opacity="0.55"/>`);
   parts.push(svgIcon("shield", 65, 55, 20, theme.a, 1.7));
@@ -137,53 +149,68 @@ function overlay(theme, data) {
   parts.push(`<text x="${inner}" y="184" font-family="${FONTS.mono}" font-size="12" fill="${theme.a}" letter-spacing="3">${esc(data.title)} / PERSONAL PROFILE</text>`);
   const nameSize = data.name.length > 20 ? 34 : data.name.length > 14 ? 42 : 50;
   parts.push(`<text x="${inner}" y="244" font-family="${FONTS.display}" font-weight="800" font-size="${nameSize}" fill="#f5f9fc" letter-spacing="0.5">${esc(data.name)}</text>`);
-  parts.push(`<rect x="${inner}" y="265" width="${Math.min(300, 42 + data.role.length * 10)}" height="30" rx="15" fill="${theme.a}" fill-opacity="0.09" stroke="${theme.a}" stroke-opacity="0.25"/>`);
-  parts.push(`<text x="${inner + 18}" y="285" font-family="${FONTS.mono}" font-size="12" fill="#c6d8e6" letter-spacing="1.5">${esc(data.role)}</text>`);
+  const tier = tierOf(data.level);
+  const rolePillW = Math.min(300, 52 + data.role.length * 10);
+  parts.push(`<rect x="${inner}" y="265" width="${rolePillW}" height="30" rx="15" fill="${theme.a}" fill-opacity="0.09" stroke="${theme.a}" stroke-opacity="0.3"/>`);
+  parts.push(svgIcon("shield", inner + 10, 270, 20, theme.a, 1.6));
+  parts.push(`<text x="${inner + 38}" y="285" font-family="${FONTS.mono}" font-size="12" fill="#c6d8e6" letter-spacing="1.5">${esc(data.role)}</text>`);
+  const tierX = inner + rolePillW + 12;
+  const tierW = 78 + tier.name.length * 12;
+  parts.push(`<rect x="${tierX}" y="265" width="${tierW}" height="30" rx="15" fill="${tier.color}" fill-opacity="0.1" stroke="${tier.color}" stroke-opacity="0.5"/>`);
+  parts.push(fantasyStar(tierX + 20, 280, 8, { tint: tier.color }));
+  parts.push(`<text x="${tierX + 38}" y="285" font-family="${FONTS.mono}" font-weight="700" font-size="12" fill="${tier.color}" letter-spacing="2">${tier.name} TIER</text>`);
   parts.push(`<text x="${right}" y="282" text-anchor="end" font-family="${FONTS.mono}" font-size="12" fill="#6f879b" letter-spacing="2">${esc(data.stamp)}</text>`);
 
-  // Saldo memakai ikon mata uang SVG khusus, bukan emoji atau simbol teks saja.
+  // Saldo dan ras: kartu dengan ikon SVG dan garis aksen.
   const statCard = (x, width, label, value, icon, accent, valueSize) =>
-    `<rect x="${x}" y="320" width="${width}" height="112" rx="20" fill="#ffffff" fill-opacity="0.04" stroke="${accent}" stroke-opacity="0.22"/>` +
-    `<rect x="${x + 18}" y="340" width="48" height="48" rx="14" fill="${accent}" fill-opacity="0.1"/>` +
-    svgIcon(icon, x + 29, 351, 26, accent) +
-    `<text x="${x + 82}" y="348" font-family="${FONTS.mono}" font-size="11" fill="#8da4b7" letter-spacing="2">${esc(label)}</text>` +
-    `<text x="${x + 82}" y="390" font-family="${FONTS.display}" font-weight="700" font-size="${valueSize}" fill="#f4f8fb">${esc(value)}</text>`;
+    `<rect x="${x}" y="320" width="${width}" height="100" rx="20" fill="#ffffff" fill-opacity="0.04" stroke="${accent}" stroke-opacity="0.26"/>` +
+    `<path d="M${x + 24} 321H${x + width - 24}" stroke="${accent}" stroke-opacity="0.7" stroke-width="2"/>` +
+    `<rect x="${x + 18}" y="340" width="52" height="52" rx="15" fill="${accent}" fill-opacity="0.12" stroke="${accent}" stroke-opacity="0.3"/>` +
+    svgIcon(icon, x + 30, 352, 28, accent) +
+    `<text x="${x + 86}" y="348" font-family="${FONTS.mono}" font-size="11" fill="#8da4b7" letter-spacing="2">${esc(label)}</text>` +
+    `<text x="${x + 86}" y="392" font-family="${FONTS.display}" font-weight="700" font-size="${valueSize}" fill="#f4f8fb">${esc(value)}</text>`;
   parts.push(statCard(inner, 394, "CURRENT BALANCE", data.money, "coin", "#fbbf24", data.money.length > 16 ? 23 : 29));
   parts.push(statCard(inner + 414, contentWidth - 414, "CHARACTER RACE", data.race, "race", theme.a, data.race.length > 14 ? 22 : 27));
 
   // EXP dan progres.
-  parts.push(`<text x="${inner}" y="476" font-family="${FONTS.mono}" font-size="11" fill="#91a7ba" letter-spacing="2">EXPERIENCE PROGRESS</text>`);
-  parts.push(`<text x="${right}" y="476" text-anchor="end" font-family="${FONTS.mono}" font-size="12" fill="${theme.a}">${formatNumber(data.exp)} / ${formatNumber(data.expToNext)} EXP</text>`);
-  parts.push(`<rect x="${inner}" y="493" width="${contentWidth}" height="20" rx="10" fill="#ffffff" fill-opacity="0.055"/>`);
-  if (progress > 0) parts.push(`<rect x="${inner}" y="493" width="${Math.max(12, contentWidth * progress)}" height="20" rx="10" fill="url(#accent)"/>`);
-  parts.push(`<circle cx="${inner + 10 + (contentWidth - 20) * progress}" cy="503" r="5" fill="#ffffff" fill-opacity="0.85"/>`);
-  parts.push(`<text x="${inner}" y="535" font-family="${FONTS.mono}" font-size="10" fill="#637c90" letter-spacing="1.5">NEXT LEVEL</text>`);
-  parts.push(`<text x="${right}" y="535" text-anchor="end" font-family="${FONTS.body}" font-weight="700" font-size="15" fill="#b8cbd9">${Math.round(progress * 100)}%</text>`);
+  parts.push(`<text x="${inner}" y="452" font-family="${FONTS.mono}" font-size="11" fill="#91a7ba" letter-spacing="2">EXPERIENCE PROGRESS</text>`);
+  parts.push(`<text x="${right}" y="452" text-anchor="end" font-family="${FONTS.mono}" font-size="12" fill="${theme.a}">${formatNumber(data.exp)} / ${formatNumber(data.expToNext)} EXP</text>`);
+  parts.push(`<rect x="${inner}" y="466" width="${contentWidth}" height="18" rx="9" fill="#ffffff" fill-opacity="0.055"/>`);
+  if (progress > 0) parts.push(`<rect x="${inner}" y="466" width="${Math.max(12, contentWidth * progress)}" height="18" rx="9" fill="url(#accent)"/>`);
+  parts.push(fantasyStar(inner + 10 + (contentWidth - 20) * progress, 475, 9, { tint: theme.a }));
+  parts.push(`<text x="${inner}" y="506" font-family="${FONTS.mono}" font-size="10" fill="#637c90" letter-spacing="1.5">NEXT LEVEL ${data.level + 1}</text>`);
+  parts.push(`<text x="${right}" y="506" text-anchor="end" font-family="${FONTS.body}" font-weight="700" font-size="15" fill="#b8cbd9">${Math.round(progress * 100)}% · ${formatNumber(Math.max(0, data.expToNext - data.exp))} EXP lagi</text>`);
 
-  // Statistik aktivitas dengan ikon yang seragam.
-  const cells = [
-    { label: "TOTAL CHAT", value: formatNumber(data.totalChat), icon: "chat" },
-    { label: "COMMANDS", value: formatNumber(data.totalCommand), icon: "command" },
-    { label: "ACCOUNT", value: "ACTIVE", icon: "check" },
+  // Kotak statistik yang dipertegas: total chat, total command, aktivitas.
+  const totalChat = Number(data.totalChatRaw) || 0;
+  const totalCmd = Number(data.totalCommandRaw) || 0;
+  const cmdRatio = totalChat + totalCmd > 0 ? Math.round((totalCmd / (totalChat + totalCmd)) * 100) : 0;
+  const kpis = [
+    { label: "TOTAL CHAT", value: formatNumber(data.totalChat), icon: "chat", color: theme.a, sub: "pesan terkirim" },
+    { label: "TOTAL COMMAND", value: formatNumber(data.totalCommand), icon: "command", color: theme.b, sub: "perintah dipakai" },
+    { label: "ACTIVITY", value: formatNumber(totalChat + totalCmd), icon: "spark", color: "#5eead4", sub: `${cmdRatio}% berupa command` },
   ];
-  cells.forEach((cell, index) => {
-    const x = inner + index * 278;
-    parts.push(`<rect x="${x}" y="556" width="262" height="72" rx="16" fill="#ffffff" fill-opacity="0.032" stroke="#ffffff" stroke-opacity="0.09"/>`);
-    parts.push(svgIcon(cell.icon, x + 16, 578, 26, index === 1 ? theme.b : theme.a));
-    parts.push(`<text x="${x + 56}" y="579" font-family="${FONTS.mono}" font-size="10" fill="#748da2" letter-spacing="1.5">${cell.label}</text>`);
-    parts.push(`<text x="${x + 56}" y="607" font-family="${FONTS.body}" font-weight="700" font-size="22" fill="#e9f2f8">${cell.value}</text>`);
+  const kw = (contentWidth - 32) / 3;
+  kpis.forEach((k, index) => {
+    const x = inner + index * (kw + 16);
+    parts.push(`<rect x="${x}" y="530" width="${kw}" height="104" rx="20" fill="${k.color}" fill-opacity="0.07" stroke="${k.color}" stroke-opacity="0.42" stroke-width="1.4"/>`);
+    parts.push(`<path d="M${x + 22} 531H${x + kw - 22}" stroke="${k.color}" stroke-width="2.5"/>`);
+    parts.push(`<rect x="${x + 16}" y="550" width="50" height="50" rx="15" fill="${k.color}" fill-opacity="0.16" stroke="${k.color}" stroke-opacity="0.4"/>`);
+    parts.push(svgIcon(k.icon, x + 28, 562, 26, k.color));
+    parts.push(`<text x="${x + 80}" y="562" font-family="${FONTS.mono}" font-size="10.5" fill="#9fb4c6" letter-spacing="2">${k.label}</text>`);
+    parts.push(`<text x="${x + 80}" y="597" font-family="${FONTS.display}" font-weight="800" font-size="${k.value.length > 8 ? 27 : 34}" fill="#ffffff">${esc(k.value)}</text>`);
+    parts.push(`<text x="${x + 80}" y="620" font-family="${FONTS.body}" font-weight="600" font-size="13" fill="${k.color}" fill-opacity="0.85">${esc(k.sub)}</text>`);
   });
 
   // Achievement yang sedang dipasang.
-  parts.push(`<rect x="${inner}" y="650" width="${contentWidth}" height="88" rx="18" fill="${achievementColor}" fill-opacity="0.055" stroke="${achievementColor}" stroke-opacity="0.3"/>`);
-  parts.push(`<rect x="${inner + 16}" y="666" width="54" height="54" rx="16" fill="${achievementColor}" fill-opacity="0.12"/>`);
-  parts.push(svgIcon(data.achievement === "NONE" ? "medal" : "trophy", inner + 29, 679, 28, achievementColor));
-  parts.push(`<text x="${inner + 86}" y="676" font-family="${FONTS.mono}" font-size="10" fill="${achievementColor}" letter-spacing="2">EQUIPPED ACHIEVEMENT</text>`);
-  parts.push(`<text x="${inner + 86}" y="709" font-family="${FONTS.body}" font-weight="700" font-size="21" fill="#eef5fa">${esc(data.achievement)}</text>`);
+  parts.push(`<rect x="${inner}" y="652" width="${contentWidth}" height="88" rx="18" fill="${achievementColor}" fill-opacity="0.055" stroke="${achievementColor}" stroke-opacity="0.3"/>`);
+  parts.push(`<rect x="${inner + 16}" y="668" width="54" height="54" rx="16" fill="${achievementColor}" fill-opacity="0.12"/>`);
+  parts.push(svgIcon(data.achievement === "NONE" ? "medal" : "trophy", inner + 29, 681, 28, achievementColor));
+  parts.push(`<text x="${inner + 86}" y="678" font-family="${FONTS.mono}" font-size="10" fill="${achievementColor}" letter-spacing="2">EQUIPPED ACHIEVEMENT</text>`);
+  parts.push(`<text x="${inner + 86}" y="711" font-family="${FONTS.body}" font-weight="700" font-size="21" fill="#eef5fa">${esc(data.achievement)}</text>`);
   const starCount = Math.min(5, Math.max(0, Number(data.achStars) || 0));
-  for (let index = 0; index < starCount; index++) {
-    const x = right - 22 - (starCount - 1 - index) * 27;
-    parts.push(`<path d="${starPath(x, 695, 9, 4)}" fill="#fbbf24"/>`);
+  for (let index = 0; index < 5; index++) {
+    parts.push(fantasyStar(right - 24 - (4 - index) * 30, 696, 11, { filled: index < starCount }));
   }
 
   parts.push(`<path d="M56 794H1344" stroke="#ffffff" stroke-opacity="0.08"/>`);
@@ -225,6 +252,8 @@ async function renderProfileCard(data) {
     race: fontSafe(data.race || "Human", 16, "Human"),
     totalChat: data.totalChat ?? 0,
     totalCommand: data.totalCommand ?? 0,
+    totalChatRaw: data.totalChat ?? 0,
+    totalCommandRaw: data.totalCommand ?? 0,
     achievement: fontSafe(data.achievement || "NONE", 36, "NONE"),
     achColor: data.achColor || null,
     achStars: data.achStars || 0,
@@ -242,4 +271,4 @@ async function renderProfileCard(data) {
     .toBuffer();
 }
 
-module.exports = { renderProfileCard, formatMoney };
+module.exports = { renderProfileCard, formatMoney, buildProfileOverlay: overlay, tierOf };
