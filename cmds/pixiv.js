@@ -14,20 +14,33 @@ const SELECTION_RE = /^\d{1,2}(\s*,\s*\d{1,2})*$/;
 const searches = new Map();
 
 // ====================== PROXY (opsional) ======================
-// Atur PIXIV_PROXY_URL (mis. http://user:pass@host:port; boleh beberapa, pisahkan koma).
+// Atur PIXIV_PROXY_URL; bila kosong dipakai YTA_PROXY_URLS. Boleh beberapa, pisahkan koma/spasi.
 // Tanpa proxy bot langsung konek ke Pixiv. Bila proxy gagal (402/407/timeout/ditolak),
 // proxy itu dilewati selama PROXY_COOLDOWN_MS dan permintaan otomatis dicoba langsung.
 const PROXY_COOLDOWN_MS = 10 * 60 * 1000;
-const proxies = String(process.env.PIXIV_PROXY_URL || "")
+// Format yang diterima: http://user:pass@host:port ATAU host:port:user:pass (sama seperti yta).
+function normalizeProxy(value) {
+ const input = String(value || "").trim();
+ if (/^https?:\/\//i.test(input)) return new URL(input).href;
+ const m = input.match(/^([^:/]+):(\d+)(?::([^:]+):(.+))?$/);
+ if (!m) throw new Error("format proxy tidak dikenali");
+ const [, host, port, user, pass] = m;
+ const auth = user ? encodeURIComponent(user) + ":" + encodeURIComponent(pass) + "@" : "";
+ return new URL("http://" + auth + host + ":" + port).href;
+}
+
+// Sumber proxy: PIXIV_PROXY_URL, bila kosong memakai YTA_PROXY_URLS (atau YTA_PROXY_URL).
+const proxySource = process.env.PIXIV_PROXY_URL || process.env.YTA_PROXY_URLS || process.env.YTA_PROXY_URL || "";
+const proxies = String(proxySource)
  .split(/[,\s]+/)
  .map((u) => u.trim())
  .filter(Boolean)
- .map((url) => {
- try { return { url, agent: new ProxyAgent(url), downUntil: 0 }; }
- catch (e) { console.error("[pixiv] PIXIV_PROXY_URL tidak valid:", e.message); return null; }
+ .map((raw) => {
+ try { return { agent: new ProxyAgent(normalizeProxy(raw)), downUntil: 0 }; }
+ catch (e) { console.error("[pixiv] Proxy diabaikan (" + e.message + ")"); return null; }
  })
  .filter(Boolean);
-if (proxies.length) console.log("[pixiv] Proxy dari PIXIV_PROXY_URL: " + proxies.length);
+if (proxies.length) console.log("[pixiv] Proxy aktif: " + proxies.length + " (dari " + (process.env.PIXIV_PROXY_URL ? "PIXIV_PROXY_URL" : "YTA_PROXY_URLS") + ")");
 else console.log("[pixiv] Tanpa proxy (koneksi langsung)");
 
 function proxyFailure(error) {
