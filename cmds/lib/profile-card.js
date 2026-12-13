@@ -8,7 +8,7 @@ const { svgToPng, esc, fontSafe, FONTS } = require("./render");
 const { PALETTES } = require("./collage");
 const { svgIcon } = require("./card-icons");
 const { fantasyStar } = require("./fantasyStar");
-const { platinumDefs, platinumBack, platinumFront } = require("./platinumFx");
+const { platinumDefs, platinumBack, platinumFront, tierBack, tierFront } = require("./platinumFx");
 
 const W = 1400;
 const H = 840;
@@ -215,22 +215,22 @@ function overlay(theme, data) {
   const platinum = !noAch && level >= 5;
   if (platinum) {
     parts.push(platinumBack(inner, 652, contentWidth, 88, 18));
-  } else if (!noAch) {
-    // Semakin banyak bintang, semakin menyala: aura, isi panel, dan garis tepi menguat.
-    parts.push(`<rect x="${inner - 6}" y="646" width="${contentWidth + 12}" height="100" rx="22" fill="${achievementColor}" fill-opacity="${(0.05 + level * 0.035).toFixed(3)}" filter="url(#achGlow)"/>`);
-    parts.push(`<path d="M${inner + 24} 653H${right - 24}" stroke="${achievementColor}" stroke-opacity="${(0.4 + level * 0.12).toFixed(2)}" stroke-width="${1 + level * 0.5}"/>`);
+  } else if (!noAch && level >= 1) {
+    parts.push(tierBack(inner, 652, contentWidth, 88, 18, achievementColor, level));
+  } else {
+    parts.push(`<rect x="${inner}" y="652" width="${contentWidth}" height="88" rx="18" fill="${achievementColor}" fill-opacity="0.05" stroke="${achievementColor}" stroke-opacity="0.35" stroke-width="1"${noAch ? ' stroke-dasharray="7 6"' : ""}/>`);
   }
-  if (!platinum) parts.push(`<rect x="${inner}" y="652" width="${contentWidth}" height="88" rx="18" fill="${achievementColor}" fill-opacity="${noAch ? 0.05 : (0.05 + level * 0.016).toFixed(3)}" stroke="${achievementColor}" stroke-opacity="${noAch ? 0.35 : (0.3 + level * 0.1).toFixed(2)}" stroke-width="${noAch ? 1 : 1.2 + level * 0.25}"${noAch ? ' stroke-dasharray="7 6"' : ""}/>`);
   parts.push(`<rect x="${inner + 16}" y="668" width="54" height="54" rx="16" fill="${achievementColor}" fill-opacity="0.12"/>`);
   parts.push(svgIcon(data.achievement === "NONE" ? "medal" : "trophy", inner + 29, 681, 28, platinum ? "#e0f2fe" : achievementColor));
   parts.push(`<text x="${inner + 86}" y="678" font-family="${FONTS.mono}" font-size="10" fill="${achievementColor}" letter-spacing="2">EQUIPPED ACHIEVEMENT${data.achRarity ? " · " + esc(data.achRarity.toUpperCase()) : ""}</text>`);
-  parts.push(`<text x="${inner + 86}" y="711" font-family="${FONTS.body}" font-weight="700" font-size="${noAch ? 18 : 21}" fill="${noAch ? "#7f93a6" : platinum ? "url(#platGrad)" : "#eef5fa"}">${esc(noAch ? "Belum ada achievement dipasang · gunakan .setach" : data.achievement)}</text>`);
+  parts.push(`<text x="${inner + 86}" y="711" font-family="${FONTS.body}" font-weight="700" font-size="${noAch ? 18 : 21}" fill="${noAch ? "#7f93a6" : platinum ? "url(#platGrad)" : achievementColor}">${esc(noAch ? "Belum ada achievement dipasang · gunakan .setach" : data.achievement)}</text>`);
   const starCount = Math.min(5, Math.max(0, Number(data.achStars) || 0));
   for (let index = 0; index < 5; index++) {
     parts.push(fantasyStar(right - 24 - (4 - index) * 30, 696, 11, { filled: index < starCount, tint: achievementColor }));
   }
 
   if (platinum) parts.push(platinumFront(inner, 652, contentWidth, 88, 18, "st"));
+  else if (!noAch && level >= 1) parts.push(tierFront(inner, 652, contentWidth, 88, 18, achievementColor, level, "st"));
 
   parts.push(`<path d="M56 794H1344" stroke="#ffffff" stroke-opacity="0.08"/>`);
   parts.push(`<text x="56" y="819" font-family="${FONTS.body}" font-weight="700" font-size="15" fill="#a9bdcc" letter-spacing="2">SupanigaMX</text>`);

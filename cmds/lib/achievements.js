@@ -42,7 +42,7 @@ function getAchievement(id) {
 
 /** Polygon bintang SVG (tanpa emoji). */
 const { fantasyStarRow } = require("./fantasyStar");
-const { platinumDefs, platinumBack, platinumFront } = require("./platinumFx");
+const { platinumDefs, platinumBack, platinumFront, tierBack, tierFront } = require("./platinumFx");
 
 function starPath(cx, cy, outer = 14, inner = 6, points = 5) {
   const pts = [];
@@ -122,7 +122,7 @@ async function renderAchievementCard(ach, ownerId = "0") {
   <rect x="882" y="56" width="160" height="34" rx="17" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.12"/>
   <text x="962" y="78" text-anchor="middle" font-family="${FONTS.mono}" font-size="12" fill="#b5c9d8" letter-spacing="2">ARCHIVE / ${esc(id)}</text>
 
-  ${platinum ? platinumBack(54, 126, 992, 420, 30) : `<rect x="54" y="126" width="992" height="420" rx="30" fill="#ffffff" fill-opacity="0.035" stroke="#d7e8f7" stroke-opacity="0.13"/>`}
+  ${platinum ? platinumBack(54, 126, 992, 420, 30) : tierBack(54, 126, 992, 420, 30, color, starCount)}
   <path d="M54 156a30 30 0 0 1 30-30h190" fill="none" stroke="url(#accent)" stroke-width="3"/>
 
   <!-- Medali dan trophy seluruhnya SVG. -->
@@ -130,12 +130,12 @@ async function renderAchievementCard(ach, ownerId = "0") {
   <circle cx="252" cy="332" r="108" fill="#ffffff" fill-opacity="0.035" stroke="url(#accent)" stroke-width="2" stroke-dasharray="3 8"/>
   <path d="M252 210 352 268v128l-100 58-100-58V268Z" fill="${color}" fill-opacity="0.08" stroke="url(#accent)" stroke-width="2"/>
   <circle cx="252" cy="332" r="68" fill="${color}" fill-opacity="0.12"/>
-  ${svgIcon("trophy", 208, 288, 88, platinum ? "#e0f2fe" : "#fbbf24", 1.35)}
+  ${svgIcon("trophy", 208, 288, 88, platinum ? "#e0f2fe" : color, 1.35)}
   <path d="M170 452h164" stroke="${color}" stroke-opacity="0.25"/>
   <text x="252" y="482" text-anchor="middle" font-family="${FONTS.mono}" font-size="11" fill="#8da4b7" letter-spacing="3">MILESTONE ${esc(id)}</text>
 
   <text x="442" y="184" font-family="${FONTS.mono}" font-size="12" fill="${color}" letter-spacing="3">NEW ACHIEVEMENT</text>
-  <text x="442" y="246" font-family="${FONTS.display}" font-size="${name.length > 20 ? 34 : 44}" font-weight="800" fill="${platinum ? "url(#platGrad)" : "#f4f8fb"}">${esc(name)}</text>
+  <text x="442" y="246" font-family="${FONTS.display}" font-size="${name.length > 20 ? 34 : 44}" font-weight="800" fill="${platinum ? "url(#platGrad)" : color}">${esc(name)}</text>
   <text x="442" y="286" font-family="${FONTS.mono}" font-size="11" fill="#7892a7" letter-spacing="2">RARITY / ${starCount} OF 5 STARS · ${esc(String(ach.rarity || styleOf(starCount).rarity).toUpperCase())}</text>
   ${starsRow(starCount, 454, 326, color, 38)}
 
@@ -144,7 +144,7 @@ async function renderAchievementCard(ach, ownerId = "0") {
   <text x="504" y="397" font-family="${FONTS.mono}" font-size="11" fill="#8da4b7" letter-spacing="2">OBJECTIVE COMPLETED</text>
   <text x="464" y="440" font-family="${FONTS.body}" font-size="24" font-weight="600" fill="#e2edf4">${esc(desc)}</text>
 
-  ${platinum ? platinumFront(54, 126, 992, 420, 30, "unlock") : ""}
+  ${platinum ? platinumFront(54, 126, 992, 420, 30, "unlock") : tierFront(54, 126, 992, 420, 30, color, starCount, "unlock")}
   <path d="M54 576H1046" stroke="#ffffff" stroke-opacity="0.08"/>
   ${svgIcon("user", 56, 592, 22, "#7892a7")}
   <text x="90" y="609" font-family="${FONTS.mono}" font-size="12" fill="#8da4b7">Unlocked by ${esc(owner)}</text>

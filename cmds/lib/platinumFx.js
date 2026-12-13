@@ -48,4 +48,33 @@ function platinumFront(x, y, w, h, r = 18, uid = "p") {
   return out;
 }
 
-module.exports = { platinumDefs, platinumBack, platinumFront, PLAT };
+/** Efek bintang 1-4: satu warna saja (sesuai bintang), makin banyak bintang makin menyala. */
+function tierBack(x, y, w, h, r, color, stars = 1) {
+  const n = Math.min(4, Math.max(1, Number(stars) || 1));
+  const aura = [0, 0.4, 0.55, 0.7, 0.85][n];
+  const tint = [0, 0.14, 0.18, 0.22, 0.26][n];
+  return (
+    `<rect x="${x - 6}" y="${y - 6}" width="${w + 12}" height="${h + 12}" rx="${r + 6}" fill="${color}" fill-opacity="${aura}" filter="url(#platGlow)"/>` +
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="#0a111c"/>` +
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${color}" fill-opacity="${tint}"/>`
+  );
+}
+
+function tierFront(x, y, w, h, r, color, stars = 1, uid = "t") {
+  const n = Math.min(4, Math.max(1, Number(stars) || 1));
+  const clip = `tierClip${uid}`;
+  const sw = [0, 2, 2.4, 2.8, 3.2][n];
+  const spots = [[0.93, 0.2, 6], [0.08, 0.82, 5.5], [0.52, 0.1, 5], [0.72, 0.9, 5]].slice(0, n);
+  let out = `<clipPath id="${clip}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/></clipPath>`;
+  out += `<g clip-path="url(#${clip})"><g transform="skewX(-22)"><rect x="${x + w * 0.5 + y * 0.4}" y="${y - 10}" width="${Math.max(40, w * 0.08)}" height="${h + 20}" fill="${color}" fill-opacity="${0.1 + n * 0.03}"/></g>` +
+    `<rect x="${x}" y="${y}" width="${w}" height="${Math.max(8, h * 0.14)}" fill="${color}" fill-opacity="0.1"/></g>`;
+  out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="none" stroke="${color}" stroke-width="${sw}"/>`;
+  out += `<rect x="${x + 4}" y="${y + 4}" width="${w - 8}" height="${h - 8}" rx="${Math.max(2, r - 3)}" fill="none" stroke="${color}" stroke-opacity="0.35" stroke-width="1"/>`;
+  spots.forEach(([fx, fy, sz]) => {
+    const cx = x + w * fx, cy = y + h * fy;
+    out += `<path d="${sparklePath(cx, cy, sz * 2.2, 0.12)}" fill="${color}" fill-opacity="0.35"/><path d="${sparklePath(cx, cy, sz, 0.15)}" fill="#ffffff"/>`;
+  });
+  return out;
+}
+
+module.exports = { platinumDefs, platinumBack, platinumFront, tierBack, tierFront, PLAT };
