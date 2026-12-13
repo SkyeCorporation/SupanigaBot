@@ -5,6 +5,7 @@
  */
 const selection = require("./lib/selection");
 const { renderCollage } = require("./lib/collage");
+const { sendImageAlbum } = require("./lib/imageAlbum");
 const MAX_RESULTS = 8;
 const PAGE_SIZE = 25;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -113,7 +114,7 @@ module.exports = {
  return api.reply(`Gunakan: ${prefix}pin <kata kunci> [-halaman]\nContoh: ${prefix}pin kucing -2`);
  }
 
- await api.reply(`Mencari "${keyword}" di Pinterest...`);
+ await api.reply("Mohon tunggu sebentar, gambar sedang dimuat..");
  try {
  const found = await searchPinterest(keyword, page);
  if (!found.length) return api.reply(`Tidak ada foto Pinterest untuk "${keyword}" di halaman ${page}. Silakan gunakan kata kunci lain.`);
@@ -157,16 +158,24 @@ module.exports = {
  await usersData.clearTask(event.senderNumber).catch(() => {});
  }
 
+ await api.reply("Mohon tunggu sebentar, gambar sedang dimuat..");
+ const downloads = await Promise.allSettled(numbers.map((n) => downloadImage(result.images[n - 1].full)));
+ const images = [];
  const failed = [];
- for (const n of numbers) {
- const item = result.images[n - 1];
- try {
- const { buffer } = await downloadImage(item.full);
- await api.sendMessage({ image: buffer, caption: `${n}. ${item.title}\nSumber: Pinterest${item.link ? `\n${item.link}` : ""}` });
- } catch (error) {
- failed.push(`${n} (${errorText(error)})`);
- }
- }
+ downloads.forEach((download, i) => {
+  const n = numbers[i];
+  const item = result.images[n - 1];
+  if (download.status === "fulfilled") {
+   images.push({
+    buffer: download.value.buffer,
+    caption: `${n}. ${item.title}\nSumber: Pinterest${item.link ? `\n${item.link}` : ""}`,
+   });
+  } else {
+   failed.push(`${n} (${errorText(download.reason)})`);
+  }
+ });
+ const sendFailures = await sendImageAlbum(api, images);
+ for (const item of sendFailures) failed.push(`${numbers[item.index]} (${errorText(item.error)})`);
  if (failed.length) await api.reply(`Gagal mengirim foto nomor ${failed.join("; ")}`).catch(() => {});
  return true;
  },

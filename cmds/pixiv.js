@@ -3,10 +3,12 @@
 function cookieFromEnv() { return String(process.env.PIXIV_COOKIE || "").trim(); }
 
 const pin = require("./pin.js");
+const { sendImageAlbum } = require("./lib/imageAlbum");
 const { ProxyAgent, fetch: undiciFetch } = require("undici");
 
 const MAX_RESULTS = 8;
 const MAX_PAGES = 10;
+const MAX_ALBUM_IMAGES = 10;
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const RESULT_TTL = 15 * 60 * 1000;
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -261,7 +263,7 @@ async function searchPixiv(keyword, options) {
  return { items, total: Number(body.illustManga?.total) || items.length };
 }
 
-async function sendWork(api, item, number, useCookie = false) {
+async function* workImages(item, number, useCookie = false) {
  const pages = await pixivApi("illust/" + item.id + "/pages?lang=en", useCookie);
  const list = (Array.isArray(pages) ? pages : []).slice(0, MAX_PAGES);
  if (!list.length) throw new Error("Halaman karya tidak ditemukan.");
@@ -299,8 +301,8 @@ async function sendWork(api, item, number, useCookie = false) {
  head = item.title + " - halaman " + (index + 1);
  }
 
- await api.sendMessage({ image: image.buffer, caption: head });
  sent++;
+ yield { buffer: image.buffer, caption: head };
  }
 
  if (!sent) {
@@ -388,6 +390,7 @@ module.exports = {
 
  const id = workId(keyword);
  if (id) {
+ await api.reply("Mohon tunggu sebentar, gambar sedang dimuat..");
  const work = await pixivApi("illust/" + id + "?lang=en", adult);
  const tags = (work.tags?.tags || []).map((t) => t.tag);
  const info = Object.assign({}, work, {
@@ -397,10 +400,14 @@ module.exports = {
  });
  const isAdult = Number(work.xRestrict) > 0;
  if (!isAllowed(info, isAdult || adult)) return api.reply("Karya ini tidak bisa dikirim oleh bot.");
- return await sendWork(api, toItem(info), null, isAdult || adult);
+ const images = [];
+ for await (const image of workImages(toItem(info), null, isAdult || adult)) images.push(image);
+ const failed = await sendImageAlbum(api, images);
+ if (failed.length) await api.reply(`Gagal mengirim gambar halaman ${failed.map((item) => item.index + 1).join(", ")}.`);
+ return;
  }
 
- await api.reply('Mencari "' + clean(keyword, 60) + '" di Pixiv' + (adult ? " (R-18)" : "") + "...");
+ await api.reply("Mohon tunggu sebentar, gambar sedang dimuat..");
 
  const result = await searchPixiv(keyword, {
  page,
@@ -518,17 +525,35 @@ module.exports = {
 
  searches.delete(key);
  if (typeof usersData?.clearTask === "function") await usersData.clearTask(event.senderNumber).catch(() => {});
+ await api.reply("Mohon tunggu sebentar, gambar sedang dimuat..");
  const failed = [];
  const useCookie = !!result.adult;
+ const images = [];
+ const sendFailures = [];
+ let imageOffset = 0;
 
  for (const n of numbers) {
  try {
- await sendWork(api, result.items[n - 1], n, useCookie);
+ for await (const image of workImages(result.items[n - 1], n, useCookie)) {
+ images.push(image);
+ if (images.length === MAX_ALBUM_IMAGES) {
+ const failedHere = await sendImageAlbum(api, images.splice(0));
+ sendFailures.push(...failedHere.map((item) => ({ index: item.index + imageOffset, error: item.error })));
+ imageOffset += MAX_ALBUM_IMAGES;
+ }
+ }
  } catch (error) {
  failed.push(n + " (" + errorText(error) + ")");
  }
  }
 
+ if (images.length) {
+ const failedHere = await sendImageAlbum(api, images);
+ sendFailures.push(...failedHere.map((item) => ({ index: item.index + imageOffset, error: item.error })));
+ }
+ if (sendFailures.length) {
+ failed.push("gambar " + sendFailures.map((item) => item.index + 1).join(", ") + " (" + sendFailures.map((item) => errorText(item.error)).join("; ") + ")");
+ }
  if (failed.length) {
  await api.reply("Gagal mengirim karya nomor " + failed.join("; "));
  }
