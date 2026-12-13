@@ -8,6 +8,7 @@ const { svgToPng, esc, fontSafe, FONTS } = require("./render");
 const { PALETTES } = require("./collage");
 const { svgIcon } = require("./card-icons");
 const { fantasyStar } = require("./fantasyStar");
+const { getBorder } = require("./cardBorders");
 const { platinumDefs, platinumBack, platinumFront, tierBack, tierFront } = require("./platinumFx");
 
 const W = 1400;
@@ -115,9 +116,12 @@ function overlay(theme, data) {
   const parts = [];
   const tierColor = tierOf(data.level).color;
   const tierRank = TIERS.length - TIERS.indexOf(tierOf(data.level));
+  const custom = getBorder(data.border);
+  const frameColor = custom ? (custom.rainbow ? "url(#platGrad)" : custom.color) : tierColor;
+  const frameSw = custom ? 3.4 : 2;
 
   // Header dan identitas produk.
-  parts.push(`<rect x="22" y="22" width="1356" height="796" rx="36" fill="none" stroke="url(#accent)" stroke-opacity="0.38" stroke-width="1.5"/><rect x="30" y="30" width="1340" height="780" rx="30" fill="none" stroke="#ffffff" stroke-opacity="0.05"/>`);
+  parts.push(`<rect x="22" y="22" width="1356" height="796" rx="36" fill="none" stroke="${custom ? frameColor : "url(#accent)"}" stroke-opacity="${custom ? 0.9 : 0.38}" stroke-width="${custom ? 3 : 1.5}"/><rect x="30" y="30" width="1340" height="780" rx="30" fill="none" stroke="#ffffff" stroke-opacity="0.05"/>`);
   parts.push(`<path d="M56 86V56h30M1314 56h30v30M56 754v30h30M1314 784h30v-30" fill="none" stroke="${theme.a}" stroke-opacity="0.55" stroke-width="2"/>`);
   parts.push(`<rect x="58" y="48" width="34" height="34" rx="10" fill="url(#accent)" fill-opacity="0.2" stroke="${theme.a}" stroke-opacity="0.55"/>`);
   parts.push(svgIcon("shield", 65, 55, 20, theme.a, 1.7));
@@ -130,22 +134,22 @@ function overlay(theme, data) {
 
   // Panel kiri: foto terang tanpa filter gelap, level, ID, dan role.
   parts.push(roundedPanel(56, 146, 350, 622, theme.a, 0.035, 30));
-  parts.push(`<rect x="80" y="174" width="312" height="312" rx="42" fill="#dcecf7" fill-opacity="0.08" stroke="${tierColor}" stroke-opacity="0.75" stroke-width="2"/>`);
-  parts.push(`<path d="M80 222v-28a20 20 0 0 1 20-20h28M344 174h28a20 20 0 0 1 20 20v28M80 438v28a20 20 0 0 0 20 20h28M344 486h28a20 20 0 0 0 20-20v-28" fill="none" stroke="${tierColor}" stroke-width="3"/>`);
-  parts.push(`<rect x="92" y="504" width="288" height="70" rx="18" fill="url(#accent)" fill-opacity="0.11" stroke="${theme.a}" stroke-opacity="0.28"/>`);
-  parts.push(svgIcon("level", 112, 523, 30, theme.a));
-  parts.push(`<text x="158" y="530" font-family="${FONTS.mono}" font-size="11" fill="#9db1c3" letter-spacing="2">ACCOUNT LEVEL</text>`);
-  parts.push(`<text x="158" y="558" font-family="${FONTS.display}" font-weight="800" font-size="26" fill="#f5f9fc">LEVEL ${data.level}</text>`);
-  for (let i = 0; i < tierRank; i++) parts.push(fantasyStar(378 - 14 - (tierRank - 1 - i) * 21, 536, 7.5, { tint: tierColor }));
-  parts.push(svgIcon("id", 96, 607, 25, "#8ea5b9"));
-  parts.push(`<text x="136" y="615" font-family="${FONTS.mono}" font-size="11" fill="#8298ab" letter-spacing="2">USER ID</text>`);
-  parts.push(`<text x="376" y="627" text-anchor="end" font-family="${FONTS.display}" font-weight="700" font-size="23" fill="#edf6fc">#${String(data.userID).padStart(4, "0")}</text>`);
-  parts.push(`<path d="M92 650H380" stroke="#ffffff" stroke-opacity="0.08"/>`);
-  parts.push(svgIcon("shield", 96, 672, 25, theme.b));
-  parts.push(`<text x="136" y="680" font-family="${FONTS.mono}" font-size="11" fill="#8298ab" letter-spacing="2">ACCESS ROLE</text>`);
-  parts.push(`<text x="376" y="692" text-anchor="end" font-family="${FONTS.body}" font-weight="700" font-size="21" fill="#edf6fc">${esc(data.role)}</text>`);
-  parts.push(`<circle cx="101" cy="731" r="4" fill="#5eead4"/><text x="116" y="736" font-family="${FONTS.mono}" font-size="11" fill="#8ea5b9" letter-spacing="1.5">ACTIVE MEMBER</text>`);
-  parts.push(`<text x="380" y="736" text-anchor="end" font-family="${FONTS.mono}" font-size="11" fill="#657d91">${esc(data.serial)}</text>`);
+  parts.push(`<rect x="80" y="174" width="312" height="312" rx="42" fill="#dcecf7" fill-opacity="0.08" stroke="${frameColor}" stroke-opacity="${custom ? 1 : 0.75}" stroke-width="${frameSw}"/>`);
+  parts.push(`<path d="M80 222v-28a20 20 0 0 1 20-20h28M344 174h28a20 20 0 0 1 20 20v28M80 438v28a20 20 0 0 0 20 20h28M344 486h28a20 20 0 0 0 20-20v-28" fill="none" stroke="${frameColor}" stroke-width="${custom ? 4.5 : 3}"/>`);
+  parts.push(`<rect x="92" y="498" width="288" height="92" rx="18" fill="url(#accent)" fill-opacity="0.11" stroke="${theme.a}" stroke-opacity="0.28"/>`);
+  parts.push(svgIcon("level", 112, 521, 30, theme.a));
+  parts.push(`<text x="158" y="522" font-family="${FONTS.mono}" font-size="11" fill="#9db1c3" letter-spacing="2">ACCOUNT LEVEL</text>`);
+  parts.push(`<text x="158" y="552" font-family="${FONTS.display}" font-weight="800" font-size="26" fill="#f5f9fc">LEVEL ${data.level}</text>`);
+  for (let i = 0; i < tierRank; i++) parts.push(fantasyStar(165 + i * 22, 573, 7.5, { tint: tierColor }));
+  parts.push(svgIcon("id", 96, 621, 25, "#8ea5b9"));
+  parts.push(`<text x="136" y="629" font-family="${FONTS.mono}" font-size="11" fill="#8298ab" letter-spacing="2">USER ID</text>`);
+  parts.push(`<text x="376" y="641" text-anchor="end" font-family="${FONTS.display}" font-weight="700" font-size="23" fill="#edf6fc">#${String(data.userID).padStart(4, "0")}</text>`);
+  parts.push(`<path d="M92 664H380" stroke="#ffffff" stroke-opacity="0.08"/>`);
+  parts.push(svgIcon("shield", 96, 684, 25, theme.b));
+  parts.push(`<text x="136" y="692" font-family="${FONTS.mono}" font-size="11" fill="#8298ab" letter-spacing="2">ACCESS ROLE</text>`);
+  parts.push(`<text x="376" y="704" text-anchor="end" font-family="${FONTS.body}" font-weight="700" font-size="21" fill="#edf6fc">${esc(data.role)}</text>`);
+  parts.push(`<circle cx="101" cy="743" r="4" fill="#5eead4"/><text x="116" y="748" font-family="${FONTS.mono}" font-size="11" fill="#8ea5b9" letter-spacing="1.5">ACTIVE MEMBER</text>`);
+  parts.push(`<text x="380" y="748" text-anchor="end" font-family="${FONTS.mono}" font-size="11" fill="#657d91">${esc(data.serial)}</text>`);
 
   // Panel kanan dan hierarki nama.
   parts.push(roundedPanel(rightX, 146, 906, 622, "#d7e8f7", 0.035, 30));
@@ -166,15 +170,16 @@ function overlay(theme, data) {
   parts.push(`<text x="${right}" y="282" text-anchor="end" font-family="${FONTS.mono}" font-size="12" fill="#6f879b" letter-spacing="2">${esc(data.stamp)}</text>`);
 
   // Saldo dan ras: kartu dengan ikon SVG dan garis aksen.
-  const statCard = (x, width, label, value, icon, accent, valueSize) =>
+  const fitSize = (text, avail, max) => Math.max(15, Math.min(max, Math.floor(avail / (Math.max(String(text).length, 1) * 0.74))));
+  const statCard = (x, width, label, value, icon, accent, maxSize) =>
     `<rect x="${x}" y="320" width="${width}" height="100" rx="20" fill="#ffffff" fill-opacity="0.04" stroke="${accent}" stroke-opacity="0.26"/>` +
     `<path d="M${x + 24} 321H${x + width - 24}" stroke="${accent}" stroke-opacity="0.7" stroke-width="2"/>` +
     `<rect x="${x + 18}" y="340" width="52" height="52" rx="15" fill="${accent}" fill-opacity="0.12" stroke="${accent}" stroke-opacity="0.3"/>` +
     svgIcon(icon, x + 30, 352, 28, accent) +
     `<text x="${x + 86}" y="348" font-family="${FONTS.mono}" font-size="11" fill="#8da4b7" letter-spacing="2">${esc(label)}</text>` +
-    `<text x="${x + 86}" y="392" font-family="${FONTS.display}" font-weight="700" font-size="${valueSize}" fill="#f4f8fb">${esc(value)}</text>`;
-  parts.push(statCard(inner, 394, "CURRENT BALANCE", data.money, "coin", "#fbbf24", data.money.length > 16 ? 23 : 29));
-  parts.push(statCard(inner + 414, contentWidth - 414, "CHARACTER RACE", data.race, "race", theme.a, data.race.length > 14 ? 22 : 27));
+    `<text x="${x + 86}" y="392" font-family="${FONTS.display}" font-weight="700" font-size="${fitSize(value, width - 86 - 20, maxSize)}" fill="#f4f8fb">${esc(value)}</text>`;
+  parts.push(statCard(inner, 394, "CURRENT BALANCE", data.money, "coin", "#fbbf24", 30));
+  parts.push(statCard(inner + 414, contentWidth - 414, "CHARACTER RACE", data.race, "race", theme.a, 28));
 
   // EXP dan progres.
   parts.push(`<text x="${inner}" y="452" font-family="${FONTS.mono}" font-size="11" fill="#91a7ba" letter-spacing="2">EXPERIENCE PROGRESS</text>`);

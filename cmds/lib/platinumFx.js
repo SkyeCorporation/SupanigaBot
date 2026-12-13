@@ -30,9 +30,9 @@ function platinumFront(x, y, w, h, r = 18, uid = "p") {
   const clip = `platClip${uid}`;
   const shineX = x + w * 0.46;
   const colors = ["#67e8f9", "#f0abfc", "#fde047", "#a5b4fc", "#86efac", "#f9a8d4", "#67e8f9"];
-  const sparks = [
-    [0.07, 0.2, 7], [0.93, 0.78, 8], [0.52, 0.08, 5.5], [0.34, 0.9, 5.5], [0.88, 0.16, 6.5], [0.2, 0.62, 4.5], [0.7, 0.88, 5],
-  ];
+  const sparks = h < 140
+    ? [[0.035, 0.16, 5.5], [0.62, 0.14, 5], [0.58, 0.86, 4.5], [0.975, 0.84, 5], [0.8, 0.14, 4.5]]
+    : [[0.07, 0.2, 7], [0.93, 0.78, 8], [0.52, 0.08, 5.5], [0.34, 0.9, 5.5], [0.88, 0.16, 6.5], [0.2, 0.62, 4.5], [0.7, 0.88, 5]];
   let out = `<clipPath id="${clip}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/></clipPath>`;
   out += `<g clip-path="url(#${clip})">` +
     `<g transform="skewX(-22)"><rect x="${shineX - 40 + y * 0.4}" y="${y - 10}" width="${Math.max(60, w * 0.12)}" height="${h + 20}" fill="url(#platShine)"/>` +
@@ -64,7 +64,7 @@ function tierFront(x, y, w, h, r, color, stars = 1, uid = "t") {
   const n = Math.min(4, Math.max(1, Number(stars) || 1));
   const clip = `tierClip${uid}`;
   const sw = [0, 2, 2.4, 2.8, 3.2][n];
-  const spots = [[0.93, 0.2, 6], [0.08, 0.82, 5.5], [0.52, 0.1, 5], [0.72, 0.9, 5]].slice(0, n);
+  const spots = (h < 140 ? [[0.6, 0.14, 5], [0.04, 0.16, 5], [0.58, 0.86, 4.5], [0.8, 0.14, 4.5]] : [[0.93, 0.2, 6], [0.08, 0.82, 5.5], [0.52, 0.1, 5], [0.72, 0.9, 5]]).slice(0, n);
   let out = `<clipPath id="${clip}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/></clipPath>`;
   out += `<g clip-path="url(#${clip})"><g transform="skewX(-22)"><rect x="${x + w * 0.5 + y * 0.4}" y="${y - 10}" width="${Math.max(40, w * 0.08)}" height="${h + 20}" fill="${color}" fill-opacity="${0.1 + n * 0.03}"/></g>` +
     `<rect x="${x}" y="${y}" width="${w}" height="${Math.max(8, h * 0.14)}" fill="${color}" fill-opacity="0.1"/></g>`;

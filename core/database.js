@@ -49,6 +49,7 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   if (!columns.has("raceHistory")) db.exec("ALTER TABLE users ADD COLUMN raceHistory TEXT NOT NULL DEFAULT '[\"human\"]'");
   if (!columns.has("achievements")) db.exec("ALTER TABLE users ADD COLUMN achievements TEXT NOT NULL DEFAULT '[]'");
   if (!columns.has("equippedAch")) db.exec("ALTER TABLE users ADD COLUMN equippedAch TEXT");
+  if (!columns.has("cardBorder")) db.exec("ALTER TABLE users ADD COLUMN cardBorder TEXT");
   return db;
 }
 
@@ -77,6 +78,7 @@ function toUser(row) {
     raceHistory: safeJsonArray(row.raceHistory, ["human"]),
     achievements: safeJsonArray(row.achievements, []),
     equippedAch: row.equippedAch || null,
+    cardBorder: row.cardBorder || null,
     avatar: row.avatar || null,
     createdAt: row.createdAt,
   };
@@ -184,6 +186,13 @@ export const usersData = {
     list.push(String(achId));
     getDb().prepare("UPDATE users SET achievements=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(JSON.stringify(list), n);
     return { user: await this.get(n), added: true };
+  },
+  async setBorder(nomor, borderId) {
+    const n = normalizeNumber(nomor);
+    if (!n) throw new Error("Nomor tidak valid");
+    await this.getOrCreate(n);
+    getDb().prepare("UPDATE users SET cardBorder=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(borderId || null, n);
+    return this.get(n);
   },
   async setEquippedAch(nomor, achId) {
     const n = normalizeNumber(nomor);
