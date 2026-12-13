@@ -112,6 +112,8 @@ function overlay(theme, data) {
   const progress = Math.max(0, Math.min(1, data.exp / Math.max(1, data.expToNext)));
   const achievementColor = data.achievement === "NONE" ? "#8294a8" : data.achColor || "#fbbf24";
   const parts = [];
+  const tierColor = tierOf(data.level).color;
+  const tierRank = TIERS.length - TIERS.indexOf(tierOf(data.level));
 
   // Header dan identitas produk.
   parts.push(`<rect x="22" y="22" width="1356" height="796" rx="36" fill="none" stroke="url(#accent)" stroke-opacity="0.38" stroke-width="1.5"/><rect x="30" y="30" width="1340" height="780" rx="30" fill="none" stroke="#ffffff" stroke-opacity="0.05"/>`);
@@ -127,12 +129,13 @@ function overlay(theme, data) {
 
   // Panel kiri: foto terang tanpa filter gelap, level, ID, dan role.
   parts.push(roundedPanel(56, 146, 350, 622, theme.a, 0.035, 30));
-  parts.push(`<rect x="80" y="174" width="312" height="312" rx="42" fill="#dcecf7" fill-opacity="0.08" stroke="url(#accent)" stroke-width="2"/>`);
-  parts.push(`<path d="M80 222v-28a20 20 0 0 1 20-20h28M344 174h28a20 20 0 0 1 20 20v28M80 438v28a20 20 0 0 0 20 20h28M344 486h28a20 20 0 0 0 20-20v-28" fill="none" stroke="${theme.a}" stroke-width="3"/>`);
+  parts.push(`<rect x="80" y="174" width="312" height="312" rx="42" fill="#dcecf7" fill-opacity="0.08" stroke="${tierColor}" stroke-opacity="0.75" stroke-width="2"/>`);
+  parts.push(`<path d="M80 222v-28a20 20 0 0 1 20-20h28M344 174h28a20 20 0 0 1 20 20v28M80 438v28a20 20 0 0 0 20 20h28M344 486h28a20 20 0 0 0 20-20v-28" fill="none" stroke="${tierColor}" stroke-width="3"/>`);
   parts.push(`<rect x="92" y="504" width="288" height="70" rx="18" fill="url(#accent)" fill-opacity="0.11" stroke="${theme.a}" stroke-opacity="0.28"/>`);
   parts.push(svgIcon("level", 112, 523, 30, theme.a));
   parts.push(`<text x="158" y="530" font-family="${FONTS.mono}" font-size="11" fill="#9db1c3" letter-spacing="2">ACCOUNT LEVEL</text>`);
   parts.push(`<text x="158" y="558" font-family="${FONTS.display}" font-weight="800" font-size="26" fill="#f5f9fc">LEVEL ${data.level}</text>`);
+  for (let i = 0; i < tierRank; i++) parts.push(fantasyStar(378 - 14 - (tierRank - 1 - i) * 21, 536, 7.5, { tint: tierColor }));
   parts.push(svgIcon("id", 96, 607, 25, "#8ea5b9"));
   parts.push(`<text x="136" y="615" font-family="${FONTS.mono}" font-size="11" fill="#8298ab" letter-spacing="2">USER ID</text>`);
   parts.push(`<text x="376" y="627" text-anchor="end" font-family="${FONTS.display}" font-weight="700" font-size="23" fill="#edf6fc">#${String(data.userID).padStart(4, "0")}</text>`);
@@ -147,7 +150,7 @@ function overlay(theme, data) {
   parts.push(roundedPanel(rightX, 146, 906, 622, "#d7e8f7", 0.035, 30));
   parts.push(`<path d="M438 176a30 30 0 0 1 30-30h172" fill="none" stroke="url(#accent)" stroke-width="3"/>`);
   parts.push(`<text x="${inner}" y="184" font-family="${FONTS.mono}" font-size="12" fill="${theme.a}" letter-spacing="3">${esc(data.title)} / PERSONAL PROFILE</text>`);
-  const nameSize = data.name.length > 20 ? 34 : data.name.length > 14 ? 42 : 50;
+  const nameSize = Math.round(Math.max(30, Math.min(54, (right - inner - 330) / (Math.max(data.name.length, 1) * 0.8))));
   parts.push(`<text x="${inner}" y="244" font-family="${FONTS.display}" font-weight="800" font-size="${nameSize}" fill="#f5f9fc" letter-spacing="0.5">${esc(data.name)}</text>`);
   const tier = tierOf(data.level);
   const rolePillW = Math.min(300, 52 + data.role.length * 10);
@@ -155,7 +158,7 @@ function overlay(theme, data) {
   parts.push(svgIcon("shield", inner + 10, 270, 20, theme.a, 1.6));
   parts.push(`<text x="${inner + 38}" y="285" font-family="${FONTS.mono}" font-size="12" fill="#c6d8e6" letter-spacing="1.5">${esc(data.role)}</text>`);
   const tierX = inner + rolePillW + 12;
-  const tierW = 78 + tier.name.length * 12;
+  const tierW = 56 + (tier.name.length + 5) * 11.4;
   parts.push(`<rect x="${tierX}" y="265" width="${tierW}" height="30" rx="15" fill="${tier.color}" fill-opacity="0.1" stroke="${tier.color}" stroke-opacity="0.5"/>`);
   parts.push(fantasyStar(tierX + 20, 280, 8, { tint: tier.color }));
   parts.push(`<text x="${tierX + 38}" y="285" font-family="${FONTS.mono}" font-weight="700" font-size="12" fill="${tier.color}" letter-spacing="2">${tier.name} TIER</text>`);
@@ -191,6 +194,7 @@ function overlay(theme, data) {
     { label: "ACTIVITY", value: formatNumber(totalChat + totalCmd), icon: "spark", color: "#5eead4", sub: `${cmdRatio}% berupa command` },
   ];
   const kw = (contentWidth - 32) / 3;
+  const kMax = Math.max(1, ...kpis.map((k) => Number(String(k.value).replace(/,/g, '')) || 0));
   kpis.forEach((k, index) => {
     const x = inner + index * (kw + 16);
     parts.push(`<rect x="${x}" y="530" width="${kw}" height="104" rx="20" fill="${k.color}" fill-opacity="0.07" stroke="${k.color}" stroke-opacity="0.42" stroke-width="1.4"/>`);
@@ -199,15 +203,18 @@ function overlay(theme, data) {
     parts.push(svgIcon(k.icon, x + 28, 562, 26, k.color));
     parts.push(`<text x="${x + 80}" y="562" font-family="${FONTS.mono}" font-size="10.5" fill="#9fb4c6" letter-spacing="2">${k.label}</text>`);
     parts.push(`<text x="${x + 80}" y="597" font-family="${FONTS.display}" font-weight="800" font-size="${k.value.length > 8 ? 27 : 34}" fill="#ffffff">${esc(k.value)}</text>`);
-    parts.push(`<text x="${x + 80}" y="620" font-family="${FONTS.body}" font-weight="600" font-size="13" fill="${k.color}" fill-opacity="0.85">${esc(k.sub)}</text>`);
+    parts.push(`<rect x="${x + 80}" y="625" width="${kw - 100}" height="4" rx="2" fill="#ffffff" fill-opacity="0.08"/>`);
+    parts.push(`<rect x="${x + 80}" y="625" width="${Math.max(4, ((kw - 100) * (Number(String(k.value).replace(/,/g, "")) || 0)) / kMax)}" height="4" rx="2" fill="${k.color}"/>`);
+    parts.push(`<text x="${x + 80}" y="618" font-family="${FONTS.body}" font-weight="600" font-size="13" fill="${k.color}" fill-opacity="0.85">${esc(k.sub)}</text>`);
   });
 
   // Achievement yang sedang dipasang.
-  parts.push(`<rect x="${inner}" y="652" width="${contentWidth}" height="88" rx="18" fill="${achievementColor}" fill-opacity="0.055" stroke="${achievementColor}" stroke-opacity="0.3"/>`);
+  const noAch = data.achievement === "NONE";
+  parts.push(`<rect x="${inner}" y="652" width="${contentWidth}" height="88" rx="18" fill="${achievementColor}" fill-opacity="0.055" stroke="${achievementColor}" stroke-opacity="${noAch ? 0.35 : 0.3}"${noAch ? ' stroke-dasharray="7 6"' : ""}/>`);
   parts.push(`<rect x="${inner + 16}" y="668" width="54" height="54" rx="16" fill="${achievementColor}" fill-opacity="0.12"/>`);
   parts.push(svgIcon(data.achievement === "NONE" ? "medal" : "trophy", inner + 29, 681, 28, achievementColor));
   parts.push(`<text x="${inner + 86}" y="678" font-family="${FONTS.mono}" font-size="10" fill="${achievementColor}" letter-spacing="2">EQUIPPED ACHIEVEMENT</text>`);
-  parts.push(`<text x="${inner + 86}" y="711" font-family="${FONTS.body}" font-weight="700" font-size="21" fill="#eef5fa">${esc(data.achievement)}</text>`);
+  parts.push(`<text x="${inner + 86}" y="711" font-family="${FONTS.body}" font-weight="700" font-size="${noAch ? 18 : 21}" fill="${noAch ? "#7f93a6" : "#eef5fa"}">${esc(noAch ? "Belum ada achievement dipasang · gunakan .setach" : data.achievement)}</text>`);
   const starCount = Math.min(5, Math.max(0, Number(data.achStars) || 0));
   for (let index = 0; index < 5; index++) {
     parts.push(fantasyStar(right - 24 - (4 - index) * 30, 696, 11, { filled: index < starCount }));
