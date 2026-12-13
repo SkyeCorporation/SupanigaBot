@@ -210,6 +210,7 @@ function start() {
     child = null;
     if (stopping) process.exit(code ?? 0);
     const alive = Date.now() - started;
+    if (code === 75) { say("Restart diminta (update dari dashboard)…"); crashes = 0; return setTimeout(start, 800); }
     if (code === 0) { say("Aplikasi berhenti normal."); process.exit(0); }
     if (alive > 60_000) { crashes = 0; fixed.clear(); }
     crashes += 1;

@@ -16,6 +16,7 @@ import { usersData, groupsData } from "./database.js";
 import { sqliteEngine } from "./sqlite.js";
 import { logoutBot } from "./bot.js";
 import { runShell, shellEnabled } from "./shell.js";
+import { updateStatus, pullUpdate, validBranch, RESTART_EXIT_CODE } from "./updater.js";
 import {
   listTree, readFile, writeFile, createEntry, renameEntry, deleteEntry, uploadFile,
   checkSyntax, resolvePath, mimeOf, MAX_TEXT_BYTES, MAX_UPLOAD_BYTES,
@@ -271,6 +272,23 @@ export function startWeb() {
       res.json(await runShell(command));
     } catch (error) {
       res.status(500).json({ error: error.message || "Gagal menjalankan perintah." });
+    }
+  });
+
+  app.get("/api/update/status", requireAuth, noStore, async (req, res) => {
+    res.json(await updateStatus(req.query?.branch));
+  });
+  app.post("/api/update/pull", requireAuth, requireSameOrigin, async (req, res) => {
+    const branch = validBranch(req.body?.branch);
+    if (!branch) return res.status(400).json({ ok: false, error: "Nama branch tidak valid." });
+    log.warn(`Update dari dashboard: pull timpa origin/${branch} (database dipertahankan)`);
+    const result = await pullUpdate(branch);
+    const restart = !!req.body?.restart && result.ok;
+    res.setHeader("Cache-Control", "no-store");
+    res.status(result.ok ? 200 : 500).json({ ...result, restarting: restart });
+    if (restart) {
+      log.warn("Memulai ulang bot setelah update…");
+      setTimeout(() => process.exit(RESTART_EXIT_CODE), 1200);
     }
   });
 

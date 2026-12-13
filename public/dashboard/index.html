@@ -181,6 +181,25 @@
           <p class="console-note mono">[LOCK] Nomor WhatsApp orang lain otomatis disensor — hanya nomor bot yang terhubung yang ditampilkan.</p>
         </article>
 
+        <!-- UPDATE -->
+        <article class="card glass update-card span-12 reveal">
+          <div class="card-head">
+            <h3>Pembaruan GitHub</h3>
+            <span class="mono tag" id="updRemote">—</span>
+          </div>
+          <div class="upd-row">
+            <label class="upd-label mono" for="updBranch">branch</label>
+            <input id="updBranch" class="upd-input mono" list="updBranches" placeholder="FBA" spellcheck="false" autocomplete="off" />
+            <datalist id="updBranches"></datalist>
+            <button class="btn btn-ghost sm" id="updCheck" type="button">Cek update</button>
+            <button class="btn btn-primary sm" id="updPull" type="button" disabled>Pull &amp; timpa</button>
+            <label class="upd-restart"><input type="checkbox" id="updRestart" checked /> restart bot</label>
+          </div>
+          <div class="upd-summary mono" id="updSummary">Tekan "Cek update" untuk membandingkan dengan GitHub.</div>
+          <ul class="upd-commits mono" id="updCommits"></ul>
+          <p class="upd-note">Pull menimpa semua file yang dilacak git dengan versi branch pilihan. Folder <b>database/</b> dan session WhatsApp tidak diubah; config.json lama dicadangkan ke config.json.bak.</p>
+        </article>
+
         <!-- SHELL -->
         <article class="card glass shell-card span-12 reveal">
           <div class="card-head">

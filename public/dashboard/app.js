@@ -282,6 +282,56 @@
   // ---------- Shell ----------
   const shellState = { history: [], index: -1, busy: false };
   function shellLine(html, cls = "") { const box = $("#shellOutput"); if (!box) return; box.insertAdjacentHTML("beforeend", `<div class="line ${cls}">${html}</div>`); while (box.children.length > 400) box.firstElementChild.remove(); box.scrollTop = box.scrollHeight; }
+
+  /* ---- Pembaruan GitHub ---- */
+  const upd = { busy: false, behind: 0 };
+  const updDate = (iso) => { try { return new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }); } catch { return iso || ""; } };
+  async function checkUpdate() {
+    if (upd.busy) return; upd.busy = true;
+    const input = $("#updBranch"), sum = $("#updSummary");
+    $("#updCheck").disabled = true; $("#updPull").disabled = true;
+    sum.innerHTML = "Memeriksa GitHub…";
+    try {
+      const r = await api(`/api/update/status${input.value.trim() ? `?branch=${encodeURIComponent(input.value.trim())}` : ""}`);
+      const d = r.data;
+      if (!r.ok || !d) { sum.innerHTML = `<span class="bad">${esc(d?.error || `Gagal (HTTP ${r.status})`)}</span>`; return; }
+      $("#updRemote").textContent = (d.remote || "").replace(/^https?:\/\//, "").replace(/\.git$/, "");
+      const list = $("#updBranches"); list.innerHTML = (d.branches || []).map((b) => `<option value="${esc(b)}"></option>`).join("");
+      if (!input.value.trim()) input.value = d.branch;
+      if (d.ok === false) { sum.innerHTML = `<span class="bad">${esc(d.error)}</span>${d.local ? `<br>Lokal: ${esc(d.local.short)} ${esc(d.local.subject)}` : ""}`; $("#updCommits").innerHTML = ""; return; }
+      const loc = d.local ? `${esc(d.local.short)} · ${esc(d.local.subject)} · ${esc(updDate(d.local.date))}` : "belum ada commit lokal";
+      const rem = d.remoteHead ? `${esc(d.remoteHead.short)} · ${esc(d.remoteHead.subject)} · ${esc(updDate(d.remoteHead.date))}` : "—";
+      let status;
+      if (d.upToDate && d.sameBranch) status = `<span class="ok">Sudah terbaru di branch ${esc(d.branch)}.</span>`;
+      else if (!d.sameBranch) status = `<span class="warn">Branch aktif "${esc(d.currentBranch || "?")}" ≠ "${esc(d.branch)}" — pull akan pindah ke ${esc(d.branch)}.</span>`;
+      else status = `<span class="warn">Ada ${d.behind} commit baru${d.ahead ? `, ${d.ahead} commit lokal belum ada di remote (akan ditimpa)` : ""}.</span>`;
+      sum.innerHTML = `${status}<br>Lokal : ${loc}<br>Remote: ${rem}${d.dirty ? `<br><span class="warn">${d.dirty} file lokal berubah (akan ditimpa saat pull).</span>` : ""}${d.warning ? `<br><span class="warn">${esc(d.warning)}</span>` : ""}`;
+      $("#updCommits").innerHTML = (d.commits || []).map((c) => `<li><span class="h">${esc(c.short)}</span><span>${esc(c.subject)}</span><span class="m">${esc(c.author)} · ${esc(updDate(c.date))}</span></li>`).join("");
+      $("#updPull").disabled = false;
+      $("#updPull").textContent = d.upToDate && d.sameBranch ? "Pull ulang & timpa" : "Pull & timpa";
+    } catch (error) { sum.innerHTML = `<span class="bad">${esc(error.message)}</span>`; }
+    finally { upd.busy = false; $("#updCheck").disabled = false; }
+  }
+  async function pullNow() {
+    if (upd.busy) return;
+    const branch = $("#updBranch").value.trim(); if (!branch) return toast("Isi nama branch dulu");
+    if (!confirm(`Timpa SEMUA file dengan versi origin/${branch}? Database dan session tetap aman, tetapi perubahan lokal pada file kode (termasuk config.json) akan hilang.`)) return;
+    upd.busy = true; $("#updPull").disabled = true; $("#updCheck").disabled = true;
+    const sum = $("#updSummary"); sum.innerHTML = "Menarik pembaruan… (bisa beberapa menit bila modul ikut dipasang)";
+    try {
+      const r = await api("/api/update/pull", { method: "POST", body: JSON.stringify({ branch, restart: $("#updRestart").checked }) });
+      const d = r.data || {};
+      const steps = (d.steps || []).map((x) => `• ${esc(x)}`).join("<br>");
+      if (!r.ok || !d.ok) { sum.innerHTML = `<span class="bad">${esc(d.error || `Gagal (HTTP ${r.status})`)}</span>${steps ? `<br>${steps}` : ""}`; return; }
+      sum.innerHTML = `<span class="ok">${d.changed ? `Berhasil: ${esc(d.before || "-")} → ${esc(d.after)}` : "Berhasil (tidak ada perubahan commit)."}</span><br>${steps}${d.restarting ? "<br>Bot memulai ulang… halaman akan tersambung kembali." : "<br>Mulai ulang bot agar perubahan aktif."}`;
+      toast(d.restarting ? "Update selesai, bot restart…" : "Update selesai");
+    } catch (error) { sum.innerHTML = `<span class="bad">${esc(error.message)}</span>`; }
+    finally { upd.busy = false; $("#updCheck").disabled = false; }
+  }
+  $("#updCheck")?.addEventListener("click", checkUpdate);
+  $("#updPull")?.addEventListener("click", pullNow);
+  $("#updBranch")?.addEventListener("keydown", (e) => { if (e.key === "Enter") checkUpdate(); });
+
   async function loadShellInfo() { try { const r = await api("/api/shell"); if (r.ok && r.data) { $("#shellCwd").textContent = r.data.enabled ? r.data.cwd : "nonaktif"; $("#shellInput").disabled = !r.data.enabled; $("#shellRun").disabled = !r.data.enabled; } } catch { /* opsional */ } }
   $("#shellForm")?.addEventListener("submit", async (e) => {
     e.preventDefault(); if (shellState.busy) return;

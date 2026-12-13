@@ -750,3 +750,16 @@ body.fm-locked { overflow: hidden; }
   background: linear-gradient(180deg, rgba(15,23,42,.85), rgba(2,6,23,.95));
 }
 .chart-toolbar, .chart-modes, .chart-mode-btn { display: none !important; }
+
+/* ---- Pembaruan GitHub ---- */
+.upd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.upd-label { color: var(--accent); font-size: .8rem; }
+.upd-input { min-width: 180px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 10px; color: var(--text); background: rgba(125,211,252,.06); }
+.upd-restart { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; opacity: .85; }
+.upd-summary { margin-top: 12px; font-size: .85rem; line-height: 1.6; word-break: break-word; }
+.upd-summary .ok { color: #34d399; } .upd-summary .warn { color: #fbbf24; } .upd-summary .bad { color: var(--danger); }
+.upd-commits { margin: 10px 0 0; padding: 0; max-height: 220px; overflow: auto; list-style: none; font-size: .8rem; }
+.upd-commits li { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); }
+.upd-commits .h { color: var(--accent); flex: none; }
+.upd-commits .m { opacity: .55; flex: none; }
+.upd-note { margin: 12px 0 0; font-size: .78rem; opacity: .65; }
