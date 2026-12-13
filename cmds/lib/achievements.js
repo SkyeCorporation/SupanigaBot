@@ -5,9 +5,30 @@ const { svgIcon } = require("./card-icons");
 
 const ACH_FILE = path.join(__dirname, "..", "..", "achievements.json");
 
+/** Warna dan nama rarity berdasarkan jumlah bintang (semakin banyak semakin tinggi). */
+const STAR_STYLES = Object.freeze({
+  1: { color: "#4ade80", rarity: "Emerald" },
+  2: { color: "#38bdf8", rarity: "Azure" },
+  3: { color: "#fbbf24", rarity: "Gold" },
+  4: { color: "#dc143c", rarity: "Crimson" },
+  5: { color: "#e5ecf6", rarity: "Platinum Premium" },
+});
+
+function styleOf(stars) {
+  const key = Math.min(5, Math.max(1, Number(stars) || 1));
+  return STAR_STYLES[key];
+}
+
+function withStarStyle(ach) {
+  if (!ach) return ach;
+  const style = styleOf(ach.stars);
+  return { ...ach, color: style.color, rarity: style.rarity };
+}
+
 function loadAchievements() {
   try {
-    return JSON.parse(fs.readFileSync(ACH_FILE, "utf8"));
+    const raw = JSON.parse(fs.readFileSync(ACH_FILE, "utf8"));
+    return Object.fromEntries(Object.entries(raw).map(([id, ach]) => [id, withStarStyle(ach)]));
   } catch {
     return {};
   }
@@ -35,7 +56,7 @@ function starPath(cx, cy, outer = 14, inner = 6, points = 5) {
 function starsRow(count, x, y, color, gap = 36) {
   // Bintang putih bergaya fantasi; parameter color dipertahankan demi kompatibilitas.
   const n = Math.min(5, Math.max(1, Number(count) || 1));
-  return fantasyStarRow(n, x, y, { size: Math.min(15, gap * 0.4), gap, onlyFilled: false });
+  return fantasyStarRow(n, x, y, { size: Math.min(15, gap * 0.4), gap, onlyFilled: false, tint: color });
 }
 
 async function evaluateAchievements(user, usersData) {
@@ -45,6 +66,9 @@ async function evaluateAchievements(user, usersData) {
 
   const tryGrant = async (id, ok) => {
     if (!ok || owned.has(id)) return;
+    const def = getAchievement(id);
+    // Achievement khusus: hanya boleh diberikan ke pemilik userID tertentu.
+    if (def?.onlyUserID != null && Number(user.userID) !== Number(def.onlyUserID)) return;
     const res = await usersData.addAchievement(user.nomor, id);
     if (res?.added) {
       owned.add(id);
@@ -61,6 +85,7 @@ async function evaluateAchievements(user, usersData) {
   await tryGrant("0003", races.has("slime"));
   await tryGrant("0004", races.has("goblin"));
   await tryGrant("0005", reinCount >= 1 && String(user.race || "") === "human");
+  await tryGrant("0006", Number(user.userID) === 1);
 
   return unlocked.filter(Boolean);
 }
@@ -108,8 +133,8 @@ async function renderAchievementCard(ach, ownerId = "0") {
 
   <text x="442" y="184" font-family="${FONTS.mono}" font-size="12" fill="${color}" letter-spacing="3">NEW ACHIEVEMENT</text>
   <text x="442" y="246" font-family="${FONTS.display}" font-size="${name.length > 20 ? 34 : 44}" font-weight="800" fill="#f4f8fb">${esc(name)}</text>
-  <text x="442" y="286" font-family="${FONTS.mono}" font-size="11" fill="#7892a7" letter-spacing="2">RARITY / ${starCount} OF 5 STARS</text>
-  ${starsRow(starCount, 454, 326, "#fbbf24", 38)}
+  <text x="442" y="286" font-family="${FONTS.mono}" font-size="11" fill="#7892a7" letter-spacing="2">RARITY / ${starCount} OF 5 STARS · ${esc(String(ach.rarity || styleOf(starCount).rarity).toUpperCase())}</text>
+  ${starsRow(starCount, 454, 326, color, 38)}
 
   <rect x="442" y="366" width="556" height="102" rx="18" fill="#ffffff" fill-opacity="0.035" stroke="#ffffff" stroke-opacity="0.1"/>
   ${svgIcon("spark", 462, 387, 26, color)}
@@ -130,5 +155,7 @@ module.exports = {
   evaluateAchievements,
   renderAchievementCard,
   starsRow,
+  STAR_STYLES,
+  styleOf,
   starPath,
 };

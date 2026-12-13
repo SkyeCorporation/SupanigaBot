@@ -39,11 +39,11 @@ function fantasyStar(cx, cy, size = 12, { filled = true, tint = "#bae6fd" } = {}
 }
 
 /** Deretan 5 bintang (terisi sebanyak `count`), rata kiri mulai x. */
-function fantasyStarRow(count, x, y, { size = 12, gap = size * 2.5, total = 5, onlyFilled = false } = {}) {
+function fantasyStarRow(count, x, y, { size = 12, gap = size * 2.5, total = 5, onlyFilled = false, tint } = {}) {
   const n = Math.min(total, Math.max(0, Number(count) || 0));
   let out = "";
   const slots = onlyFilled ? n : total;
-  for (let i = 0; i < slots; i++) out += fantasyStar(x + i * gap, y, size, { filled: i < n });
+  for (let i = 0; i < slots; i++) out += fantasyStar(x + i * gap, y, size, { filled: i < n, ...(tint ? { tint } : {}) });
   return out;
 }
 

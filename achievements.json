@@ -33,5 +33,13 @@
     "desc": "Reinkarnasi menjadi Human",
     "stars": 2,
     "color": "#9ca3af"
+  },
+  "0006": {
+    "id": "0006",
+    "name": "First Singularity",
+    "desc": "Pemilik ID 1, titik awal Supaniga MX",
+    "stars": 5,
+    "color": "#e5ecf6",
+    "onlyUserID": 1
   }
 }

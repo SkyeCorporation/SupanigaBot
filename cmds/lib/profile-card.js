@@ -110,7 +110,7 @@ function overlay(theme, data) {
   const right = 1300;
   const contentWidth = right - inner;
   const progress = Math.max(0, Math.min(1, data.exp / Math.max(1, data.expToNext)));
-  const achievementColor = data.achievement === "NONE" ? "#8294a8" : data.achColor || "#fbbf24";
+  const achievementColor = data.achievement === "NONE" ? "#8294a8" : data.achColor || "#4ade80";
   const parts = [];
   const tierColor = tierOf(data.level).color;
   const tierRank = TIERS.length - TIERS.indexOf(tierOf(data.level));
@@ -210,14 +210,20 @@ function overlay(theme, data) {
 
   // Achievement yang sedang dipasang.
   const noAch = data.achievement === "NONE";
-  parts.push(`<rect x="${inner}" y="652" width="${contentWidth}" height="88" rx="18" fill="${achievementColor}" fill-opacity="0.055" stroke="${achievementColor}" stroke-opacity="${noAch ? 0.35 : 0.3}"${noAch ? ' stroke-dasharray="7 6"' : ""}/>`);
+  const level = Math.min(5, Math.max(0, Number(data.achStars) || 0));
+  if (!noAch) {
+    // Semakin banyak bintang, semakin menyala: aura, isi panel, dan garis tepi menguat.
+    parts.push(`<rect x="${inner - 6}" y="646" width="${contentWidth + 12}" height="100" rx="22" fill="${achievementColor}" fill-opacity="${(0.05 + level * 0.035).toFixed(3)}" filter="url(#achGlow)"/>`);
+    parts.push(`<path d="M${inner + 24} 653H${right - 24}" stroke="${achievementColor}" stroke-opacity="${(0.4 + level * 0.12).toFixed(2)}" stroke-width="${1 + level * 0.5}"/>`);
+  }
+  parts.push(`<rect x="${inner}" y="652" width="${contentWidth}" height="88" rx="18" fill="${achievementColor}" fill-opacity="${noAch ? 0.05 : (0.05 + level * 0.016).toFixed(3)}" stroke="${achievementColor}" stroke-opacity="${noAch ? 0.35 : (0.3 + level * 0.1).toFixed(2)}" stroke-width="${noAch ? 1 : 1.2 + level * 0.25}"${noAch ? ' stroke-dasharray="7 6"' : ""}/>`);
   parts.push(`<rect x="${inner + 16}" y="668" width="54" height="54" rx="16" fill="${achievementColor}" fill-opacity="0.12"/>`);
   parts.push(svgIcon(data.achievement === "NONE" ? "medal" : "trophy", inner + 29, 681, 28, achievementColor));
-  parts.push(`<text x="${inner + 86}" y="678" font-family="${FONTS.mono}" font-size="10" fill="${achievementColor}" letter-spacing="2">EQUIPPED ACHIEVEMENT</text>`);
+  parts.push(`<text x="${inner + 86}" y="678" font-family="${FONTS.mono}" font-size="10" fill="${achievementColor}" letter-spacing="2">EQUIPPED ACHIEVEMENT${data.achRarity ? " · " + esc(data.achRarity.toUpperCase()) : ""}</text>`);
   parts.push(`<text x="${inner + 86}" y="711" font-family="${FONTS.body}" font-weight="700" font-size="${noAch ? 18 : 21}" fill="${noAch ? "#7f93a6" : "#eef5fa"}">${esc(noAch ? "Belum ada achievement dipasang · gunakan .setach" : data.achievement)}</text>`);
   const starCount = Math.min(5, Math.max(0, Number(data.achStars) || 0));
   for (let index = 0; index < 5; index++) {
-    parts.push(fantasyStar(right - 24 - (4 - index) * 30, 696, 11, { filled: index < starCount }));
+    parts.push(fantasyStar(right - 24 - (4 - index) * 30, 696, 11, { filled: index < starCount, tint: achievementColor }));
   }
 
   parts.push(`<path d="M56 794H1344" stroke="#ffffff" stroke-opacity="0.08"/>`);
@@ -227,6 +233,7 @@ function overlay(theme, data) {
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${theme.a}"/><stop offset="1" stop-color="${theme.b}"/></linearGradient>
+    <filter id="achGlow" x="-10%" y="-40%" width="120%" height="180%"><feGaussianBlur stdDeviation="14"/></filter>
   </defs>${parts.join("")}</svg>`;
 }
 
@@ -264,6 +271,7 @@ async function renderProfileCard(data) {
     achievement: fontSafe(data.achievement || "NONE", 36, "NONE"),
     achColor: data.achColor || null,
     achStars: data.achStars || 0,
+    achRarity: fontSafe(data.achRarity || "", 20, ""),
   };
   const [bg, avatar] = await Promise.all([
     Promise.resolve(background(theme, numericID)),

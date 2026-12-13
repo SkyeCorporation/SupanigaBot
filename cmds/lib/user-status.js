@@ -63,6 +63,7 @@ async function sendStatusCard({ api, user, title, config, utils, roleLabel, even
       achievement: ach ? `${ach.id} ${ach.name}` : "NONE",
       achColor: ach?.color || "#64748b",
       achStars: ach?.stars || 0,
+      achRarity: ach?.rarity || "",
     });
     return await api.reply({ image });
   } catch (error) {

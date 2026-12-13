@@ -11,7 +11,7 @@ const PER_PAGE = 6;
 
 function cardStars(count, x, y, color) {
   const earned = Math.min(5, Math.max(1, Number(count) || 1));
-  return fantasyStarRow(earned, x, y, { size: 9.5, gap: 23, total: 5 });
+  return fantasyStarRow(earned, x, y, { size: 9.5, gap: 23, total: 5, tint: color });
 }
 
 function renderOwnedPage({ owned, page, totalPages, equipped, userID, userName, ownedCount, totalCount }) {
@@ -50,7 +50,7 @@ function renderOwnedPage({ owned, page, totalPages, equipped, userID, userName, 
     body += `<text x="${x + 22}" y="${y + 111}" font-family="${FONTS.body}" font-size="18" fill="#9db1c1">${esc(fontSafe(ach.desc || "", 46, ""))}</text>`;
     body += `<path d="M${x + 22} ${y + 132}H${x + cardW - 22}" stroke="#ffffff" stroke-opacity="0.07"/>`;
     body += cardStars(ach.stars || 1, x + 30, y + 162, color);
-    body += `<text x="${x + 154}" y="${y + 167}" font-family="${FONTS.mono}" font-size="11" fill="#738da2" letter-spacing="1.5">RARITY ${ach.stars || 1}/5</text>`;
+    body += `<text x="${x + 154}" y="${y + 167}" font-family="${FONTS.mono}" font-size="11" fill="#738da2" letter-spacing="1.5">RARITY ${ach.stars || 1}/5 · ${esc(String(ach.rarity || "").toUpperCase())}</text>`;
     body += `<text x="${x + cardW - 22}" y="${y + 167}" text-anchor="end" font-family="${FONTS.mono}" font-size="11" fill="${isEquipped ? "#5eead4" : "#607b90"}">${isEquipped ? "ON PROFILE" : "COLLECTED"}</text>`;
   });
 
