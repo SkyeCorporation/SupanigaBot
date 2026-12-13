@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
+try { (await import("./core/env.js")); } catch { /* core belum ada (instalasi awal) */ }
 const require = createRequire(import.meta.url);
 const APP = path.join(ROOT, "app.js");
 const HEAL_DISABLED = process.env.SUPANIGA_NO_HEAL === "1";

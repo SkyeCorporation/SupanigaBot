@@ -8,6 +8,7 @@
  * Aplikasi utama. Jangan jalankan langsung: pakai  node index.js  (launcher yang
  * mendeteksi error lalu memperbaikinya otomatis).
  */
+import { envLoadResult } from "./core/env.js";
 import { installConsole, log } from "./core/logger.js";
 import { loadConfig, config } from "./core/config.js";
 import { initDatabase } from "./core/database.js";
@@ -30,6 +31,12 @@ log.system("Supaniga MX's — Penguin 1.0.0 Pro");
 log.system("Fullstack Developer: Demian (Luxion)");
 
 loadConfig();
+if (envLoadResult.loaded.length) log.info(`Environment: ${envLoadResult.applied} variabel dibaca dari ${envLoadResult.loaded.join(", ")}`);
+{
+  const geminiKeys = ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3"].filter((k) => process.env[k]);
+  if (geminiKeys.length) log.info(`Gemini API key terbaca: ${geminiKeys.length} (${geminiKeys.join(", ")})`);
+  else log.warn("GEMINI_API_KEY tidak ditemukan. Isi di panel Startup/Variables hosting atau file .env di folder bot, lalu restart.");
+}
 log.info(`Prefix: "${config.prefix}" • Admin: ${config.admin.length} • Moderator: ${config.moderator.length}`);
 if (config.admin.length === 0) log.warn('Belum ada nomor admin di config.json → isi "admin": ["62xxxxxxxxxx"]');
 
