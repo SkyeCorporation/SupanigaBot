@@ -222,7 +222,7 @@ function overlay(theme, data) {
   }
   if (!platinum) parts.push(`<rect x="${inner}" y="652" width="${contentWidth}" height="88" rx="18" fill="${achievementColor}" fill-opacity="${noAch ? 0.05 : (0.05 + level * 0.016).toFixed(3)}" stroke="${achievementColor}" stroke-opacity="${noAch ? 0.35 : (0.3 + level * 0.1).toFixed(2)}" stroke-width="${noAch ? 1 : 1.2 + level * 0.25}"${noAch ? ' stroke-dasharray="7 6"' : ""}/>`);
   parts.push(`<rect x="${inner + 16}" y="668" width="54" height="54" rx="16" fill="${achievementColor}" fill-opacity="0.12"/>`);
-  parts.push(svgIcon(data.achievement === "NONE" ? "medal" : "trophy", inner + 29, 681, 28, platinum ? "#ffffff" : achievementColor));
+  parts.push(svgIcon(data.achievement === "NONE" ? "medal" : "trophy", inner + 29, 681, 28, platinum ? "#e0f2fe" : achievementColor));
   parts.push(`<text x="${inner + 86}" y="678" font-family="${FONTS.mono}" font-size="10" fill="${achievementColor}" letter-spacing="2">EQUIPPED ACHIEVEMENT${data.achRarity ? " · " + esc(data.achRarity.toUpperCase()) : ""}</text>`);
   parts.push(`<text x="${inner + 86}" y="711" font-family="${FONTS.body}" font-weight="700" font-size="${noAch ? 18 : 21}" fill="${noAch ? "#7f93a6" : platinum ? "url(#platGrad)" : "#eef5fa"}">${esc(noAch ? "Belum ada achievement dipasang · gunakan .setach" : data.achievement)}</text>`);
   const starCount = Math.min(5, Math.max(0, Number(data.achStars) || 0));

@@ -11,7 +11,7 @@ const STAR_STYLES = Object.freeze({
   2: { color: "#38bdf8", rarity: "Azure" },
   3: { color: "#fbbf24", rarity: "Gold" },
   4: { color: "#dc143c", rarity: "Crimson" },
-  5: { color: "#e5ecf6", rarity: "Platinum Premium" },
+  5: { color: "#a5b4fc", rarity: "Platinum Premium" },
 });
 
 function styleOf(stars) {
@@ -130,7 +130,7 @@ async function renderAchievementCard(ach, ownerId = "0") {
   <circle cx="252" cy="332" r="108" fill="#ffffff" fill-opacity="0.035" stroke="url(#accent)" stroke-width="2" stroke-dasharray="3 8"/>
   <path d="M252 210 352 268v128l-100 58-100-58V268Z" fill="${color}" fill-opacity="0.08" stroke="url(#accent)" stroke-width="2"/>
   <circle cx="252" cy="332" r="68" fill="${color}" fill-opacity="0.12"/>
-  ${svgIcon("trophy", 208, 288, 88, platinum ? "#ffffff" : "#fbbf24", 1.35)}
+  ${svgIcon("trophy", 208, 288, 88, platinum ? "#e0f2fe" : "#fbbf24", 1.35)}
   <path d="M170 452h164" stroke="${color}" stroke-opacity="0.25"/>
   <text x="252" y="482" text-anchor="middle" font-family="${FONTS.mono}" font-size="11" fill="#8da4b7" letter-spacing="3">MILESTONE ${esc(id)}</text>
 
