@@ -179,7 +179,7 @@ function diagnoseAndHeal(output, fixed) {
 /* ---------- preflight ---------- */
 function preflight() {
   chmodBinaries();
-  if (!fs.existsSync(path.join(ROOT, "node_modules")) || !depInstalled("express") || !depInstalled("baileys")) {
+  if (!fs.existsSync(path.join(ROOT, "node_modules")) || !depInstalled("express") || !depInstalled("baileys") || !depInstalled("pdfkit")) {
     installDeps("node_modules belum lengkap");
     chmodBinaries();
   }
