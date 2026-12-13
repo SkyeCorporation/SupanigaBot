@@ -440,11 +440,24 @@ module.exports = {
  throw new Error("Semua gambar gagal diambil dari Pixiv (" + (reasons[0] || "tanpa detail") + ").");
  }
 
- if (!pin || typeof pin._renderGrid !== "function") {
- throw new Error("pin.js tidak memiliki fungsi _renderGrid");
+ let grid;
+ try {
+ grid = await require("./lib/pixivCard").renderPixivSheet({
+ items: shown,
+ buffers,
+ query: keyword,
+ page,
+ total,
+ popular: flags.has("populer"),
+ adult,
+ noAi: flags.has("noai"),
+ ttl: Math.round(RESULT_TTL / 60000),
+ });
+ } catch (cardError) {
+ console.error("[pixiv] kartu hasil gagal, pakai kolase lama:", cardError.message);
+ if (!pin || typeof pin._renderGrid !== "function") throw cardError;
+ grid = await pin._renderGrid(buffers, { source: "Pixiv", query: keyword, page, ttl: Math.round(RESULT_TTL / 60000) });
  }
-
- const grid = await pin._renderGrid(buffers);
 
  const chatJid = event.chatJid || "";
  const senderNumber = event.senderNumber || "";

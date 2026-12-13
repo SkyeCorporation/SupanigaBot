@@ -146,10 +146,13 @@
     const img = $("#qrImg"), ok = $("#qrConnected"), loading = $("#qrLoading");
     if (!pill || !card || !img || !ok || !loading) return;
     pill.className = "pill"; img.hidden = true; ok.hidden = true; loading.hidden = true; card.classList.remove("is-connected");
+    const frame = $("#qrFrame"); if (frame) frame.hidden = false;
     if (s.status === "connected") {
-      pill.classList.add("ok"); if (label) label.textContent = "online"; card.classList.add("is-connected"); ok.hidden = false;
+      pill.classList.add("ok"); if (label) label.textContent = "online"; card.classList.add("is-connected"); ok.hidden = false; if (frame) frame.hidden = true;
       $("#qrConnectedNumber").textContent = s.botNumber ? `+${s.botNumber}` : "terhubung";
       $("#qrTag").textContent = "connected"; $("#qrHelp").textContent = "Bot sudah tertaut ke WhatsApp. Logout sesi untuk menautkan nomor lain.";
+      if (s.stats) { $("#waMsgs").textContent = (s.stats.messages || 0).toLocaleString("id-ID"); $("#waCmds").textContent = (s.stats.commands || 0).toLocaleString("id-ID"); }
+      const up = $("#procUptime")?.textContent; if (up && up !== "—") $("#waUptime").textContent = up;
     } else if (s.status === "qr" && s.qr) {
       pill.classList.add("wait"); if (label) label.textContent = "menunggu scan"; img.src = s.qr; img.hidden = false;
       $("#qrTag").textContent = "scan me"; $("#qrHelp").textContent = "Buka WhatsApp → Perangkat tertaut → Tautkan perangkat, lalu scan QR ini.";
@@ -160,6 +163,7 @@
     $("#botNumber").textContent = s.status === "connected" && s.botNumber ? `+${s.botNumber}` : "belum terhubung";
     if (s.stats) { animateNumber($("#sMessages"), s.stats.messages || 0); animateNumber($("#sCommands"), s.stats.commands || 0); }
   }
+  setInterval(() => { const up = $("#procUptime")?.textContent; const t = $("#waUptime"); if (t && up && up !== "—") t.textContent = up; }, 5000);
 
   function setGauge(key, pct) {
     const g = document.querySelector(`.gauge[data-key="${key}"]`); if (!g) return;
@@ -283,33 +287,49 @@
   const shellState = { history: [], index: -1, busy: false };
   function shellLine(html, cls = "") { const box = $("#shellOutput"); if (!box) return; box.insertAdjacentHTML("beforeend", `<div class="line ${cls}">${html}</div>`); while (box.children.length > 400) box.firstElementChild.remove(); box.scrollTop = box.scrollHeight; }
 
-  /* ---- Pembaruan GitHub ---- */
-  const upd = { busy: false, behind: 0 };
+  /* ---- Pengaturan Git ---- */
+  const upd = { busy: false, checked: false };
   const updDate = (iso) => { try { return new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }); } catch { return iso || ""; } };
+  const svgUse = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
+  function setBanner(state, icon, title, sub, count) {
+    const b = $("#updBanner"); if (!b) return;
+    b.dataset.state = state; b.querySelector(".upd-bico").innerHTML = svgUse(icon);
+    $("#updTitle").textContent = title; $("#updSub").textContent = sub || "";
+    const c = $("#updCount"); c.hidden = !count; c.textContent = count ? String(count) : "";
+  }
+  function setHead(prefix, c) {
+    $(`#upd${prefix}Hash`).textContent = c ? c.short : "—";
+    $(`#upd${prefix}Msg`).textContent = c ? c.subject : "—";
+    $(`#upd${prefix}Date`).textContent = c ? `${c.author} · ${updDate(c.date)}` : "";
+  }
+  function renderBranchChips(list, active) {
+    const box = $("#updBranchChips"); if (!box) return;
+    box.innerHTML = (list || []).map((n) => `<button type="button" data-b="${esc(n)}" class="${n === active ? "on" : ""}">${svgUse("branch")}${esc(n)}</button>`).join("");
+  }
   async function checkUpdate() {
     if (upd.busy) return; upd.busy = true;
-    const input = $("#updBranch"), sum = $("#updSummary");
+    const input = $("#updBranch");
     $("#updCheck").disabled = true; $("#updPull").disabled = true;
-    sum.innerHTML = "Memeriksa GitHub…";
+    setBanner("busy", "refresh", "Memeriksa GitHub…", "Mengambil commit terbaru dari remote");
     try {
       const r = await api(`/api/update/status${input.value.trim() ? `?branch=${encodeURIComponent(input.value.trim())}` : ""}`);
       const d = r.data;
-      if (!r.ok || !d) { sum.innerHTML = `<span class="bad">${esc(d?.error || `Gagal (HTTP ${r.status})`)}</span>`; return; }
+      if (!r.ok || !d) { setBanner("err", "warn", "Gagal memeriksa", d?.error || `HTTP ${r.status}`); return; }
       $("#updRemote").textContent = (d.remote || "").replace(/^https?:\/\//, "").replace(/\.git$/, "");
-      const list = $("#updBranches"); list.innerHTML = (d.branches || []).map((b) => `<option value="${esc(b)}"></option>`).join("");
+      $("#updBranches").innerHTML = (d.branches || []).map((b) => `<option value="${esc(b)}"></option>`).join("");
       if (!input.value.trim()) input.value = d.branch;
-      if (d.ok === false) { sum.innerHTML = `<span class="bad">${esc(d.error)}</span>${d.local ? `<br>Lokal: ${esc(d.local.short)} ${esc(d.local.subject)}` : ""}`; $("#updCommits").innerHTML = ""; return; }
-      const loc = d.local ? `${esc(d.local.short)} · ${esc(d.local.subject)} · ${esc(updDate(d.local.date))}` : "belum ada commit lokal";
-      const rem = d.remoteHead ? `${esc(d.remoteHead.short)} · ${esc(d.remoteHead.subject)} · ${esc(updDate(d.remoteHead.date))}` : "—";
-      let status;
-      if (d.upToDate && d.sameBranch) status = `<span class="ok">Sudah terbaru di branch ${esc(d.branch)}.</span>`;
-      else if (!d.sameBranch) status = `<span class="warn">Branch aktif "${esc(d.currentBranch || "?")}" ≠ "${esc(d.branch)}" — pull akan pindah ke ${esc(d.branch)}.</span>`;
-      else status = `<span class="warn">Ada ${d.behind} commit baru${d.ahead ? `, ${d.ahead} commit lokal belum ada di remote (akan ditimpa)` : ""}.</span>`;
-      sum.innerHTML = `${status}<br>Lokal : ${loc}<br>Remote: ${rem}${d.dirty ? `<br><span class="warn">${d.dirty} file lokal berubah (akan ditimpa saat pull).</span>` : ""}${d.warning ? `<br><span class="warn">${esc(d.warning)}</span>` : ""}`;
-      $("#updCommits").innerHTML = (d.commits || []).map((c) => `<li><span class="h">${esc(c.short)}</span><span>${esc(c.subject)}</span><span class="m">${esc(c.author)} · ${esc(updDate(c.date))}</span></li>`).join("");
+      renderBranchChips(d.branches, d.branch);
+      setHead("Local", d.local); setHead("Remote", d.remoteHead);
+      $("#updCommits").innerHTML = (d.commits || []).map((c) => `<li><span class="h">${esc(c.short)}</span><span class="s">${esc(c.subject)}</span><span class="m">${esc(c.author)} · ${esc(updDate(c.date))}</span></li>`).join("");
+      if (d.ok === false) { setBanner("err", "warn", "Branch tidak bisa diambil", d.error); return; }
+      const extra = d.dirty ? ` · ${d.dirty} file lokal berubah (akan ditimpa)` : "";
+      if (d.upToDate && d.sameBranch) setBanner("ok", "check", "Sudah terbaru", `Branch ${d.branch} sama dengan remote${extra}`);
+      else if (!d.sameBranch) setBanner("new", "branch", `Pindah ke ${d.branch}`, `Branch aktif "${d.currentBranch || "?"}" — pull akan berpindah dan menimpa semua file${extra}`, d.behind || 0);
+      else setBanner("new", "down", `${d.behind} commit baru tersedia`, `Branch ${d.branch}${d.ahead ? ` · ${d.ahead} commit lokal akan ditimpa` : ""}${extra}`, d.behind);
       $("#updPull").disabled = false;
-      $("#updPull").textContent = d.upToDate && d.sameBranch ? "Pull ulang & timpa" : "Pull & timpa";
-    } catch (error) { sum.innerHTML = `<span class="bad">${esc(error.message)}</span>`; }
+      $("#updPull span").textContent = d.upToDate && d.sameBranch ? "Pull ulang & timpa" : "Pull & timpa";
+      upd.checked = true;
+    } catch (error) { setBanner("err", "warn", "Gagal memeriksa", error.message); }
     finally { upd.busy = false; $("#updCheck").disabled = false; }
   }
   async function pullNow() {
@@ -317,20 +337,24 @@
     const branch = $("#updBranch").value.trim(); if (!branch) return toast("Isi nama branch dulu");
     if (!confirm(`Timpa SEMUA file dengan versi origin/${branch}? Database dan session tetap aman, tetapi perubahan lokal pada file kode (termasuk config.json) akan hilang.`)) return;
     upd.busy = true; $("#updPull").disabled = true; $("#updCheck").disabled = true;
-    const sum = $("#updSummary"); sum.innerHTML = "Menarik pembaruan… (bisa beberapa menit bila modul ikut dipasang)";
+    setBanner("busy", "refresh", "Menarik pembaruan…", "Bisa beberapa menit bila modul ikut dipasang");
+    const log = $("#updSummary"); log.hidden = false; log.textContent = "";
     try {
       const r = await api("/api/update/pull", { method: "POST", body: JSON.stringify({ branch, restart: $("#updRestart").checked }) });
       const d = r.data || {};
       const steps = (d.steps || []).map((x) => `• ${esc(x)}`).join("<br>");
-      if (!r.ok || !d.ok) { sum.innerHTML = `<span class="bad">${esc(d.error || `Gagal (HTTP ${r.status})`)}</span>${steps ? `<br>${steps}` : ""}`; return; }
-      sum.innerHTML = `<span class="ok">${d.changed ? `Berhasil: ${esc(d.before || "-")} → ${esc(d.after)}` : "Berhasil (tidak ada perubahan commit)."}</span><br>${steps}${d.restarting ? "<br>Bot memulai ulang… halaman akan tersambung kembali." : "<br>Mulai ulang bot agar perubahan aktif."}`;
+      if (!r.ok || !d.ok) { setBanner("err", "warn", "Pull gagal", d.error || `HTTP ${r.status}`); log.innerHTML = steps || `<span class="bad">${esc(d.error || "")}</span>`; return; }
+      setBanner("ok", "check", d.changed ? `Berhasil: ${d.before || "-"} → ${d.after}` : "Berhasil (tidak ada perubahan commit)", d.restarting ? "Bot memulai ulang… dashboard akan tersambung kembali" : "Mulai ulang bot agar perubahan aktif");
+      log.innerHTML = `<span class="ok">Selesai</span><br>${steps}`;
       toast(d.restarting ? "Update selesai, bot restart…" : "Update selesai");
-    } catch (error) { sum.innerHTML = `<span class="bad">${esc(error.message)}</span>`; }
+    } catch (error) { setBanner("err", "warn", "Pull gagal", error.message); }
     finally { upd.busy = false; $("#updCheck").disabled = false; }
   }
   $("#updCheck")?.addEventListener("click", checkUpdate);
   $("#updPull")?.addEventListener("click", pullNow);
   $("#updBranch")?.addEventListener("keydown", (e) => { if (e.key === "Enter") checkUpdate(); });
+  $("#updBranchChips")?.addEventListener("click", (e) => { const b = e.target.closest("button[data-b]"); if (!b) return; $("#updBranch").value = b.dataset.b; checkUpdate(); });
+  window.addEventListener("penguin:ready", () => { setTimeout(() => { if (!upd.checked && !upd.busy) checkUpdate(); }, 1500); });
 
   async function loadShellInfo() { try { const r = await api("/api/shell"); if (r.ok && r.data) { $("#shellCwd").textContent = r.data.enabled ? r.data.cwd : "nonaktif"; $("#shellInput").disabled = !r.data.enabled; $("#shellRun").disabled = !r.data.enabled; } } catch { /* opsional */ } }
   $("#shellForm")?.addEventListener("submit", async (e) => {

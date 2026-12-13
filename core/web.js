@@ -536,9 +536,10 @@ export function startWeb() {
   app.use("/assets", express.static(path.join(ROOT, "assets"), { maxAge: "7d" }));
   app.use("/dashboard", express.static(DASHBOARD_DIR, {
     index: "index.html",
-    maxAge: "1h",
-    // HTML selalu divalidasi ulang agar versi aset (?v=) terbaru langsung dipakai.
-    setHeaders: (res, filePath) => { if (filePath.endsWith(".html")) res.setHeader("Cache-Control", "no-cache"); },
+    maxAge: 0,
+    etag: true,
+    // HTML/JS/CSS selalu divalidasi ulang (ETag) agar hasil update langsung tampil tanpa cache lama.
+    setHeaders: (res, filePath) => { res.setHeader("Cache-Control", filePath.includes(`${path.sep}vendor${path.sep}`) ? "public, max-age=86400" : "no-cache"); },
   }));
   app.get("/", (_req, res) => res.redirect("/dashboard/"));
   const port = getPort();

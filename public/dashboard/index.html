@@ -15,9 +15,36 @@
     />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cellipse cx=%2232%22 cy=%2236%22 rx=%2219%22 ry=%2223%22 fill=%22%2322d3ee%22/%3E%3Cellipse cx=%2232%22 cy=%2240%22 rx=%2212%22 ry=%2217%22 fill=%22%23f1f5f9%22/%3E%3Cpath d=%22M28 29 L32 33 L36 29 Z%22 fill=%22%23a3e635%22/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="./vendor/codemirror/codemirror.bundle.css?v=1" />
-    <link rel="stylesheet" href="./style.css?v=2" />
+    <link rel="stylesheet" href="./style.css?v=3" />
+    <link rel="stylesheet" href="./pro.css?v=1" />
   </head>
   <body>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <symbol id="i-qr" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v3M14 20h3M20 20h1v1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3M10 10h4v4h-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 9l3 3-3 3M13 15h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-git" viewBox="0 0 24 24"><circle cx="6" cy="5.5" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6" cy="18.5" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="9" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 8v8M18 11.4c0 3-3 3.6-8.2 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="7" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="7" cy="19" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 7.2v9.6M17 11.2c0 3.6-6 2.4-10 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-commit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 12h6.4M15.6 12H22" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12l2.2 2.2L15.5 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 18.5h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v10H12l-4.5 3.8V15.5H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+        <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5L5 13h6l-1 8.5L19 10.5h-6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+        <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2.5 20c.4-3.6 3-5.5 6.5-5.5s6.1 1.9 6.5 5.5M16 5.4a3.4 3.4 0 0 1 0 6.2M18.5 14.9c1.7.7 2.8 2.2 3 5.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+        <symbol id="i-cmd" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-hash" viewBox="0 0 24 24"><path d="M9 3L7 21M17 3l-2 18M4 9h17M3 15h17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5L2.5 20h19z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.5v.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-wa" viewBox="0 0 24 24"><path d="M4 20l1.2-4.2A8 8 0 1 1 8.4 19z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 9c.2 2.6 2.4 5 5.3 5.5l1.2-1.4-2-1-.9.7c-.9-.4-1.7-1.2-2.1-2.1l.7-.9-1-2z" fill="currentColor"/></symbol>
+        <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      </defs>
+    </svg>
     <!-- Latar belakang dinamis -->
     <div class="bg" aria-hidden="true">
       <div class="orb orb-a"></div>
@@ -93,39 +120,67 @@
             <div><span class="k">bot.uptime</span><span class="v" id="procUptime">—</span></div>
             <div><span class="k">prefix</span><span class="v" id="prefix">.</span></div>
           </div>
+          <div class="hero-feats">
+            <div class="feat"><span class="h-ico"><svg class="i"><use href="#i-wa"/></svg></span><b>WhatsApp Multi-Device</b><span>Baileys · sesi tersimpan, tanpa ponsel online</span></div>
+            <div class="feat"><span class="h-ico"><svg class="i"><use href="#i-db"/></svg></span><b>Database SQL</b><span>SQLite otomatis · user, grup, level, saldo</span></div>
+            <div class="feat"><span class="h-ico"><svg class="i"><use href="#i-bolt"/></svg></span><b>AI Esdeath</b><span>Gemini agent · shell, gambar, laporan error</span></div>
+            <div class="feat"><span class="h-ico"><svg class="i"><use href="#i-git"/></svg></span><b>Update Git</b><span>Pull dari branch pilihan langsung di dashboard</span></div>
+          </div>
           <div class="stats">
-            <div class="stat"><span class="stat-v" id="sMessages">0</span><span class="stat-k">Pesan</span></div>
-            <div class="stat"><span class="stat-v" id="sCommands">0</span><span class="stat-k">Command dijalankan</span></div>
-            <div class="stat"><span class="stat-v" id="sUsers">0</span><span class="stat-k">User</span></div>
-            <div class="stat"><span class="stat-v" id="sGroups">0</span><span class="stat-k">Grup</span></div>
+            <div class="stat"><svg class="i stat-i"><use href="#i-chat"/></svg><span class="stat-v" id="sMessages">0</span><span class="stat-k">Pesan</span></div>
+            <div class="stat"><svg class="i stat-i"><use href="#i-cmd"/></svg><span class="stat-v" id="sCommands">0</span><span class="stat-k">Command dijalankan</span></div>
+            <div class="stat"><svg class="i stat-i"><use href="#i-users"/></svg><span class="stat-v" id="sUsers">0</span><span class="stat-k">User</span></div>
+            <div class="stat"><svg class="i stat-i"><use href="#i-users"/></svg><span class="stat-v" id="sGroups">0</span><span class="stat-k">Grup</span></div>
           </div>
         </article>
 
         <!-- QR -->
         <article class="card glass qr-card span-4 reveal">
           <div class="card-head">
-            <h3>WhatsApp Link</h3>
+            <h3><span class="h-ico"><svg class="i"><use href="#i-qr"/></svg></span>WhatsApp Link</h3>
             <span class="mono tag" id="qrTag">—</span>
           </div>
           <div class="qr-stage" id="qrStage">
-            <div class="qr-frame">
-              <img id="qrImg" alt="QR Code WhatsApp" hidden />
-              <div id="qrConnected" class="qr-connected" hidden>
-                <div class="check">OK</div>
-                <div class="mono" id="qrConnectedNumber">terhubung</div>
+            <div class="qr-frame" id="qrFrame">
+              <i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i>
+              <div class="qr-paper">
+                <img id="qrImg" alt="QR Code WhatsApp" hidden />
+                <div id="qrLoading" class="qr-loading"><span class="spinner"></span><span class="mono">menyiapkan…</span></div>
               </div>
-              <div id="qrLoading" class="qr-loading"><span class="spinner"></span><span class="mono">menyiapkan…</span></div>
               <div class="scanline"></div>
             </div>
+            <div id="qrConnected" class="wa-connected" hidden>
+              <div class="wa-orb">
+                <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>
+                <div class="wa-core"><svg class="i"><use href="#i-check"/></svg></div>
+              </div>
+              <div class="wa-title">Terhubung ke WhatsApp</div>
+              <div class="wa-number mono"><svg class="i"><use href="#i-phone"/></svg><span id="qrConnectedNumber">terhubung</span></div>
+              <div class="wa-chips">
+                <span class="chip ok"><svg class="i"><use href="#i-shield"/></svg>Sesi aman</span>
+                <span class="chip"><svg class="i"><use href="#i-wa"/></svg>Multi-device</span>
+                <span class="chip"><svg class="i"><use href="#i-bolt"/></svg>Realtime</span>
+              </div>
+              <div class="wa-stats">
+                <div><svg class="i"><use href="#i-clock"/></svg><b class="mono" id="waUptime">—</b><span>uptime</span></div>
+                <div><svg class="i"><use href="#i-chat"/></svg><b class="mono" id="waMsgs">0</b><span>pesan</span></div>
+                <div><svg class="i"><use href="#i-cmd"/></svg><b class="mono" id="waCmds">0</b><span>command</span></div>
+              </div>
+            </div>
           </div>
+          <ol class="qr-steps" id="qrSteps">
+            <li><span>1</span>Buka WhatsApp di ponsel</li>
+            <li><span>2</span><em>Menu <b>Perangkat tertaut</b></em></li>
+            <li><span>3</span><em><b>Tautkan perangkat</b>, scan QR</em></li>
+          </ol>
           <p class="qr-help" id="qrHelp">Buka WhatsApp → Perangkat tertaut → Tautkan perangkat, lalu scan QR ini.</p>
-          <button class="btn btn-danger" id="waLogoutBtn" type="button">Logout sesi WhatsApp</button>
+          <button class="btn btn-danger" id="waLogoutBtn" type="button"><svg class="i"><use href="#i-logout"/></svg>Logout sesi WhatsApp</button>
         </article>
 
         <!-- SPEC -->
         <article class="card glass span-7 reveal">
           <div class="card-head">
-            <h3>Spesifikasi Hosting</h3>
+            <h3><span class="h-ico"><svg class="i"><use href="#i-chip"/></svg></span>Spesifikasi Hosting</h3>
             <span class="mono tag" id="hostName">—</span>
           </div>
           <div class="gauges">
@@ -144,7 +199,7 @@
         <!-- DATABASE -->
         <article class="card glass span-5 reveal">
           <div class="card-head">
-            <h3>Database SQL</h3>
+            <h3><span class="h-ico"><svg class="i"><use href="#i-db"/></svg></span>Database SQL</h3>
             <span class="mono tag">SQLite</span>
           </div>
           <div class="db-stats">
@@ -164,7 +219,7 @@
         <!-- CONSOLE -->
         <article class="card glass console-card span-12 reveal">
           <div class="card-head">
-            <h3><span class="dots"><i></i><i></i><i></i></span> Console</h3>
+            <h3><span class="h-ico"><svg class="i"><use href="#i-term"/></svg></span>Console</h3>
             <div class="console-actions">
               <select id="logFilter" class="select mono" aria-label="Filter log">
                 <option value="all">semua</option>
@@ -184,26 +239,40 @@
         <!-- UPDATE -->
         <article class="card glass update-card span-12 reveal">
           <div class="card-head">
-            <h3>Pembaruan GitHub</h3>
+            <h3><span class="h-ico"><svg class="i"><use href="#i-git"/></svg></span>Pengaturan Git</h3>
             <span class="mono tag" id="updRemote">—</span>
           </div>
+          <div class="upd-banner" id="updBanner" data-state="idle">
+            <span class="upd-bico"><svg class="i"><use href="#i-refresh"/></svg></span>
+            <div>
+              <b id="updTitle">Belum diperiksa</b>
+              <span id="updSub">Tekan “Cek update” untuk membandingkan dengan GitHub.</span>
+            </div>
+            <span class="upd-count mono" id="updCount" hidden>0</span>
+          </div>
+          <div class="upd-heads">
+            <div class="upd-head"><span class="lbl"><svg class="i"><use href="#i-commit"/></svg>Lokal</span><b class="mono" id="updLocalHash">—</b><span id="updLocalMsg">—</span><em id="updLocalDate"></em></div>
+            <div class="upd-head"><span class="lbl"><svg class="i"><use href="#i-git"/></svg>Remote</span><b class="mono" id="updRemoteHash">—</b><span id="updRemoteMsg">—</span><em id="updRemoteDate"></em></div>
+          </div>
           <div class="upd-row">
-            <label class="upd-label mono" for="updBranch">branch</label>
-            <input id="updBranch" class="upd-input mono" list="updBranches" placeholder="FBA" spellcheck="false" autocomplete="off" />
+            <label class="upd-field"><svg class="i"><use href="#i-branch"/></svg>
+              <input id="updBranch" class="upd-input mono" list="updBranches" placeholder="branch (mis. FBA)" spellcheck="false" autocomplete="off" aria-label="Branch" />
+            </label>
             <datalist id="updBranches"></datalist>
-            <button class="btn btn-ghost sm" id="updCheck" type="button">Cek update</button>
-            <button class="btn btn-primary sm" id="updPull" type="button" disabled>Pull &amp; timpa</button>
+            <button class="btn btn-ghost sm" id="updCheck" type="button"><svg class="i"><use href="#i-refresh"/></svg>Cek update</button>
+            <button class="btn btn-primary sm" id="updPull" type="button" disabled><svg class="i"><use href="#i-down"/></svg><span>Pull &amp; timpa</span></button>
             <label class="upd-restart"><input type="checkbox" id="updRestart" checked /> restart bot</label>
           </div>
-          <div class="upd-summary mono" id="updSummary">Tekan "Cek update" untuk membandingkan dengan GitHub.</div>
-          <ul class="upd-commits mono" id="updCommits"></ul>
-          <p class="upd-note">Pull menimpa semua file yang dilacak git dengan versi branch pilihan. Folder <b>database/</b> dan session WhatsApp tidak diubah; config.json lama dicadangkan ke config.json.bak.</p>
+          <div class="upd-branches" id="updBranchChips"></div>
+          <div class="upd-log mono" id="updSummary" hidden></div>
+          <ul class="upd-commits" id="updCommits"></ul>
+          <p class="upd-note"><svg class="i"><use href="#i-shield"/></svg>Pull menimpa semua file yang dilacak git dengan versi branch pilihan. Folder <b>database/</b> dan session WhatsApp tidak diubah; config.json lama dicadangkan ke config.json.bak.</p>
         </article>
 
         <!-- SHELL -->
         <article class="card glass shell-card span-12 reveal">
           <div class="card-head">
-            <h3><span class="dots"><i></i><i></i><i></i></span> Shell</h3>
+            <h3><span class="h-ico"><svg class="i"><use href="#i-cmd"/></svg></span>Shell</h3>
             <span class="mono tag" id="shellCwd">—</span>
           </div>
           <div class="console shell-output mono" id="shellOutput" role="log" aria-live="polite"><div class="line muted">Jalankan perintah di server bot. Gunakan panah atas/bawah untuk riwayat.</div></div>
@@ -219,7 +288,7 @@
         <!-- FILE MANAGER -->
         <article class="card glass fm-card span-12 reveal" id="fmCard">
           <div class="card-head">
-            <h3><span class="dots"><i></i><i></i><i></i></span> File Manager</h3>
+            <h3><span class="h-ico"><svg class="i"><use href="#i-folder"/></svg></span>File Manager</h3>
             <div class="fm-head-actions">
               <span class="mono tag" id="fmSummary">memuat…</span>
               <button class="btn btn-ghost sm" id="fmFullscreen" type="button" title="Layar penuh (Esc untuk keluar)">Layar penuh</button>
@@ -282,7 +351,7 @@
         <!-- ALPHA TESTER — cyber WA group lab -->
         <article class="card glass span-12 reveal alpha-lab" id="alphaCard">
           <div class="card-head">
-            <h3>Alpha Lab // SEC</h3>
+            <h3><span class="h-ico"><svg class="i"><use href="#i-shield"/></svg></span>Alpha Lab // SEC</h3>
             <span class="mono tag">GRP · encrypted · ID0 Admin-Tester</span>
           </div>
           <div class="wa-group">
@@ -310,7 +379,7 @@
         <!-- COMMANDS -->
         <article class="card glass span-8 reveal">
           <div class="card-head">
-            <h3>Command <span class="mono muted" id="cmdCount"></span></h3>
+            <h3><span class="h-ico"><svg class="i"><use href="#i-cmd"/></svg></span>Command <span class="mono muted" id="cmdCount"></span></h3>
             <button class="btn btn-ghost sm" id="reloadBtn" type="button">Reload</button>
           </div>
           <div class="cmd-grid" id="cmdGrid"></div>
@@ -350,7 +419,7 @@
 
     <div id="toast" class="toast mono" role="status"></div>
     <script src="./vendor/codemirror/codemirror.bundle.js?v=1" defer></script>
-    <script src="./app.js?v=2b" defer></script>
+    <script src="./app.js?v=3" defer></script>
     <script src="./file-manager.js?v=2" defer></script>
   </body>
 </html>
