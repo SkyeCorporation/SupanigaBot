@@ -1,6 +1,6 @@
-// ====================== PIXIV COOKIE ======================
-const PIXIV_COOKIE = "PHPSESSID=131203295_f2x2uEtrUrKp8KaqU3UAolsLlKClzc6S";
-// ==========================================================
+// Cookie Pixiv dibaca dari environment (PIXIV_COOKIE di panel hosting atau file .env).
+// Nilai boleh "PHPSESSID=xxxx" atau hanya isi PHPSESSID-nya.
+function cookieFromEnv() { return String(process.env.PIXIV_COOKIE || "").trim(); }
 
 const pin = require("./pin.js");
 const { ProxyAgent, fetch: undiciFetch } = require("undici");
@@ -13,25 +13,47 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const SELECTION_RE = /^\d{1,2}(\s*,\s*\d{1,2})*$/;
 const searches = new Map();
 
-// ====================== PROXY HARDCODED ======================
-const PROXY_URL = "http://ramylxhg:fgqixyhrzmzg@45.38.107.97:6014";
-// =============================================================
+// ====================== PROXY (opsional) ======================
+// Atur PIXIV_PROXY_URL (mis. http://user:pass@host:port; boleh beberapa, pisahkan koma).
+// Tanpa proxy bot langsung konek ke Pixiv. Bila proxy gagal (402/407/timeout/ditolak),
+// proxy itu dilewati selama PROXY_COOLDOWN_MS dan permintaan otomatis dicoba langsung.
+const PROXY_COOLDOWN_MS = 10 * 60 * 1000;
+const proxies = String(process.env.PIXIV_PROXY_URL || "")
+ .split(/[,\s]+/)
+ .map((u) => u.trim())
+ .filter(Boolean)
+ .map((url) => {
+ try { return { url, agent: new ProxyAgent(url), downUntil: 0 }; }
+ catch (e) { console.error("[pixiv] PIXIV_PROXY_URL tidak valid:", e.message); return null; }
+ })
+ .filter(Boolean);
+if (proxies.length) console.log("[pixiv] Proxy dari PIXIV_PROXY_URL: " + proxies.length);
+else console.log("[pixiv] Tanpa proxy (koneksi langsung)");
 
-let proxyAgent = null;
-try {
- proxyAgent = new ProxyAgent(PROXY_URL);
- console.log("[pixiv] Proxy aktif (hardcoded)");
-} catch (e) {
- console.error("[pixiv] Gagal membuat proxy agent:", e.message);
+function proxyFailure(error) {
+ const text = [error?.message, error?.cause?.message, error?.cause?.cause?.message, error?.cause?.code, error?.code].join(" ");
+ return /Proxy response|HTTP Tunneling|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENOTFOUND|UND_ERR_(ABORTED|CONNECT|SOCKET)|AbortError|timeout|fetch failed/i.test(text);
 }
 
 async function doFetch(url, options = {}) {
- const opts = { ...options };
- if (proxyAgent) {
- opts.dispatcher = proxyAgent;
- return undiciFetch(url, opts);
+ const now = Date.now();
+ for (const proxy of proxies) {
+ if (proxy.downUntil > now) continue;
+ try {
+ const response = await undiciFetch(url, { ...options, dispatcher: proxy.agent });
+ if (response.status === 402 || response.status === 407) {
+ proxy.downUntil = Date.now() + PROXY_COOLDOWN_MS;
+ console.warn("[pixiv] Proxy ditolak (HTTP " + response.status + "), dilewati 10 menit.");
+ continue;
  }
- return fetch(url, opts);
+ return response;
+ } catch (error) {
+ if (!proxyFailure(error)) throw error;
+ proxy.downUntil = Date.now() + PROXY_COOLDOWN_MS;
+ console.warn("[pixiv] Proxy gagal (" + (error?.cause?.message || error?.message) + "), dilewati 10 menit → koneksi langsung.");
+ }
+ }
+ return fetch(url, options);
 }
 
 function keyFor(chatJid, senderNumber) {
@@ -62,7 +84,7 @@ function parseSelection(text) {
 }
 
 function getCookie() {
- const raw = String(PIXIV_COOKIE || "").trim();
+ const raw = cookieFromEnv();
  if (!raw) return "";
  return raw.includes("=") ? raw : "PHPSESSID=" + raw;
 }
@@ -319,7 +341,7 @@ module.exports = {
 
  onStart: async function (ctx) {
  try {
- console.log("[pixiv] onStart | Proxy: Hardcoded");
+ console.log("[pixiv] onStart | Proxy: " + (proxies.some((x) => x.downUntil <= Date.now()) ? "aktif" : "tidak dipakai"));
 
  const { api, event, args, prefix } = ctx;
 
@@ -348,7 +370,7 @@ module.exports = {
  }
 
  if (adult && !getCookie()) {
- return api.reply("Mode -r18 butuh cookie. Pastikan PIXIV_COOKIE di baris 1 sudah diisi dengan benar.");
+ return api.reply("Mode -r18 butuh cookie. Isi PIXIV_COOKIE (PHPSESSID akun Pixiv) di panel hosting atau file .env, lalu restart bot.");
  }
 
  const id = workId(keyword);
