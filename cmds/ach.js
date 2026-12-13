@@ -4,6 +4,7 @@
  */
 const { loadAchievements, getAchievement, starPath } = require("./lib/achievements");
 const { fantasyStarRow } = require("./lib/fantasyStar");
+const { platinumDefs, platinumBack, platinumFront } = require("./lib/platinumFx");
 const { svgToPng, esc, fontSafe, FONTS } = require("./lib/render");
 const { svgIcon } = require("./lib/card-icons");
 
@@ -34,7 +35,9 @@ function renderOwnedPage({ owned, page, totalPages, equipped, userID, userName, 
     const isEquipped = equipped === ach.id;
     const name = fontSafe(ach.name, 24, ach.id);
 
-    body += `<rect x="${x}" y="${y}" width="${cardW}" height="${cardH}" rx="22" fill="#ffffff" fill-opacity="${isEquipped ? 0.06 : 0.035}" stroke="${isEquipped ? "#5eead4" : color}" stroke-opacity="${isEquipped ? 0.65 : 0.24}" stroke-width="${isEquipped ? 2 : 1}"/>`;
+    const platinum = Number(ach.stars) >= 5;
+    if (platinum) body += platinumBack(x, y, cardW, cardH, 22);
+    else body += `<rect x="${x}" y="${y}" width="${cardW}" height="${cardH}" rx="22" fill="#ffffff" fill-opacity="${isEquipped ? 0.06 : 0.035}" stroke="${isEquipped ? "#5eead4" : color}" stroke-opacity="${isEquipped ? 0.65 : 0.24}" stroke-width="${isEquipped ? 2 : 1}"/>`;
     body += `<path d="M${x} ${y + 22}a22 22 0 0 1 22-22h86" fill="none" stroke="${isEquipped ? "#5eead4" : color}" stroke-width="2.5"/>`;
     body += `<rect x="${x + 20}" y="${y + 22}" width="52" height="52" rx="15" fill="${color}" fill-opacity="0.1"/>`;
     body += svgIcon("trophy", x + 32, y + 34, 28, color);
@@ -51,6 +54,7 @@ function renderOwnedPage({ owned, page, totalPages, equipped, userID, userName, 
     body += `<path d="M${x + 22} ${y + 132}H${x + cardW - 22}" stroke="#ffffff" stroke-opacity="0.07"/>`;
     body += cardStars(ach.stars || 1, x + 30, y + 162, color);
     body += `<text x="${x + 154}" y="${y + 167}" font-family="${FONTS.mono}" font-size="11" fill="#738da2" letter-spacing="1.5">RARITY ${ach.stars || 1}/5 · ${esc(String(ach.rarity || "").toUpperCase())}</text>`;
+    if (platinum) body += platinumFront(x, y, cardW, cardH, 22, `l${index}`);
     body += `<text x="${x + cardW - 22}" y="${y + 167}" text-anchor="end" font-family="${FONTS.mono}" font-size="11" fill="${isEquipped ? "#5eead4" : "#607b90"}">${isEquipped ? "ON PROFILE" : "COLLECTED"}</text>`;
   });
 
@@ -70,6 +74,7 @@ function renderOwnedPage({ owned, page, totalPages, equipped, userID, userName, 
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22d3ee"/><stop offset="0.55" stop-color="#60a5fa"/><stop offset="1" stop-color="#fbbf24"/></linearGradient>
     <radialGradient id="halo"><stop offset="0" stop-color="#38bdf8" stop-opacity="0.13"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0"/></radialGradient>
     <pattern id="grid" width="52" height="52" patternUnits="userSpaceOnUse"><path d="M52 0H0V52" fill="none" stroke="#d7e8f7" stroke-opacity="0.022"/></pattern>
+    ${platinumDefs()}
   </defs>
   <rect width="${W}" height="${H}" fill="url(#bg)"/><rect width="${W}" height="${H}" fill="url(#grid)"/>
   <circle cx="1060" cy="40" r="330" fill="url(#halo)"/>
