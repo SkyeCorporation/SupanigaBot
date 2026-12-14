@@ -57,7 +57,8 @@ module.exports = {
       if (mode === "status" || (pr.running && mode !== "start")) {
         const lines = ["*Status Data Arknights*"];
         lines.push(info ? `Katalog lokal : ${info.total} kartu, ${info.images} gambar (sinkron ${info.syncedAt.slice(0, 16).replace("T", " ")} UTC)` : "Katalog lokal : belum ada (pull memakai API)");
-        if (pr.running) lines.push(`Sinkron berjalan: ${pr.phase === "data" ? `mengambil data (${pr.done} kartu)` : `mengunduh gambar ${pr.done}/${pr.total}, gagal ${pr.failed}`}`);
+        if (pr.running) lines.push(`Sinkron berjalan: ${pr.phase === "data" ? `mengambil data (${pr.done} kartu)` : `mengunduh gambar ${pr.done}/${pr.total} (berhasil ${pr.ok}, gagal ${pr.failed})`}`);
+        if (pr.failed && pr.lastError) lines.push(`Error terakhir : ${pr.lastError.slice(0, 160)}`);
         return bot.reply(lines.join("\n"));
       }
       await bot.reply("Sinkronisasi dimulai: mengambil seluruh data dan gambar Arknights ke server. Proses berjalan di latar belakang, cek dengan " + prefix + "arkn sync status");
