@@ -86,7 +86,7 @@ function frame(W, H, accent, header, sub, chip) {
 }
 
 /** Satu kartu (hasil pull): poster potret, gambar karakter memenuhi kartu seperti kartu gacha. */
-async function renderPull(card, { balance, cost } = {}) {
+async function renderPull(card, { balance, cost, owner } = {}) {
   const W = 800, H = 1200, R = 46;
   const st = starOf(card.star);
   const c = st.c;
@@ -100,6 +100,8 @@ async function renderPull(card, { balance, cost } = {}) {
   const corner = (x, y, sx, sy) => `<path d="M${x} ${y + sy * 54}V${y + sy * 14}Q${x} ${y} ${x + sx * 14} ${y}H${x + sx * 54}" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round"/>`;
   const stat = (x, w, label, value, ic, col) =>
     `${icon(ic, x + w / 2 - 12, 984, 24, col, { sw: 1.8 })}${T(x + w / 2, 1038, value, { size: value.length > 9 ? 26 : 34, weight: 700, anchor: "middle" })}${T(x + w / 2, 1064, label, { size: 11, font: FONTS.code, anchor: "middle", fill: "#9fb4c6", ls: 2 })}`;
+  const pillText = `${card.star} STAR  ${st.label}`;
+  const pillW = 78 + pillText.length * 14.5;
   const idW = 60 + String(card.id).length * 14;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
   <defs>
@@ -123,7 +125,7 @@ async function renderPull(card, { balance, cost } = {}) {
   <rect x="16" y="16" width="${W - 32}" height="${H - 32}" rx="${R - 14}" fill="none" stroke="${c}" stroke-opacity="0.3" stroke-width="1.5"/>
   ${corner(34, 34, 1, 1)}${corner(W - 34, 34, -1, 1)}${corner(34, H - 34, 1, -1)}${corner(W - 34, H - 34, -1, -1)}
 
-  <rect x="52" y="56" width="${st.label.length * 15 + 112}" height="46" rx="23" fill="#04070e" fill-opacity="0.72" stroke="${c}" stroke-opacity="0.8" stroke-width="1.6"/>
+  <rect x="52" y="56" width="${pillW}" height="46" rx="23" fill="#04070e" fill-opacity="0.72" stroke="${c}" stroke-opacity="0.8" stroke-width="1.6"/>
   ${fantasyStar(80, 79, 11, { tint: c })}
   ${T(102, 86, `${card.star} STAR  ${st.label}`, { size: 17, weight: 700, fill: c, ls: 2.5 })}
   <rect x="${W - 52 - idW}" y="56" width="${idW}" height="46" rx="23" fill="#04070e" fill-opacity="0.72" stroke="#fff" stroke-opacity="0.25"/>
@@ -132,6 +134,7 @@ async function renderPull(card, { balance, cost } = {}) {
   ${T(60, 800, "NEW OPERATOR RECRUITED", { size: 14, font: FONTS.code, fill: c, ls: 5 })}
   ${T(56, 880, clip(card.name, 690, nameSize, 0.56), { size: nameSize, weight: 700, ls: 0.5 })}
   ${stars(72, 930, Number(card.star) || 1, c, 13, 38)}
+  ${owner ? `${icon("user", W - 60 - (`Didapatkan oleh ${clip(owner, 330, 16, 0.6)}`.length * 8.1) - 30, 915, 22, "#cfdbe8", { sw: 1.8 })}${T(W - 60, 933, `Didapatkan oleh ${clip(owner, 330, 16, 0.6)}`, { size: 16, weight: 600, anchor: "end", fill: "#cfdbe8" })}` : ""}
   <path d="M60 962H${W - 60}" stroke="${c}" stroke-opacity="0.5" stroke-width="1.5"/>
 
   ${stat(52, 232, "SELL VALUE", money(card.price), "coin", "#fbbf24")}

@@ -75,7 +75,7 @@ module.exports = {
         if (e.code === "INSUFFICIENT_FUNDS") return bot.reply("Saldo tidak cukup.");
         throw e;
       }
-      const image = await renderPull(card, { balance: after.money, cost: PULL_COST });
+      const image = await renderPull(card, { balance: after.money, cost: PULL_COST, owner: after.nama || event.pushName || "User" });
       return bot.reply({ image });
     }
 
@@ -107,6 +107,7 @@ module.exports = {
       const value = cards.reduce((s, c) => s + c.price, 0);
       const caption = [
         "*Hasil Bulk Pull*",
+        `Didapatkan oleh: ${after.nama || "User"}`,
         `Jumlah kartu   : ${cards.length}`,
         `Total biaya    : ${money(paid)}`,
         `Nilai jual     : ${money(value)}`,
