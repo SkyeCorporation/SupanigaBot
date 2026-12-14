@@ -85,13 +85,40 @@ let running = null;
 const state = { phase: "idle", done: 0, total: 0, failed: 0, ok: 0, lastError: "" };
 const progress = () => ({ ...state, running: !!running });
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Unduh satu gambar dengan percobaan ulang + jeda bertahap (GitHub raw membatasi laju). */
+async function downloadImage(url, file) {
+  let lastErr;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
+      if (res.status === 429 || res.status >= 500) {
+        lastErr = new Error(`HTTP ${res.status}`);
+        await sleep(Math.min(Number(res.headers?.get?.("retry-after")) * 1000 || 1500 * 2 ** attempt, 15000));
+        continue;
+      }
+      if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { final: true });
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length < 100) throw Object.assign(new Error("file kosong"), { final: true });
+      await fs.promises.writeFile(file, buf);
+      return;
+    } catch (e) {
+      lastErr = e;
+      if (e.final) break;
+      await sleep(1000 * 2 ** attempt);
+    }
+  }
+  throw lastErr;
+}
+
 /** Unduh seluruh katalog (semua bintang, semua halaman) lalu semua gambar. */
 function sync({ onPhase } = {}) {
   if (running) return running;
   running = (async () => {
     try {
       fs.mkdirSync(IMG_DIR, { recursive: true });
-      state.phase = "data"; state.done = 0; state.total = 0; state.failed = 0; state.ok = 0; state.lastError = ""; state.ok = 0; state.lastError = "";
+      state.phase = "data"; state.done = 0; state.total = 0; state.failed = 0; state.ok = 0; state.lastError = "";
       const seen = new Map();
       for (let star = 1; star <= 6; star++) {
         for (let page = 1; page <= 300; page++) {
@@ -114,26 +141,6 @@ function sync({ onPhase } = {}) {
       state.phase = "images"; state.total = cards.length; state.done = 0; state.ok = 0;
       let idx = 0;
       let saved = 0;
-      const download = async (url) => {
-        let err;
-        for (let attempt = 0; attempt < 4; attempt++) {
-          try {
-            const res = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
-            if (res.status === 429 || res.status >= 500) {
-              err = new Error(`HTTP ${res.status}`);
-              const wait = Number(res.headers.get("retry-after")) * 1000 || 1500 * (attempt + 1) ** 2;
-              await new Promise((r) => setTimeout(r, Math.min(wait, 20000)));
-              continue;
-            }
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            return Buffer.from(await res.arrayBuffer());
-          } catch (e) {
-            err = e;
-            await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
-          }
-        }
-        throw err;
-      };
       const worker = async () => {
         while (idx < cards.length) {
           const card = cards[idx++];
@@ -142,7 +149,6 @@ function sync({ onPhase } = {}) {
               const file = imgFile(card.image);
               if (!fs.existsSync(file) || fs.statSync(file).size < 100) await downloadImage(card.image, file);
               saved++;
-              state.ok++;
               state.ok++;
             }
           } catch (e) {
