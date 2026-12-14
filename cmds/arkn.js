@@ -41,15 +41,22 @@ module.exports = {
     const nomor = event.senderNumber;
     const p = `${prefix}arkn`;
     // Kirim kartu; kalau upload media ke WhatsApp gagal, ulangi dengan gambar lebih kecil (skala 1).
-    const sendCard = async (build, caption) => {
+    const sendCard = async (build, caption, fallbackText) => {
+      let image;
       try {
-        const image = await build(2);
+        image = await build(2);
         return await bot.reply(caption ? { image, caption } : { image });
       } catch (e) {
         if (!/upload|media|timeout|ECONN|socket/i.test(String(e?.message || e))) throw e;
-        console.warn(`[arkn] kirim gambar gagal (${e.message}); ulang dengan ukuran lebih kecil`);
-        const image = await build(1);
-        return bot.reply(caption ? { image, caption } : { image });
+        console.warn(`[arkn] kirim gambar gagal (${e.message}, ${image ? Math.round(image.length / 1024) : "?"} KB); ulang dengan ukuran lebih kecil`);
+      }
+      try {
+        image = await build(1);
+        return await bot.reply(caption ? { image, caption } : { image });
+      } catch (e) {
+        console.warn(`[arkn] kirim ulang gagal (${e.message}, ${image ? Math.round(image.length / 1024) : "?"} KB)`);
+        if (!fallbackText) throw e;
+        return bot.reply(`${fallbackText}\n\nGambar kartu gagal dikirim (upload ke WhatsApp bermasalah). Hasilnya tetap tersimpan.`);
       }
     };
     const help = () =>
@@ -102,7 +109,8 @@ module.exports = {
         if (e.code === "INSUFFICIENT_FUNDS") return bot.reply("Saldo tidak cukup.");
         throw e;
       }
-      return sendCard((maxScale) => renderPull(card, { balance: after.money, cost: PULL_COST, owner: after.nama || event.pushName || "User", maxScale }));
+      return sendCard((maxScale) => renderPull(card, { balance: after.money, cost: PULL_COST, owner: after.nama || event.pushName || "User", maxScale }), null,
+        `*Hasil Pull*\n*Kartu:* ${card.name} (ID ${card.id})\n*Bintang:* ${card.star}\n*Nilai jual:* ${money(card.price)}\n*Sisa saldo:* ${money(after.money)}`);
     }
 
     if (sub === "bulk") {
@@ -142,7 +150,7 @@ module.exports = {
         `*Sisa saldo:* ${money(after.money)}`,
         `Seluruh kartu tersimpan di inventory. Gunakan ${p} inv untuk melihat koleksi.`,
       ].join("\n");
-      return sendCard(build, caption);
+      return sendCard(build, caption, caption);
     }
 
     if (sub === "inv" || sub === "inventory") {
@@ -165,7 +173,7 @@ module.exports = {
           footLeft: items.length ? `Jual: ${p} sell <ID> / Kunci: ${p} lock <ID>${pages > 1 ? ` / Halaman: ${p} inv <n>` : ""}` : "",
         },
       );
-      return sendCard(build);
+      return sendCard(build, null, [`*Inventory*`, `*Total kartu:* ${total}`, `*Jenis:* ${items.length}`, `*Nilai:* ${money(value)}`, ...slice.map((c) => `- ${c.name} (ID ${c.cardId}, ${c.star} bintang) x${c.qty}${c.locked ? " [terkunci]" : ""}`)].join("\n"));
     }
 
     if (sub === "show") {
