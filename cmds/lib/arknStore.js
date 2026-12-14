@@ -113,53 +113,110 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const isImg = (b) => b && b.length > 200 && ((b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) || (b[0] === 0xff && b[1] === 0xd8));
 
 const pending = new Map();
+const https = require("node:https");
+
+/** Unduh streaming ke file .part TANPA batas waktu (boleh sangat lama), ikuti redirect. */
+function streamToFile(url, dest, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } }, (res) => {
+      const code = res.statusCode || 0;
+      if (code >= 300 && code < 400 && res.headers.location && redirects < 6) {
+        res.resume();
+        return streamToFile(new URL(res.headers.location, url).toString(), dest, redirects + 1).then(resolve, reject);
+      }
+      if (code !== 200) {
+        res.resume();
+        return reject(Object.assign(new Error(`HTTP ${code}`), { retry: code === 429 || code >= 500, wait: Number(res.headers["retry-after"]) * 1000 || 0 }));
+      }
+      const out = fs.createWriteStream(dest);
+      res.pipe(out);
+      out.on("finish", () => out.close(() => resolve()));
+      out.on("error", reject);
+      res.on("error", (e) => reject(Object.assign(e, { retry: true })));
+      res.on("aborted", () => reject(Object.assign(new Error("koneksi terputus"), { retry: true })));
+    });
+    req.on("error", (e) => reject(Object.assign(e, { retry: true })));
+  });
+}
+
 /**
- * Ambil gambar dari GitHub TANPA batas waktu (menunggu sampai selesai). Gagal jaringan/429/5xx dicoba ulang
- * dengan jeda bertahap. Hasil disimpan permanen di folder bot (gachaData/arkn/characters).
+ * Ambil gambar dari GitHub tanpa timeout. Gagal jaringan/429/5xx diulang (sampai 8x, jeda bertahap).
+ * Hasil disimpan permanen di gachaData/arkn/characters.
  */
 function downloadImage(url) {
   const file = imgFile(url);
   if (pending.has(file)) return pending.get(file);
   const job = (async () => {
+    await fs.promises.mkdir(IMG_DIR, { recursive: true });
+    const tmp = `${file}.part`;
     let lastErr;
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < 8; attempt++) {
       try {
-        const res = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
-        if (res.status === 429 || res.status >= 500) {
-          lastErr = new Error(`HTTP ${res.status}`);
-          await sleep(Math.min(Number(res.headers?.get?.("retry-after")) * 1000 || 1500 * 2 ** attempt, 20000));
-          continue;
-        }
-        if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { final: true });
-        const buf = Buffer.from(await res.arrayBuffer());
-        if (!isImg(buf)) throw Object.assign(new Error("bukan file gambar PNG/JPEG"), { final: true });
-        await fs.promises.mkdir(IMG_DIR, { recursive: true });
-        const tmp = `${file}.part`;
-        await fs.promises.writeFile(tmp, buf);
+        await streamToFile(url, tmp);
+        const buf = await fs.promises.readFile(tmp);
+        if (!isImg(buf)) throw Object.assign(new Error("bukan file gambar PNG/JPEG"), { retry: false });
         await fs.promises.rename(tmp, file);
         return buf;
       } catch (e) {
         lastErr = e;
-        if (e.final) break;
-        await sleep(Math.min(1000 * 2 ** attempt, 15000));
+        fs.promises.unlink(tmp).catch(() => {});
+        if (e.retry === false || (e.retry !== true && !e.code)) break;
+        await sleep(Math.min(e.wait || 1000 * 2 ** attempt, 20000));
       }
     }
-    throw new Error(lastErr?.cause?.code || lastErr?.message || String(lastErr));
+    throw new Error(lastErr?.code || lastErr?.message || String(lastErr));
   })().finally(() => pending.delete(file));
   pending.set(file, job);
   return job;
 }
 
-/** Baca gambar dari folder bot; kalau belum ada, unduh dari GitHub lalu simpan. */
-async function getImage(url) {
+const THUMB_DIR = path.join(ASSET_ROOT, "thumbs");
+const pngSize = (b) => (b[0] === 0x89 && b.length > 24 ? { w: b.readUInt32BE(16), h: b.readUInt32BE(20) } : null);
+const thumbJobs = new Map();
+
+/** Perkecil PNG besar sekali saja (pakai resvg, tanpa sharp) dan simpan di gachaData/arkn/thumbs. */
+async function thumbOf(url, buf, maxSide) {
+  const size = pngSize(buf);
+  if (!size || Math.max(size.w, size.h) <= maxSide) return buf;
+  const file = path.join(THUMB_DIR, `${maxSide}_${fileNameOf(url)}`);
+  try {
+    const t = await fs.promises.readFile(file);
+    if (isImg(t)) return t;
+  } catch {}
+  if (thumbJobs.has(file)) return thumbJobs.get(file);
+  const job = (async () => {
+    try {
+      const k = maxSide / Math.max(size.w, size.h);
+      const tw = Math.max(1, Math.round(size.w * k)), th = Math.max(1, Math.round(size.h * k));
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${th}"><image href="data:image/png;base64,${buf.toString("base64")}" width="${tw}" height="${th}"/></svg>`;
+      const out = require("./render").svgToPng(svg);
+      if (!isImg(out) || out.length < 1500) throw new Error("hasil thumbnail kosong");
+      await fs.promises.mkdir(THUMB_DIR, { recursive: true });
+      await fs.promises.writeFile(file, out);
+      return out;
+    } catch (e) {
+      console.warn(`[arkn] thumbnail gagal (${fileNameOf(url)}): ${e.message}; pakai gambar asli`);
+      return buf;
+    } finally {
+      thumbJobs.delete(file);
+    }
+  })();
+  thumbJobs.set(file, job);
+  return job;
+}
+
+/** Baca gambar dari folder bot (atau unduh dari GitHub), lalu perkecil bila lebih besar dari maxSide. */
+async function getImage(url, { maxSide = 0 } = {}) {
+  let buf = null;
   const local = localAsset(url);
   if (local) {
     try {
-      const buf = await fs.promises.readFile(local);
-      if (isImg(buf)) return buf;
+      const b = await fs.promises.readFile(local);
+      if (isImg(b)) buf = b;
     } catch {}
   }
-  return downloadImage(url);
+  if (!buf) buf = await downloadImage(url);
+  return maxSide ? thumbOf(url, buf, maxSide) : buf;
 }
 
 /** Unduh seluruh katalog (semua bintang, semua halaman) lalu semua gambar. */

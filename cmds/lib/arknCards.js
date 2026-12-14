@@ -47,10 +47,10 @@ async function pool(items, limit, fn) {
 }
 
 /** Gambar karakter: dari folder bot, kalau belum ada diunduh dari GitHub (tanpa timeout) lalu disimpan. */
-async function loadArt(card) {
+async function loadArt(card, maxSide = 0) {
   if (!card?.image) return null;
   try {
-    const buf = await getImage(card.image);
+    const buf = await getImage(card.image, { maxSide });
     return `data:image/${buf[0] === 0xff ? "jpeg" : "png"};base64,${buf.toString("base64")}`;
   } catch (e) {
     console.warn(`[arkn] gambar gagal untuk ${card.id} (${card.image}): ${e.message}`);
@@ -104,7 +104,7 @@ async function renderPull(card, { balance, cost, owner } = {}) {
   const W = 800, H = 1200, R = 46;
   const st = starOf(card.star);
   const c = st.c;
-  const uri = await loadArt(card);
+  const uri = await loadArt(card, 1700);
   const nameSize = card.name.length > 18 ? 46 : card.name.length > 12 ? 58 : 72;
   const rays = Array.from({ length: 16 }, (_, i) => {
     const a1 = (i * 22.5 - 4) * Math.PI / 180, a2 = (i * 22.5 + 4) * Math.PI / 180;
@@ -171,7 +171,7 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
   const W = MX * 2 + cols * TW + (cols - 1) * GAP;
   const top = 128;
   const H = top + rows * TH + (rows - 1) * GAP + 96;
-  const uris = await pool(cards, 4, (c) => loadArt(c));
+  const uris = await pool(cards, 4, (c) => loadArt(c, 760));
   const tiles = cards.map((c, i) => {
     const st = starOf(c.star);
     const x = MX + (i % cols) * (TW + GAP);
