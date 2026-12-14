@@ -68,8 +68,8 @@ async function loadArt(url, w, h) {
     let buf = await fetchRaw(url);
     const sharp = getSharp();
     if (sharp) {
-      buf = await sharp(buf).resize(w, h, { fit: "cover", position: "top" }).webp({ quality: 92 }).toBuffer();
-      return `data:image/webp;base64,${buf.toString("base64")}`;
+      buf = await sharp(buf).resize(w, h, { fit: "cover", position: "top" }).png({ compressionLevel: 6 }).toBuffer();
+      return `data:image/png;base64,${buf.toString("base64")}`;
     }
     return `data:image/png;base64,${buf.toString("base64")}`;
   } catch {
