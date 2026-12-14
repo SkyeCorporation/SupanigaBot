@@ -53,33 +53,18 @@ function fetchRaw(url) {
   return job;
 }
 
-let sharpMod;
-function getSharp() {
-  if (sharpMod === undefined) {
-    try { sharpMod = require("sharp"); } catch { sharpMod = null; }
-  }
-  return sharpMod;
-}
-
 const { BASE } = require("./arknStore");
 /** Alamat gambar cadangan dari API situs (dipakai kalau GitHub raw gagal/tidak terjangkau dari host). */
 const apiImageUrl = (c) => (c?.name ? `${BASE}/api/image?${encodeURIComponent(`${c.name} ${c.type || "original"}`).replace(/%20/g, "+")}` : null);
 
-/** Baca gambar kartu (disk > URL utama > API cadangan), kecilkan dengan sharp bila bisa, kembalikan data URI. */
+/** Baca gambar kartu (disk > URL utama > API cadangan) apa adanya, kembalikan data URI. */
 async function loadArt(card, w, h) {
   const urls = [card?.image, apiImageUrl(card)].filter(Boolean);
   for (const url of urls) {
     try {
-      let buf = await fetchRaw(url);
-      const sharp = getSharp();
-      if (sharp) {
-        try {
-          buf = await sharp(buf).resize(w, h, { fit: "cover", position: "top" }).png({ compressionLevel: 6 }).toBuffer();
-        } catch (e) {
-          console.warn("[arkn] sharp gagal, pakai gambar asli:", e.message);
-        }
-      }
-      return `data:image/png;base64,${buf.toString("base64")}`;
+      const buf = await fetchRaw(url);
+      const jpeg = buf[0] === 0xff && buf[1] === 0xd8;
+      return `data:image/${jpeg ? "jpeg" : "png"};base64,${buf.toString("base64")}`;
     } catch (e) {
       console.warn(`[arkn] gambar gagal (${url}):`, e.message);
     }
@@ -88,16 +73,9 @@ async function loadArt(card, w, h) {
 }
 
 const SCALE = 2;
-/** SVG -> gambar HD (2x). Dengan sharp: JPEG kualitas tinggi (jauh lebih kecil dari PNG, cepat terkirim). */
+/** SVG -> PNG HD (2x), tanpa sharp. */
 async function toImage(svg) {
-  const png = svgToPng(svg, { scale: SCALE });
-  const sharp = getSharp();
-  if (!sharp) return png;
-  try {
-    return await sharp(png).jpeg({ quality: 92, chromaSubsampling: "4:4:4", mozjpeg: false }).toBuffer();
-  } catch {
-    return png;
-  }
+  return svgToPng(svg, { scale: SCALE });
 }
 
 const stars = (cx, cy, count, color, size = 9, gap = 22, total = 6) =>
