@@ -32,16 +32,13 @@ const clip = (text, maxW, size, em = 0.58) => {
 };
 
 const fs = require("node:fs");
-const path = require("node:path");
-const crypto = require("node:crypto");
-const CACHE_DIR = path.join(__dirname, "..", "..", "database", "cache", "arkn");
+const { imgFile, IMG_DIR } = require("./arknStore");
 const inflight = new Map();
 
-/** Ambil gambar mentah: cache disk dulu, baru unduh (lalu simpan). Permintaan sama digabung. */
+/** Ambil gambar mentah: file lokal hasil .arkn sync dulu, kalau belum ada baru unduh (dan simpan). */
 function fetchRaw(url) {
-  const key = crypto.createHash("sha1").update(url).digest("hex");
-  const file = path.join(CACHE_DIR, `${key}.bin`);
-  if (inflight.has(key)) return inflight.get(key);
+  const file = imgFile(url);
+  if (inflight.has(file)) return inflight.get(file);
   const job = (async () => {
     try {
       return await fs.promises.readFile(file);
@@ -49,10 +46,10 @@ function fetchRaw(url) {
     const res = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
     if (!res.ok) throw new Error(`img ${res.status}`);
     const buf = Buffer.from(await res.arrayBuffer());
-    fs.promises.mkdir(CACHE_DIR, { recursive: true }).then(() => fs.promises.writeFile(file, buf)).catch(() => {});
+    fs.promises.mkdir(IMG_DIR, { recursive: true }).then(() => fs.promises.writeFile(file, buf)).catch(() => {});
     return buf;
-  })().finally(() => inflight.delete(key));
-  inflight.set(key, job);
+  })().finally(() => inflight.delete(file));
+  inflight.set(file, job);
   return job;
 }
 

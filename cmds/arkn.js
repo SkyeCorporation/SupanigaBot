@@ -1,41 +1,26 @@
 const { renderPull, renderGrid, money } = require("./lib/arknCards");
 
-const BASE = process.env.ARKN_API_BASE || "https://supaniga-streamdata.lovable.app";
+const store = require("./lib/arknStore");
+
 const PULL_COST = Number(process.env.ARKN_PULL_COST) || 12;
 const MAX_BULK = 10;
 const PAGE_SIZE = 10;
 
-async function api(path) {
-  const res = await fetch(`${BASE}${path}`, { signal: AbortSignal.timeout(25000), headers: { accept: "application/json", "user-agent": "SupanigaMX" } });
-  if (!res.ok) throw new Error(`API Arknights error (${res.status})`);
-  return res.json();
-}
-
-function norm(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  const id = raw.id ?? raw.card_id;
-  if (id == null) return null;
-  const rv = raw.rarity_value ?? parseFloat(raw.rarity);
-  return {
-    id: String(id),
-    charId: raw.char_id || null,
-    name: String(raw.name || "Unknown"),
-    star: Number(raw.star) || 1,
-    type: raw.type || "original",
-    price: Number(raw.price) || 0,
-    rarity: Number.isFinite(rv) ? rv : null,
-    image: raw.image || null,
-  };
-}
-
-function list(json) {
-  if (Array.isArray(json)) return json;
-  for (const k of ["characters", "results", "data", "items", "cards"]) {
-    if (Array.isArray(json?.[k])) return json[k];
-  }
-  return [];
-}
+const norm = store.norm;
+const list = store.list;
+const api = (p) => store.apiGet(p);
 const single = (json) => norm(json?.character || json?.data || json?.result || json);
+
+/** Dari katalog lokal bila ada (cepat), kalau tidak dari API. */
+async function drawCards(count) {
+  const local = store.pickLocal(count);
+  if (local) return local;
+  if (count === 1) {
+    const card = single(await api("/api/gachaPull"));
+    return card ? [card] : [];
+  }
+  return list(await api(`/api/bulk?count=${count}`)).map(norm).filter(Boolean).slice(0, count);
+}
 
 module.exports = {
   config: {
@@ -48,7 +33,7 @@ module.exports = {
     price: 0,
     role: 0,
   },
-  async onStart({ api: bot, args, event, usersData, prefix }) {
+  async onStart({ api: bot, args, event, usersData, prefix, role }) {
     const sub = String(args[0] || "").toLowerCase();
     const nomor = event.senderNumber;
     const help = () =>
@@ -59,14 +44,34 @@ module.exports = {
           `${prefix}arkn bulk <1-${MAX_BULK}>  - tarik banyak (${money(PULL_COST)} per kartu)`,
           `${prefix}arkn inv [halaman]  - lihat inventory`,
           `${prefix}arkn sell <ID>  - jual 1 kartu sesuai ID`,
+          ...((role || 0) >= 3 ? [`${prefix}arkn sync  - unduh semua data dan gambar ke server`] : []),
         ].join("\n"),
       );
     if (!sub) return help();
 
+    if (sub === "sync") {
+      if ((role || 0) < 3) return bot.reply("Perintah sync hanya untuk owner bot.");
+      const mode = String(args[1] || "").toLowerCase();
+      const info = store.catalogInfo();
+      const pr = store.progress();
+      if (mode === "status" || (pr.running && mode !== "start")) {
+        const lines = ["*Status Data Arknights*"];
+        lines.push(info ? `Katalog lokal : ${info.total} kartu, ${info.images} gambar (sinkron ${info.syncedAt.slice(0, 16).replace("T", " ")} UTC)` : "Katalog lokal : belum ada (pull memakai API)");
+        if (pr.running) lines.push(`Sinkron berjalan: ${pr.phase === "data" ? `mengambil data (${pr.done} kartu)` : `mengunduh gambar ${pr.done}/${pr.total}, gagal ${pr.failed}`}`);
+        return bot.reply(lines.join("\n"));
+      }
+      await bot.reply("Sinkronisasi dimulai: mengambil seluruh data dan gambar Arknights ke server. Proses berjalan di latar belakang, cek dengan " + prefix + "arkn sync status");
+      store
+        .sync()
+        .then((r) => bot.reply(`*Sinkronisasi Selesai*\nTotal kartu : ${r.total}\nGambar tersimpan : ${r.images}\nGambar gagal : ${r.failed}\n\nPull dan bulk sekarang memakai data lokal.`))
+        .catch((e) => bot.reply(`Sinkronisasi gagal: ${e.message || e}`));
+      return;
+    }
+
     if (sub === "pull") {
       const user = await usersData.getOrCreate(nomor);
       if (Number(user.money) < PULL_COST) return bot.reply(`Saldo tidak cukup. Pull membutuhkan ${money(PULL_COST)}, saldo Anda ${money(user.money)}.`);
-      const card = single(await api("/api/gachaPull"));
+      const [card] = await drawCards(1);
       if (!card) throw new Error("Respons API tidak valid");
       let after;
       try {
@@ -86,7 +91,7 @@ module.exports = {
       const cost = PULL_COST * count;
       const user = await usersData.getOrCreate(nomor);
       if (Number(user.money) < cost) return bot.reply(`Saldo tidak cukup. ${count} pull membutuhkan ${money(cost)}, saldo Anda ${money(user.money)}.`);
-      const cards = list(await api(`/api/bulk?count=${count}`)).map(norm).filter(Boolean).slice(0, count);
+      const cards = await drawCards(count);
       if (!cards.length) throw new Error("Respons API tidak valid");
       const paid = PULL_COST * cards.length;
       let after;
