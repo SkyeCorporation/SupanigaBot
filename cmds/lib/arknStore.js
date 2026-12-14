@@ -12,6 +12,25 @@ const DIR = path.join(__dirname, "..", "..", "database", "arkn");
 const IMG_DIR = path.join(DIR, "img");
 const CATALOG = path.join(DIR, "catalog.json");
 
+const ASSET_ROOT = process.env.ARKN_ASSETS_DIR || path.join(__dirname, "..", "..", "gachaData", "arkn");
+
+/** Cari gambar di folder aset lokal (clone repo Arknight-Database), mis. gachaData/arkn/characters/char_212_ansel_1.png. */
+function localAsset(url) {
+  if (!url) return null;
+  let base = String(url).split("?")[0].split("/").pop();
+  const names = new Set([base]);
+  try { names.add(decodeURIComponent(base)); } catch {}
+  for (const dir of [path.join(ASSET_ROOT, "characters"), ASSET_ROOT]) {
+    for (const n of names) {
+      const f = path.join(dir, n);
+      try {
+        if (fs.statSync(f).size > 200) return f;
+      } catch {}
+    }
+  }
+  return null;
+}
+
 const imgFile = (url) => path.join(IMG_DIR, `${crypto.createHash("sha1").update(String(url)).digest("hex")}.bin`);
 
 async function apiGet(p) {
@@ -169,7 +188,7 @@ function sync({ onPhase } = {}) {
           try {
             if (card.image) {
               const file = imgFile(card.image);
-              if (!fs.existsSync(file) || fs.statSync(file).size < 100) await downloadImage(card, file);
+              if (!localAsset(card.image) && (!fs.existsSync(file) || fs.statSync(file).size < 100)) await downloadImage(card, file);
               saved++;
               state.ok++;
             }
@@ -197,4 +216,4 @@ function sync({ onPhase } = {}) {
   return running;
 }
 
-module.exports = { apiImageUrl, BASE, DIR, IMG_DIR, imgFile, apiGet, norm, list, loadCatalog, catalogInfo, pickLocal, sync, progress };
+module.exports = { ASSET_ROOT, localAsset, apiImageUrl, BASE, DIR, IMG_DIR, imgFile, apiGet, norm, list, loadCatalog, catalogInfo, pickLocal, sync, progress };

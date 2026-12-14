@@ -83,12 +83,20 @@ async function pool(items, limit, fn) {
   return out;
 }
 
-const { apiImageUrl } = require("./arknStore");
+const { apiImageUrl, localAsset } = require("./arknStore");
 /** Baca gambar kartu (disk > URL utama > API cadangan) apa adanya, kembalikan data URI. */
 async function loadArt(card, w, h) {
   const main = card?.image;
   const alt = apiImageUrl(card);
   const mime = (buf) => `data:image/${buf[0] === 0xff ? "jpeg" : "png"};base64,${buf.toString("base64")}`;
+  // 0) folder aset lokal (gachaData/arkn, clone repo gambar) paling utama.
+  try {
+    const f = localAsset(main);
+    if (f) {
+      const buf = await fs.promises.readFile(f);
+      if (isImage(buf)) return mime(buf);
+    }
+  } catch {}
   // 1) sudah ada di disk (hasil sync / cache)?
   for (const u of [main, alt].filter(Boolean)) {
     try {
