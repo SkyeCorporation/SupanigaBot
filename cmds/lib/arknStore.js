@@ -91,7 +91,7 @@ function sync({ onPhase } = {}) {
   running = (async () => {
     try {
       fs.mkdirSync(IMG_DIR, { recursive: true });
-      state.phase = "data"; state.done = 0; state.total = 0; state.failed = 0; state.ok = 0; state.lastError = "";
+      state.phase = "data"; state.done = 0; state.total = 0; state.failed = 0; state.ok = 0; state.lastError = ""; state.ok = 0; state.lastError = "";
       const seen = new Map();
       for (let star = 1; star <= 6; star++) {
         for (let page = 1; page <= 300; page++) {
@@ -140,8 +140,9 @@ function sync({ onPhase } = {}) {
           try {
             if (card.image) {
               const file = imgFile(card.image);
-              if (!fs.existsSync(file) || fs.statSync(file).size < 100) await fs.promises.writeFile(file, await download(card.image));
+              if (!fs.existsSync(file) || fs.statSync(file).size < 100) await downloadImage(card.image, file);
               saved++;
+              state.ok++;
               state.ok++;
             }
           } catch (e) {

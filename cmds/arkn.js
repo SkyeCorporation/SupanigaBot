@@ -64,7 +64,7 @@ module.exports = {
       await bot.reply("Sinkronisasi dimulai: mengambil seluruh data dan gambar Arknights ke server. Proses berjalan di latar belakang, cek dengan " + prefix + "arkn sync status");
       store
         .sync()
-        .then((r) => bot.reply(`*Sinkronisasi Selesai*\nTotal kartu : ${r.total}\nGambar tersimpan : ${r.images}\nGambar gagal : ${r.failed}\n\nPull dan bulk sekarang memakai data lokal.`))
+        .then((r) => bot.reply(`*Sinkronisasi Selesai*\nTotal kartu : ${r.total}\nGambar tersimpan : ${r.images}\nGambar gagal : ${r.failed}${store.progress().lastError ? `\\nGagal terakhir: ${store.progress().lastError}` : ""}\n\nPull dan bulk sekarang memakai data lokal.`))
         .catch((e) => bot.reply(`Sinkronisasi gagal: ${e.message || e}`));
       return;
     }
