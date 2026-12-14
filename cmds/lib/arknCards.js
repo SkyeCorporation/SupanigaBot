@@ -85,37 +85,64 @@ function frame(W, H, accent, header, sub, chip) {
   );
 }
 
-/** Satu kartu (hasil pull). */
+/** Satu kartu (hasil pull): poster potret, gambar karakter memenuhi kartu seperti kartu gacha. */
 async function renderPull(card, { balance, cost } = {}) {
-  const W = 1100, H = 660;
+  const W = 800, H = 1200, R = 46;
   const st = starOf(card.star);
-  const uri = await loadArt(card.image, 440, 520);
-  const sw = Math.min(40, 14 + String(card.name).length * 0.0);
-  const nameSize = card.name.length > 16 ? 38 : 50;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${defs(st.c)}
-  ${frame(W, H, st.c, "OPERATOR ACQUIRED", "ARKNIGHTS RECRUITMENT / SINGLE PULL", { w: 190, text: `PULL / ${card.id}` })}
-  <rect x="40" y="124" width="1020" height="440" rx="28" fill="#fff" fill-opacity="0.03" stroke="${st.c}" stroke-opacity="0.35"/>
-  <rect x="62" y="128" width="440" height="432" rx="22" fill="${st.c}" fill-opacity="0.05" filter="url(#blur)"/>
-  ${art(62, 138, 400, 412, 22, st.c, uri, "p")}
-  ${T(526, 178, `${st.label} / ${card.star} STAR`, { size: 13, font: FONTS.code, fill: st.c, ls: 3 })}
-  ${T(526, 238, clip(card.name, 500, nameSize, 0.52), { size: nameSize, weight: 700, ls: 0.5 })}
-  ${stars(540, 286, Number(card.star) || 1, st.c, 11, 30)}
-  <rect x="526" y="318" width="${Math.min(240, 70 + String(card.id).length * 13)}" height="34" rx="17" fill="${st.c}" fill-opacity="0.12" stroke="${st.c}" stroke-opacity="0.45"/>
-  ${icon("id", 538, 325, 20, st.c, { sw: 1.8 })}${T(566, 341, `ID ${card.id}`, { size: 15, font: FONTS.code, weight: 600, fill: st.c, ls: 1 })}
-  <rect x="${526 + Math.min(240, 70 + String(card.id).length * 13) + 12}" y="318" width="150" height="34" rx="17" fill="#fff" fill-opacity="0.05" stroke="#fff" stroke-opacity="0.16"/>
-  ${T(526 + Math.min(240, 70 + String(card.id).length * 13) + 87, 341, `TYPE ${card.type || "-"}`, { size: 14, font: FONTS.code, anchor: "middle", fill: "#cfdbe8", ls: 1 })}
-  ${[
-    { l: "SELL VALUE", v: money(card.price), i: "coin", c: "#fbbf24" },
-    { l: "DROP RATE", v: card.rarity != null ? `${card.rarity}%` : "-", i: "spark", c: "#5eead4" },
-    { l: "PULL COST", v: money(cost ?? 0), i: "bolt", c: "#a78bfa" },
-  ].map((k, i) => {
-    const x = 526 + i * 176;
-    return `<rect x="${x}" y="392" width="164" height="92" rx="18" fill="${k.c}" fill-opacity="0.07" stroke="${k.c}" stroke-opacity="0.35"/>${icon(k.i, x + 14, 406, 22, k.c, { sw: 1.8 })}${T(x + 44, 422, k.l, { size: 10.5, font: FONTS.code, fill: "#9fb4c6", ls: 1.6 })}${T(x + 14, 464, k.v, { size: k.v.length > 9 ? 22 : 28, weight: 700, font: FONTS.ui })}`;
-  }).join("")}
-  ${T(526, 530, "Tersimpan di inventory. Gunakan  .arkn inv  untuk melihat koleksi.", { size: 14, fill: "#8fa4ba" })}
-  <path d="M40 596H1060" stroke="#fff" stroke-opacity="0.09"/>
-  ${icon("coin", 40, 608, 22, "#fbbf24", { sw: 1.8 })}${T(72, 625, `Saldo ${money(balance)}`, { size: 15, font: FONTS.code, fill: "#cfdbe8" })}
-  ${T(1060, 625, "SUPANIGA MX / ARKNIGHTS", { size: 12, font: FONTS.code, anchor: "end", fill: "#6b8197", ls: 2 })}
+  const c = st.c;
+  const uri = await loadArt(card.image, 800, 1000);
+  const nameSize = card.name.length > 18 ? 46 : card.name.length > 12 ? 58 : 72;
+  const rays = Array.from({ length: 16 }, (_, i) => {
+    const a1 = (i * 22.5 - 4) * Math.PI / 180, a2 = (i * 22.5 + 4) * Math.PI / 180;
+    const cx = 400, cy = 470, L = 900;
+    return `<path d="M${cx} ${cy}L${(cx + Math.cos(a1) * L).toFixed(1)} ${(cy + Math.sin(a1) * L).toFixed(1)}L${(cx + Math.cos(a2) * L).toFixed(1)} ${(cy + Math.sin(a2) * L).toFixed(1)}Z" fill="${c}" fill-opacity="0.07"/>`;
+  }).join("");
+  const corner = (x, y, sx, sy) => `<path d="M${x} ${y + sy * 54}V${y + sy * 14}Q${x} ${y} ${x + sx * 14} ${y}H${x + sx * 54}" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round"/>`;
+  const stat = (x, w, label, value, ic, col) =>
+    `${icon(ic, x + w / 2 - 12, 984, 24, col, { sw: 1.8 })}${T(x + w / 2, 1038, value, { size: value.length > 9 ? 26 : 34, weight: 700, anchor: "middle" })}${T(x + w / 2, 1064, label, { size: 11, font: FONTS.code, anchor: "middle", fill: "#9fb4c6", ls: 2 })}`;
+  const idW = 60 + String(card.id).length * 14;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1020"/><stop offset="1" stop-color="#04070e"/></linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.4" r="0.6"><stop offset="0" stop-color="${c}" stop-opacity="0.55"/><stop offset="0.6" stop-color="${c}" stop-opacity="0.12"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#04070e" stop-opacity="0"/><stop offset="0.55" stop-color="#04070e" stop-opacity="0.92"/><stop offset="1" stop-color="#04070e" stop-opacity="1"/></linearGradient>
+    <linearGradient id="topfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#04070e" stop-opacity="0.75"/><stop offset="1" stop-color="#04070e" stop-opacity="0"/></linearGradient>
+    <clipPath id="card"><rect x="0" y="0" width="${W}" height="${H}" rx="${R}"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="${W}" height="${H}" fill="url(#bg)"/>
+    <ellipse cx="400" cy="470" rx="560" ry="560" fill="url(#halo)"/>
+    ${rays}
+    ${uri ? `<image href="${uri}" x="0" y="0" width="${W}" height="1000" preserveAspectRatio="xMidYMin slice"/>` : icon("user", 320, 360, 160, c, { sw: 1, opacity: 0.35 })}
+    <rect x="0" y="0" width="${W}" height="220" fill="url(#topfade)"/>
+    <rect x="0" y="560" width="${W}" height="440" fill="url(#fade)"/>
+    <rect x="0" y="1000" width="${W}" height="200" fill="#04070e"/>
+    <path d="M-20 880 L820 820" stroke="${c}" stroke-opacity="0.0"/>
+  </g>
+  <rect x="3" y="3" width="${W - 6}" height="${H - 6}" rx="${R - 2}" fill="none" stroke="${c}" stroke-width="5"/>
+  <rect x="16" y="16" width="${W - 32}" height="${H - 32}" rx="${R - 14}" fill="none" stroke="${c}" stroke-opacity="0.3" stroke-width="1.5"/>
+  ${corner(34, 34, 1, 1)}${corner(W - 34, 34, -1, 1)}${corner(34, H - 34, 1, -1)}${corner(W - 34, H - 34, -1, -1)}
+
+  <rect x="52" y="56" width="${st.label.length * 15 + 112}" height="46" rx="23" fill="#04070e" fill-opacity="0.72" stroke="${c}" stroke-opacity="0.8" stroke-width="1.6"/>
+  ${fantasyStar(80, 79, 11, { tint: c })}
+  ${T(102, 86, `${card.star} STAR  ${st.label}`, { size: 17, weight: 700, fill: c, ls: 2.5 })}
+  <rect x="${W - 52 - idW}" y="56" width="${idW}" height="46" rx="23" fill="#04070e" fill-opacity="0.72" stroke="#fff" stroke-opacity="0.25"/>
+  ${T(W - 52 - idW / 2, 86, `ID ${card.id}`, { size: 18, font: FONTS.code, weight: 600, anchor: "middle", fill: "#e6eef6", ls: 1 })}
+
+  ${T(60, 800, "NEW OPERATOR RECRUITED", { size: 14, font: FONTS.code, fill: c, ls: 5 })}
+  ${T(56, 880, clip(card.name, 690, nameSize, 0.56), { size: nameSize, weight: 700, ls: 0.5 })}
+  ${stars(72, 930, Number(card.star) || 1, c, 13, 38)}
+  <path d="M60 962H${W - 60}" stroke="${c}" stroke-opacity="0.5" stroke-width="1.5"/>
+
+  ${stat(52, 232, "SELL VALUE", money(card.price), "coin", "#fbbf24")}
+  ${stat(284, 232, "DROP RATE", card.rarity != null ? `${card.rarity}%` : "-", "spark", "#5eead4")}
+  ${stat(516, 232, "SKIN TYPE", String(card.type || "-").toUpperCase(), "layers", "#a78bfa")}
+  <path d="M284 990V1070M516 990V1070" stroke="#fff" stroke-opacity="0.12"/>
+
+  <path d="M60 1096H${W - 60}" stroke="#fff" stroke-opacity="0.1"/>
+  ${icon("bolt", 60, 1116, 20, "#a78bfa", { sw: 1.9 })}${T(88, 1132, `Biaya ${money(cost ?? 0)}`, { size: 15, font: FONTS.code, fill: "#cfdbe8" })}
+  ${icon("coin", 300, 1116, 20, "#fbbf24", { sw: 1.9 })}${T(328, 1132, `Saldo ${money(balance)}`, { size: 15, font: FONTS.code, fill: "#cfdbe8" })}
+  ${T(W - 60, 1132, "SUPANIGA MX / ARKNIGHTS", { size: 12, font: FONTS.code, anchor: "end", fill: "#6b8197", ls: 2 })}
   </svg>`;
   return svgToPng(svg);
 }
