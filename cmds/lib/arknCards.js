@@ -35,22 +35,52 @@ const fs = require("node:fs");
 const { imgFile, IMG_DIR } = require("./arknStore");
 const inflight = new Map();
 
-/** Ambil gambar mentah: file lokal hasil .arkn sync dulu, kalau belum ada baru unduh (dan simpan). */
+const isImage = (b) => b && b.length > 200 && ((b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) || (b[0] === 0xff && b[1] === 0xd8));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Ambil gambar mentah: file lokal dulu (hasil sync/cache), kalau belum ada unduh dengan retry. Isi harus benar-benar PNG/JPEG. */
 function fetchRaw(url) {
   const file = imgFile(url);
   if (inflight.has(file)) return inflight.get(file);
   const job = (async () => {
     try {
-      return await fs.promises.readFile(file);
+      const local = await fs.promises.readFile(file);
+      if (isImage(local)) return local;
+      fs.promises.unlink(file).catch(() => {});
     } catch {}
-    const res = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
-    if (!res.ok) throw new Error(`img ${res.status}`);
-    const buf = Buffer.from(await res.arrayBuffer());
-    fs.promises.mkdir(IMG_DIR, { recursive: true }).then(() => fs.promises.writeFile(file, buf)).catch(() => {});
-    return buf;
+    let err;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
+        if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { final: true });
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (!isImage(buf)) throw Object.assign(new Error("bukan file gambar PNG/JPEG"), { final: true });
+        fs.promises.mkdir(IMG_DIR, { recursive: true }).then(() => fs.promises.writeFile(file, buf)).catch(() => {});
+        return buf;
+      } catch (e) {
+        err = e;
+        if (e.final) break;
+        await sleep(700 * 2 ** attempt);
+      }
+    }
+    throw err;
   })().finally(() => inflight.delete(file));
   inflight.set(file, job);
   return job;
+}
+
+/** Jalankan tugas dengan batas paralel (hindari rate limit GitHub saat memuat banyak gambar). */
+async function pool(items, limit, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (i < items.length) {
+      const k = i++;
+      out[k] = await fn(items[k], k);
+    }
+  }));
+  return out;
 }
 
 const { BASE } = require("./arknStore");
@@ -185,7 +215,7 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
   const W = MX * 2 + cols * TW + (cols - 1) * GAP;
   const top = 128;
   const H = top + rows * TH + (rows - 1) * GAP + 96;
-  const uris = await Promise.all(cards.map((c) => loadArt(c, 360 * 2, 400 * 2)));
+  const uris = await pool(cards, 4, (c) => loadArt(c, 360 * 2, 400 * 2));
   const tiles = cards.map((c, i) => {
     const st = starOf(c.star);
     const x = MX + (i % cols) * (TW + GAP);
