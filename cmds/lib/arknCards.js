@@ -83,10 +83,7 @@ async function pool(items, limit, fn) {
   return out;
 }
 
-const { BASE } = require("./arknStore");
-/** Alamat gambar cadangan dari API situs (dipakai kalau GitHub raw gagal/tidak terjangkau dari host). */
-const apiImageUrl = (c) => (c?.name ? `${BASE}/api/image?${encodeURIComponent(`${c.name} ${c.type || "original"}`).replace(/%20/g, "+")}` : null);
-
+const { apiImageUrl } = require("./arknStore");
 /** Baca gambar kartu (disk > URL utama > API cadangan) apa adanya, kembalikan data URI. */
 async function loadArt(card, w, h) {
   const main = card?.image;

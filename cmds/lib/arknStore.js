@@ -87,22 +87,26 @@ const progress = () => ({ ...state, running: !!running });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Unduh satu gambar dengan percobaan ulang + jeda bertahap (GitHub raw membatasi laju). */
-async function downloadImage(url, file) {
+/** Alamat gambar cadangan dari API situs. */
+const apiImageUrl = (c) => (c?.name ? `${BASE}/api/image?${encodeURIComponent(`${c.name} ${c.type || "original"}`).replace(/%20/g, "+")}` : null);
+
+const isImg = (b) => b && b.length > 200 && ((b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) || (b[0] === 0xff && b[1] === 0xd8));
+
+/** Unduh satu URL (retry + jeda bertahap); kembalikan buffer gambar yang valid. */
+async function downloadBuffer(url, { attempts = 2, timeout = 20000 } = {}) {
   let lastErr;
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
+      const res = await fetch(url, { signal: AbortSignal.timeout(timeout), headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
       if (res.status === 429 || res.status >= 500) {
         lastErr = new Error(`HTTP ${res.status}`);
-        await sleep(Math.min(Number(res.headers?.get?.("retry-after")) * 1000 || 1500 * 2 ** attempt, 15000));
+        await sleep(Math.min(Number(res.headers?.get?.("retry-after")) * 1000 || 1500 * 2 ** attempt, 10000));
         continue;
       }
       if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { final: true });
       const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length < 100) throw Object.assign(new Error("file kosong"), { final: true });
-      await fs.promises.writeFile(file, buf);
-      return;
+      if (!isImg(buf)) throw Object.assign(new Error("bukan file gambar"), { final: true });
+      return buf;
     } catch (e) {
       lastErr = e;
       if (e.final) break;
@@ -110,6 +114,17 @@ async function downloadImage(url, file) {
     }
   }
   throw lastErr;
+}
+
+/** Balapan GitHub vs API situs; simpan hasil ke file milik URL utama. */
+async function downloadImage(card, file) {
+  const urls = [card.image, apiImageUrl(card)].filter(Boolean);
+  try {
+    const buf = await Promise.any(urls.map((u) => downloadBuffer(u)));
+    await fs.promises.writeFile(file, buf);
+  } catch (e) {
+    throw new Error((e.errors || [e]).map((x) => x.cause?.code || x.message).join(" | "));
+  }
 }
 
 /** Unduh seluruh katalog (semua bintang, semua halaman) lalu semua gambar. */
@@ -137,6 +152,13 @@ function sync({ onPhase } = {}) {
       }
       const cards = [...seen.values()];
       if (!cards.length) throw new Error("API tidak mengembalikan karakter");
+      // Simpan katalog segera: pull/bulk sudah bisa memakai data lokal selagi gambar masih diunduh.
+      {
+        const early = { syncedAt: new Date().toISOString(), images: 0, cards };
+        fs.writeFileSync(CATALOG + ".tmp", JSON.stringify(early));
+        fs.renameSync(CATALOG + ".tmp", CATALOG);
+        cache = early;
+      }
       onPhase?.("images", cards.length);
       state.phase = "images"; state.total = cards.length; state.done = 0; state.ok = 0;
       let idx = 0;
@@ -147,7 +169,7 @@ function sync({ onPhase } = {}) {
           try {
             if (card.image) {
               const file = imgFile(card.image);
-              if (!fs.existsSync(file) || fs.statSync(file).size < 100) await downloadImage(card.image, file);
+              if (!fs.existsSync(file) || fs.statSync(file).size < 100) await downloadImage(card, file);
               saved++;
               state.ok++;
             }
@@ -158,7 +180,7 @@ function sync({ onPhase } = {}) {
           state.done++;
         }
       };
-      await Promise.all(Array.from({ length: 3 }, worker));
+      await Promise.all(Array.from({ length: 4 }, worker));
       const data = { syncedAt: new Date().toISOString(), images: saved, cards };
       fs.writeFileSync(CATALOG + ".tmp", JSON.stringify(data));
       fs.renameSync(CATALOG + ".tmp", CATALOG);
@@ -175,4 +197,4 @@ function sync({ onPhase } = {}) {
   return running;
 }
 
-module.exports = { BASE, DIR, IMG_DIR, imgFile, apiGet, norm, list, loadCatalog, catalogInfo, pickLocal, sync, progress };
+module.exports = { apiImageUrl, BASE, DIR, IMG_DIR, imgFile, apiGet, norm, list, loadCatalog, catalogInfo, pickLocal, sync, progress };
