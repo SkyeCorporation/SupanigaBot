@@ -22,13 +22,16 @@ async function drawCards(count) {
   return list(await api(`/api/bulk?count=${count}`)).map(norm).filter(Boolean).slice(0, count);
 }
 
+const plural = (n, w) => `${n} ${w}`;
+const ids = (args) => args.join(" ").split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
+
 module.exports = {
   config: {
     name: "arkn",
     aliases: ["arknights", "ak"],
     cooldown: 5,
-    description: "Gacha kartu Arknights: pull, bulk, inventory, sell",
-    usage: "arkn pull | arkn bulk <1-10> | arkn inv [halaman] | arkn sell <ID>",
+    description: "Gacha kartu Arknights: pull, bulk, inv, show, lock, unlock, sell, sellc, sells",
+    usage: "arkn pull | bulk <1-10> | inv [hal] | show <ID> | lock <ID> | unlock <ID> | sell <ID> | sellc <ID, ID> | sells <bintang, bintang>",
     category: "Game",
     price: 0,
     role: 0,
@@ -36,15 +39,21 @@ module.exports = {
   async onStart({ api: bot, args, event, usersData, prefix, role }) {
     const sub = String(args[0] || "").toLowerCase();
     const nomor = event.senderNumber;
+    const p = `${prefix}arkn`;
     const help = () =>
       bot.reply(
         [
           "*Arknights Gacha*",
-          `${prefix}arkn pull  - tarik 1 kartu (${money(PULL_COST)})`,
-          `${prefix}arkn bulk <1-${MAX_BULK}>  - tarik banyak (${money(PULL_COST)} per kartu)`,
-          `${prefix}arkn inv [halaman]  - lihat inventory`,
-          `${prefix}arkn sell <ID>  - jual 1 kartu sesuai ID`,
-          ...((role || 0) >= 3 ? [`${prefix}arkn sync  - unduh semua data dan gambar ke server`] : []),
+          `*${p} pull* tarik 1 kartu (${money(PULL_COST)})`,
+          `*${p} bulk <1-${MAX_BULK}>* tarik banyak (${money(PULL_COST)} per kartu)`,
+          `*${p} inv [halaman]* lihat inventory`,
+          `*${p} show <ID>* tampilkan kartu yang dimiliki`,
+          `*${p} lock <ID>* kunci kartu agar tidak terjual`,
+          `*${p} unlock <ID>* buka kunci kartu`,
+          `*${p} sell <ID>* jual 1 kartu`,
+          `*${p} sellc <ID, ID, ID>* jual banyak kartu`,
+          `*${p} sells <bintang, bintang>* jual semua kartu dengan jumlah bintang tertentu`,
+          ...((role || 0) >= 3 ? [`*${p} sync* unduh semua data dan gambar ke server`] : []),
         ].join("\n"),
       );
     if (!sub) return help();
@@ -56,15 +65,15 @@ module.exports = {
       const pr = store.progress();
       if (mode === "status" || (pr.running && mode !== "start")) {
         const lines = ["*Status Data Arknights*"];
-        lines.push(info ? `Katalog lokal : ${info.total} kartu, ${info.images} gambar (sinkron ${info.syncedAt.slice(0, 16).replace("T", " ")} UTC)` : "Katalog lokal : belum ada (pull memakai API)");
-        if (pr.running) lines.push(`Sinkron berjalan: ${pr.phase === "data" ? `mengambil data (${pr.done} kartu)` : `mengunduh gambar ${pr.done}/${pr.total} (berhasil ${pr.ok}, gagal ${pr.failed})`}`);
-        if (pr.failed && pr.lastError) lines.push(`Error terakhir : ${pr.lastError.slice(0, 160)}`);
+        lines.push(info ? `*Katalog lokal:* ${info.total} kartu, ${info.images} gambar (sinkron ${info.syncedAt.slice(0, 16).replace("T", " ")} UTC)` : "*Katalog lokal:* belum ada (pull memakai API)");
+        if (pr.running) lines.push(`*Sinkron berjalan:* ${pr.phase === "data" ? `mengambil data (${pr.done} kartu)` : `mengunduh gambar ${pr.done}/${pr.total} (berhasil ${pr.ok}, gagal ${pr.failed})`}`);
+        if (pr.failed && pr.lastError) lines.push(`*Error terakhir:* ${pr.lastError.slice(0, 160)}`);
         return bot.reply(lines.join("\n"));
       }
-      await bot.reply("Sinkronisasi dimulai: mengambil seluruh data dan gambar Arknights ke server. Proses berjalan di latar belakang, cek dengan " + prefix + "arkn sync status");
+      await bot.reply(`Sinkronisasi dimulai. Seluruh data dan gambar Arknights diunduh ke server di latar belakang. Cek progres dengan ${p} sync status`);
       store
         .sync()
-        .then((r) => bot.reply(`*Sinkronisasi Selesai*\nTotal kartu : ${r.total}\nGambar tersimpan : ${r.images}\nGambar gagal : ${r.failed}${store.progress().lastError ? `\nGagal terakhir: ${store.progress().lastError}` : ""}\n\nPull dan bulk sekarang memakai data lokal.`))
+        .then((r) => bot.reply([`*Sinkronisasi selesai*`, `*Total kartu:* ${r.total}`, `*Gambar tersimpan:* ${r.images}`, `*Gambar gagal:* ${r.failed}`, ...(store.progress().lastError ? [`*Gagal terakhir:* ${store.progress().lastError}`] : []), "Pull dan bulk sekarang memakai data lokal."].join("\n")))
         .catch((e) => bot.reply(`Sinkronisasi gagal: ${e.message || e}`));
       return;
     }
@@ -87,7 +96,7 @@ module.exports = {
 
     if (sub === "bulk") {
       const n = Math.floor(Number(args[1]));
-      if (!Number.isFinite(n) || n < 1) return bot.reply(`Gunakan: ${prefix}arkn bulk <1-${MAX_BULK}>\nContoh: ${prefix}arkn bulk 5`);
+      if (!Number.isFinite(n) || n < 1) return bot.reply(`Gunakan: ${p} bulk <1-${MAX_BULK}>\nContoh: ${p} bulk 5`);
       const count = Math.min(MAX_BULK, n);
       const cost = PULL_COST * count;
       const user = await usersData.getOrCreate(nomor);
@@ -110,17 +119,16 @@ module.exports = {
         footLeft: `Saldo ${money(after.money)}`,
       });
       const best = [...cards].sort((a, b) => b.star - a.star)[0];
-      const value = cards.reduce((s, c) => s + c.price, 0);
+      const value = cards.reduce((sum, c) => sum + c.price, 0);
       const caption = [
         "*Hasil Bulk Pull*",
-        `Didapatkan oleh: ${after.nama || "User"}`,
-        `Jumlah kartu   : ${cards.length}`,
-        `Total biaya    : ${money(paid)}`,
-        `Nilai jual     : ${money(value)}`,
-        `Kartu tertinggi: ${best.name} (${best.star} bintang, ID ${best.id})`,
-        `Sisa saldo     : ${money(after.money)}`,
-        "",
-        `Seluruh kartu tersimpan di inventory. Gunakan ${prefix}arkn inv untuk melihat koleksi.`,
+        `*Didapatkan oleh:* ${after.nama || "User"}`,
+        `*Jumlah kartu:* ${cards.length}`,
+        `*Total biaya:* ${money(paid)}`,
+        `*Nilai jual:* ${money(value)}`,
+        `*Kartu tertinggi:* ${best.name} (${best.star} bintang, ID ${best.id})`,
+        `*Sisa saldo:* ${money(after.money)}`,
+        `Seluruh kartu tersimpan di inventory. Gunakan ${p} inv untuk melihat koleksi.`,
       ].join("\n");
       return bot.reply({ image, caption });
     }
@@ -130,10 +138,10 @@ module.exports = {
       const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
       const page = Math.min(pages, Math.max(1, Math.floor(Number(args[1])) || 1));
       const slice = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-      const total = items.reduce((s, c) => s + c.qty, 0);
-      const value = items.reduce((s, c) => s + c.qty * c.price, 0);
+      const total = items.reduce((sum, c) => sum + c.qty, 0);
+      const value = items.reduce((sum, c) => sum + c.qty * c.price, 0);
       const image = await renderGrid(
-        slice.map((c) => ({ id: c.cardId, name: c.name, star: c.star, type: c.type, price: c.price, image: c.image, qty: c.qty })),
+        slice.map((c) => ({ id: c.cardId, name: c.name, star: c.star, type: c.type, price: c.price, image: c.image, qty: c.qty, locked: c.locked })),
         {
           title: "OPERATOR INVENTORY",
           sub: `${total} KARTU / ${items.length} UNIK / NILAI ${money(value)}`,
@@ -141,30 +149,94 @@ module.exports = {
           cols: 5,
           showQty: true,
           accent: "#38bdf8",
-          footLeft: items.length ? `Jual: ${prefix}arkn sell <ID>${pages > 1 ? `   Halaman lain: ${prefix}arkn inv <n>` : ""}` : "",
+          footLeft: items.length ? `Jual: ${p} sell <ID> / Kunci: ${p} lock <ID>${pages > 1 ? ` / Halaman: ${p} inv <n>` : ""}` : "",
         },
       );
       return bot.reply({ image });
     }
 
+    if (sub === "show") {
+      const id = String(args[1] || "").trim();
+      if (!id) return bot.reply(`Gunakan: ${p} show <ID>\nContoh: ${p} show 372S0`);
+      const row = await usersData.arknCard(nomor, id);
+      if (!row) return bot.reply(`Kartu dengan ID ${id} tidak ada di inventory. Cek ${p} inv`);
+      const user = await usersData.getOrCreate(nomor);
+      const image = await renderPull(
+        { id: row.cardId, name: row.name, star: row.star, type: row.type, price: row.price, rarity: null, image: row.image },
+        { owner: user.nama || event.pushName || "User", mode: "show", qty: row.qty, locked: !!row.locked },
+      );
+      return bot.reply({ image });
+    }
+
+    if (sub === "lock" || sub === "unlock") {
+      const lock = sub === "lock";
+      const list2 = ids(args.slice(1));
+      if (!list2.length) return bot.reply(`Gunakan: ${p} ${sub} <ID>\nContoh: ${p} ${sub} 372S0`);
+      const done = [];
+      const missing = [];
+      for (const id of list2) {
+        const row = await usersData.arknSetLock(nomor, id, lock);
+        if (row) done.push(`${row.name} (ID ${row.cardId})`);
+        else missing.push(id);
+      }
+      const lines = [];
+      if (done.length) lines.push(`*Kartu ${lock ? "dikunci" : "dibuka kuncinya"}:* ${done.join(", ")}`);
+      if (lock && done.length) lines.push("Kartu terkunci tidak akan ikut terjual.");
+      if (missing.length) lines.push(`*Tidak ditemukan:* ${missing.join(", ")}`);
+      return bot.reply(lines.join("\n"));
+    }
+
     if (sub === "sell") {
       const id = String(args[1] || "").trim();
-      if (!id) return bot.reply(`Gunakan: ${prefix}arkn sell <ID>\nContoh: ${prefix}arkn sell 372S0`);
+      if (!id) return bot.reply(`Gunakan: ${p} sell <ID>\nContoh: ${p} sell 372S0`);
       try {
         const { card, user, left } = await usersData.arknSell(nomor, id);
         return bot.reply(
           [
-            "*Penjualan Berhasil*",
-            `Kartu       : ${card.name} (ID ${card.cardId}, ${card.star} bintang)`,
-            `Harga jual  : ${money(card.price)}`,
-            `Sisa kartu  : ${left}`,
-            `Saldo Anda  : ${money(user.money)}`,
+            "*Penjualan berhasil*",
+            `*Kartu:* ${card.name} (ID ${card.cardId}, ${card.star} bintang)`,
+            `*Harga jual:* ${money(card.price)}`,
+            `*Sisa kartu:* ${left}`,
+            `*Saldo Anda:* ${money(user.money)}`,
           ].join("\n"),
         );
       } catch (e) {
-        if (e.code === "NOT_OWNED") return bot.reply(`Kartu dengan ID ${id} tidak ada di inventory. Cek ${prefix}arkn inv`);
+        if (e.code === "NOT_OWNED") return bot.reply(`Kartu dengan ID ${id} tidak ada di inventory. Cek ${p} inv`);
+        if (e.code === "LOCKED") return bot.reply(`Kartu ${e.card.name} (ID ${e.card.cardId}) sedang terkunci. Buka dengan ${p} unlock ${e.card.cardId}`);
         throw e;
       }
+    }
+
+    const report = (title, r) => {
+      const lines = [`*${title}*`];
+      if (r.sold.length) {
+        const cnt = r.sold.reduce((sum, c) => sum + c.took, 0);
+        lines.push(`*Terjual:* ${plural(cnt, "kartu")} dari ${r.sold.length} jenis`);
+        for (const c of r.sold.slice(0, 15)) lines.push(`- ${c.name} (ID ${c.cardId}, ${c.star} bintang) x${c.took}: ${money(c.gain)}`);
+        if (r.sold.length > 15) lines.push(`- dan ${r.sold.length - 15} jenis lainnya`);
+        lines.push(`*Total diterima:* ${money(r.total)}`);
+        lines.push(`*Saldo Anda:* ${money(r.user.money)}`);
+      } else lines.push("Tidak ada kartu yang terjual.");
+      if (r.locked.length) lines.push(`*Dilewati (terkunci):* ${r.locked.map((c) => `${c.name} (ID ${c.cardId})`).join(", ")}`);
+      if (r.missing?.length) lines.push(`*Tidak ditemukan:* ${r.missing.join(", ")}`);
+      return lines.join("\n");
+    };
+
+    if (sub === "sellc") {
+      const list2 = ids(args.slice(1));
+      if (!list2.length) return bot.reply(`Gunakan: ${p} sellc <ID, ID, ID>\nContoh: ${p} sellc 372S0, 450, 363`);
+      // ID yang ditulis berulang = jual lebih dari 1 lembar.
+      const counts = new Map();
+      for (const id of list2) counts.set(id.toUpperCase(), (counts.get(id.toUpperCase()) || 0) + 1);
+      const r = await usersData.arknSellMany(nomor, [...counts].map(([id, count]) => ({ id, count })));
+      return bot.reply(report("Penjualan banyak", r));
+    }
+
+    if (sub === "sells") {
+      const stars = [...new Set(ids(args.slice(1)).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 6))];
+      if (!stars.length) return bot.reply(`Gunakan: ${p} sells <bintang, bintang>\nContoh: ${p} sells 3\n${p} sells 3, 2, 1`);
+      const r = await usersData.arknSellByStars(nomor, stars);
+      return bot.reply(report(`Jual semua kartu bintang ${stars.join(", ")}`, { ...r, missing: [] }));
     }
     return help();
   },

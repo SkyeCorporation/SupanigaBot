@@ -65,6 +65,10 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
       PRIMARY KEY (nomor, cardId)
     );
   `);
+  {
+    const cols = new Set(db.prepare("PRAGMA table_info(arkn_inv)").all().map((c) => c.name));
+    if (!cols.has("locked")) db.exec("ALTER TABLE arkn_inv ADD COLUMN locked INTEGER NOT NULL DEFAULT 0");
+  }
   return db;
 }
 
@@ -230,6 +234,7 @@ export const usersData = {
     const run = database.transaction(() => {
       const row = database.prepare("SELECT * FROM arkn_inv WHERE nomor=? AND UPPER(cardId)=UPPER(?)").get(n, String(cardId));
       if (!row || row.qty < 1) throw Object.assign(new Error("Kartu tidak ada di inventory."), { code: "NOT_OWNED" });
+      if (row.locked) throw Object.assign(new Error("Kartu terkunci."), { code: "LOCKED", card: row });
       if (row.qty > 1) database.prepare("UPDATE arkn_inv SET qty=qty-1, updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND cardId=?").run(n, row.cardId);
       else database.prepare("DELETE FROM arkn_inv WHERE nomor=? AND cardId=?").run(n, row.cardId);
       database.prepare("UPDATE users SET money=ROUND(money + ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(roundMoney(row.price), n);
@@ -237,6 +242,50 @@ export const usersData = {
     });
     run();
     return { card: sold, user: await this.get(n), left: Math.max(0, sold.qty - 1) };
+  },
+
+  /** Kunci/buka kunci kartu (kartu terkunci tidak bisa dijual). Mengembalikan baris kartu atau null. */
+  async arknSetLock(nomor, cardId, locked) {
+    const n = normalizeNumber(nomor);
+    const database = getDb();
+    const row = database.prepare("SELECT * FROM arkn_inv WHERE nomor=? AND UPPER(cardId)=UPPER(?) AND qty>0").get(n, String(cardId));
+    if (!row) return null;
+    database.prepare("UPDATE arkn_inv SET locked=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND cardId=?").run(locked ? 1 : 0, n, row.cardId);
+    return { ...row, locked: locked ? 1 : 0 };
+  },
+  async arknCard(nomor, cardId) {
+    const n = normalizeNumber(nomor);
+    return getDb().prepare("SELECT * FROM arkn_inv WHERE nomor=? AND UPPER(cardId)=UPPER(?) AND qty>0").get(n, String(cardId)) || null;
+  },
+  /** Jual banyak sekaligus. entries: [{id, count}] jual 'count' lembar per ID. Kartu terkunci/tidak dimiliki dilewati. */
+  async arknSellMany(nomor, entries) {
+    const n = normalizeNumber(nomor);
+    const database = getDb();
+    const result = { sold: [], locked: [], missing: [], total: 0 };
+    const run = database.transaction(() => {
+      for (const { id, count } of entries) {
+        const row = database.prepare("SELECT * FROM arkn_inv WHERE nomor=? AND UPPER(cardId)=UPPER(?) AND qty>0").get(n, String(id));
+        if (!row) { result.missing.push(String(id)); continue; }
+        if (row.locked) { result.locked.push(row); continue; }
+        const take = Math.min(row.qty, Math.max(1, count || 1));
+        if (take >= row.qty) database.prepare("DELETE FROM arkn_inv WHERE nomor=? AND cardId=?").run(n, row.cardId);
+        else database.prepare("UPDATE arkn_inv SET qty=qty-?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND cardId=?").run(take, n, row.cardId);
+        const gain = roundMoney(row.price * take);
+        database.prepare("UPDATE users SET money=ROUND(money + ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(gain, n);
+        result.total = roundMoney(result.total + gain);
+        result.sold.push({ ...row, took: take, gain });
+      }
+    });
+    run();
+    return { ...result, user: await this.get(n) };
+  },
+  /** Jual semua kartu (semua lembar) dengan jumlah bintang tertentu, kecuali yang terkunci. */
+  async arknSellByStars(nomor, stars) {
+    const n = normalizeNumber(nomor);
+    const rows = getDb().prepare(`SELECT * FROM arkn_inv WHERE nomor=? AND qty>0 AND locked=0 AND star IN (${stars.map(() => "?").join(",") || "NULL"})`).all(n, ...stars);
+    const lockedRows = getDb().prepare(`SELECT * FROM arkn_inv WHERE nomor=? AND qty>0 AND locked=1 AND star IN (${stars.map(() => "?").join(",") || "NULL"})`).all(n, ...stars);
+    const res = await this.arknSellMany(n, rows.map((r) => ({ id: r.cardId, count: r.qty })));
+    return { ...res, locked: lockedRows };
   },
 
   async setBorder(nomor, borderId) {
