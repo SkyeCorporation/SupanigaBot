@@ -50,6 +50,21 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   if (!columns.has("achievements")) db.exec("ALTER TABLE users ADD COLUMN achievements TEXT NOT NULL DEFAULT '[]'");
   if (!columns.has("equippedAch")) db.exec("ALTER TABLE users ADD COLUMN equippedAch TEXT");
   if (!columns.has("cardBorder")) db.exec("ALTER TABLE users ADD COLUMN cardBorder TEXT");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS arkn_inv (
+      nomor   TEXT NOT NULL,
+      cardId  TEXT NOT NULL,
+      charId  TEXT,
+      name    TEXT NOT NULL,
+      star    INTEGER NOT NULL DEFAULT 1,
+      type    TEXT,
+      price   REAL NOT NULL DEFAULT 0,
+      image   TEXT,
+      qty     INTEGER NOT NULL DEFAULT 1,
+      updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (nomor, cardId)
+    );
+  `);
   return db;
 }
 
@@ -187,6 +202,43 @@ export const usersData = {
     getDb().prepare("UPDATE users SET achievements=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(JSON.stringify(list), n);
     return { user: await this.get(n), added: true };
   },
+  /** Potong saldo lalu simpan kartu Arknights ke inventory dalam satu transaksi. */
+  async arknBuy(nomor, cards, cost) {
+    const u = await this.getOrCreate(nomor);
+    const database = getDb();
+    const value = roundMoney(cost);
+    const run = database.transaction(() => {
+      const r = database.prepare("UPDATE users SET money=ROUND(money - ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND ROUND(money, 2) >= ?").run(value, u.nomor, value);
+      if (!r.changes) throw Object.assign(new Error("Saldo tidak mencukupi."), { code: "INSUFFICIENT_FUNDS" });
+      const up = database.prepare(`INSERT INTO arkn_inv (nomor, cardId, charId, name, star, type, price, image, qty) VALUES (?,?,?,?,?,?,?,?,1)
+        ON CONFLICT(nomor, cardId) DO UPDATE SET qty = qty + 1, updatedAt=CURRENT_TIMESTAMP`);
+      for (const c of cards) up.run(u.nomor, String(c.id), c.charId || null, c.name, Number(c.star) || 1, c.type || null, Number(c.price) || 0, c.image || null);
+    });
+    run();
+    return this.get(u.nomor);
+  },
+  async arknInventory(nomor) {
+    const n = normalizeNumber(nomor);
+    if (!n) return [];
+    return getDb().prepare("SELECT * FROM arkn_inv WHERE nomor=? AND qty>0 ORDER BY star DESC, name ASC, cardId ASC").all(n);
+  },
+  /** Jual 1 kartu: kurangi qty (hapus baris saat habis), tambah saldo sesuai harga. */
+  async arknSell(nomor, cardId) {
+    const n = normalizeNumber(nomor);
+    const database = getDb();
+    let sold = null;
+    const run = database.transaction(() => {
+      const row = database.prepare("SELECT * FROM arkn_inv WHERE nomor=? AND UPPER(cardId)=UPPER(?)").get(n, String(cardId));
+      if (!row || row.qty < 1) throw Object.assign(new Error("Kartu tidak ada di inventory."), { code: "NOT_OWNED" });
+      if (row.qty > 1) database.prepare("UPDATE arkn_inv SET qty=qty-1, updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND cardId=?").run(n, row.cardId);
+      else database.prepare("DELETE FROM arkn_inv WHERE nomor=? AND cardId=?").run(n, row.cardId);
+      database.prepare("UPDATE users SET money=ROUND(money + ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(roundMoney(row.price), n);
+      sold = row;
+    });
+    run();
+    return { card: sold, user: await this.get(n), left: Math.max(0, sold.qty - 1) };
+  },
+
   async setBorder(nomor, borderId) {
     const n = normalizeNumber(nomor);
     if (!n) throw new Error("Nomor tidak valid");
