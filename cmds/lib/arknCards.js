@@ -31,44 +31,7 @@ const clip = (text, maxW, size, em = 0.58) => {
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 };
 
-const fs = require("node:fs");
-const { imgFile, IMG_DIR } = require("./arknStore");
-const inflight = new Map();
-
-const isImage = (b) => b && b.length > 200 && ((b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) || (b[0] === 0xff && b[1] === 0xd8));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** Ambil gambar mentah: file lokal dulu (hasil sync/cache), kalau belum ada unduh dengan retry. Isi harus benar-benar PNG/JPEG. */
-function fetchRaw(url, { attempts = 3, timeout = 20000 } = {}) {
-  const file = imgFile(url);
-  if (inflight.has(file)) return inflight.get(file);
-  const job = (async () => {
-    try {
-      const local = await fs.promises.readFile(file);
-      if (isImage(local)) return local;
-      fs.promises.unlink(file).catch(() => {});
-    } catch {}
-    let err;
-    for (let attempt = 0; attempt < attempts; attempt++) {
-      try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(timeout), headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
-        if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
-        if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { final: true });
-        const buf = Buffer.from(await res.arrayBuffer());
-        if (!isImage(buf)) throw Object.assign(new Error("bukan file gambar PNG/JPEG"), { final: true });
-        fs.promises.mkdir(IMG_DIR, { recursive: true }).then(() => fs.promises.writeFile(file, buf)).catch(() => {});
-        return buf;
-      } catch (e) {
-        err = e;
-        if (e.final) break;
-        await sleep(700 * 2 ** attempt);
-      }
-    }
-    throw err;
-  })().finally(() => inflight.delete(file));
-  inflight.set(file, job);
-  return job;
-}
+const { getImage } = require("./arknStore");
 
 /** Jalankan tugas dengan batas paralel (hindari rate limit GitHub saat memuat banyak gambar). */
 async function pool(items, limit, fn) {
@@ -83,35 +46,14 @@ async function pool(items, limit, fn) {
   return out;
 }
 
-const { apiImageUrl, localAsset } = require("./arknStore");
-/** Baca gambar kartu (disk > URL utama > API cadangan) apa adanya, kembalikan data URI. */
-async function loadArt(card, w, h) {
-  const main = card?.image;
-  const alt = apiImageUrl(card);
-  const mime = (buf) => `data:image/${buf[0] === 0xff ? "jpeg" : "png"};base64,${buf.toString("base64")}`;
-  // 0) folder aset lokal (gachaData/arkn, clone repo gambar) paling utama.
+/** Gambar karakter: dari folder bot, kalau belum ada diunduh dari GitHub (tanpa timeout) lalu disimpan. */
+async function loadArt(card) {
+  if (!card?.image) return null;
   try {
-    const f = localAsset(main);
-    if (f) {
-      const buf = await fs.promises.readFile(f);
-      if (isImage(buf)) return mime(buf);
-    }
-  } catch {}
-  // 1) sudah ada di disk (hasil sync / cache)?
-  for (const u of [main, alt].filter(Boolean)) {
-    try {
-      const local = await fs.promises.readFile(imgFile(u));
-      if (isImage(local)) return mime(local);
-    } catch {}
-  }
-  // 2) balapan: GitHub vs API situs, yang valid duluan menang.
-  const tries = [main, alt].filter(Boolean).map((u) => fetchRaw(u, { attempts: 2, timeout: 12000 }).then((buf) => ({ u, buf })));
-  try {
-    const { u, buf } = await Promise.any(tries);
-    if (main && u !== main) fs.promises.mkdir(IMG_DIR, { recursive: true }).then(() => fs.promises.writeFile(imgFile(main), buf)).catch(() => {});
-    return mime(buf);
+    const buf = await getImage(card.image);
+    return `data:image/${buf[0] === 0xff ? "jpeg" : "png"};base64,${buf.toString("base64")}`;
   } catch (e) {
-    console.warn(`[arkn] gambar gagal untuk ${card?.id}: ${(e.errors || []).map((x) => x.message).join(" | ") || e.message}`);
+    console.warn(`[arkn] gambar gagal untuk ${card.id} (${card.image}): ${e.message}`);
     return null;
   }
 }
@@ -162,7 +104,7 @@ async function renderPull(card, { balance, cost, owner } = {}) {
   const W = 800, H = 1200, R = 46;
   const st = starOf(card.star);
   const c = st.c;
-  const uri = await loadArt(card, 1600, 2000);
+  const uri = await loadArt(card);
   const nameSize = card.name.length > 18 ? 46 : card.name.length > 12 ? 58 : 72;
   const rays = Array.from({ length: 16 }, (_, i) => {
     const a1 = (i * 22.5 - 4) * Math.PI / 180, a2 = (i * 22.5 + 4) * Math.PI / 180;
@@ -229,7 +171,7 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
   const W = MX * 2 + cols * TW + (cols - 1) * GAP;
   const top = 128;
   const H = top + rows * TH + (rows - 1) * GAP + 96;
-  const uris = await pool(cards, 4, (c) => loadArt(c, 360 * 2, 400 * 2));
+  const uris = await pool(cards, 4, (c) => loadArt(c));
   const tiles = cards.map((c, i) => {
     const st = starOf(c.star);
     const x = MX + (i % cols) * (TW + GAP);

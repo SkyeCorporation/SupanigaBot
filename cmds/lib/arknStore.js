@@ -9,32 +9,36 @@ const crypto = require("node:crypto");
 
 const BASE = process.env.ARKN_API_BASE || "https://supaniga-streamdata.lovable.app";
 const DIR = path.join(__dirname, "..", "..", "database", "arkn");
-const IMG_DIR = path.join(DIR, "img");
+
 const CATALOG = path.join(DIR, "catalog.json");
 
 const ASSET_ROOT = process.env.ARKN_ASSETS_DIR || path.join(__dirname, "..", "..", "gachaData", "arkn");
+/** Semua gambar karakter disimpan langsung di folder bot: gachaData/arkn/characters/<nama file>. */
+const IMG_DIR = path.join(ASSET_ROOT, "characters");
 
-/** Cari gambar di folder aset lokal (clone repo Arknight-Database), mis. gachaData/arkn/characters/char_212_ansel_1.png. */
+/** Nama file dari URL GitHub (mis. char_452_bstalk_snow%234.png -> char_452_bstalk_snow#4.png). */
+function fileNameOf(url) {
+  let base = String(url || "").split("?")[0].split("/").pop() || "";
+  try { base = decodeURIComponent(base); } catch {}
+  return base.replace(/[\\/:*"<>|\0]/g, "_");
+}
+const imgFile = (url) => path.join(IMG_DIR, fileNameOf(url));
+
+/** Cari gambar yang sudah ada di folder bot (juga langsung di gachaData/arkn/). */
 function localAsset(url) {
-  if (!url) return null;
-  let base = String(url).split("?")[0].split("/").pop();
-  const names = new Set([base]);
-  try { names.add(decodeURIComponent(base)); } catch {}
-  for (const dir of [path.join(ASSET_ROOT, "characters"), ASSET_ROOT]) {
-    for (const n of names) {
-      const f = path.join(dir, n);
-      try {
-        if (fs.statSync(f).size > 200) return f;
-      } catch {}
-    }
+  const name = fileNameOf(url);
+  if (!name) return null;
+  for (const dir of [IMG_DIR, ASSET_ROOT]) {
+    const f = path.join(dir, name);
+    try {
+      if (fs.statSync(f).size > 200) return f;
+    } catch {}
   }
   return null;
 }
 
-const imgFile = (url) => path.join(IMG_DIR, `${crypto.createHash("sha1").update(String(url)).digest("hex")}.bin`);
-
 async function apiGet(p) {
-  const res = await fetch(`${BASE}${p}`, { signal: AbortSignal.timeout(30000), headers: { accept: "application/json", "user-agent": "SupanigaMX" } });
+  const res = await fetch(`${BASE}${p}`, { headers: { accept: "application/json", "user-agent": "SupanigaMX" } });
   if (!res.ok) throw new Error(`API Arknights error (${res.status})`);
   return res.json();
 }
@@ -106,44 +110,56 @@ const progress = () => ({ ...state, running: !!running });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Alamat gambar cadangan dari API situs. */
-const apiImageUrl = (c) => (c?.name ? `${BASE}/api/image?${encodeURIComponent(`${c.name} ${c.type || "original"}`).replace(/%20/g, "+")}` : null);
-
 const isImg = (b) => b && b.length > 200 && ((b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) || (b[0] === 0xff && b[1] === 0xd8));
 
-/** Unduh satu URL (retry + jeda bertahap); kembalikan buffer gambar yang valid. */
-async function downloadBuffer(url, { attempts = 2, timeout = 20000 } = {}) {
-  let lastErr;
-  for (let attempt = 0; attempt < attempts; attempt++) {
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(timeout), headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
-      if (res.status === 429 || res.status >= 500) {
-        lastErr = new Error(`HTTP ${res.status}`);
-        await sleep(Math.min(Number(res.headers?.get?.("retry-after")) * 1000 || 1500 * 2 ** attempt, 10000));
-        continue;
+const pending = new Map();
+/**
+ * Ambil gambar dari GitHub TANPA batas waktu (menunggu sampai selesai). Gagal jaringan/429/5xx dicoba ulang
+ * dengan jeda bertahap. Hasil disimpan permanen di folder bot (gachaData/arkn/characters).
+ */
+function downloadImage(url) {
+  const file = imgFile(url);
+  if (pending.has(file)) return pending.get(file);
+  const job = (async () => {
+    let lastErr;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        const res = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
+        if (res.status === 429 || res.status >= 500) {
+          lastErr = new Error(`HTTP ${res.status}`);
+          await sleep(Math.min(Number(res.headers?.get?.("retry-after")) * 1000 || 1500 * 2 ** attempt, 20000));
+          continue;
+        }
+        if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { final: true });
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (!isImg(buf)) throw Object.assign(new Error("bukan file gambar PNG/JPEG"), { final: true });
+        await fs.promises.mkdir(IMG_DIR, { recursive: true });
+        const tmp = `${file}.part`;
+        await fs.promises.writeFile(tmp, buf);
+        await fs.promises.rename(tmp, file);
+        return buf;
+      } catch (e) {
+        lastErr = e;
+        if (e.final) break;
+        await sleep(Math.min(1000 * 2 ** attempt, 15000));
       }
-      if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { final: true });
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (!isImg(buf)) throw Object.assign(new Error("bukan file gambar"), { final: true });
-      return buf;
-    } catch (e) {
-      lastErr = e;
-      if (e.final) break;
-      await sleep(1000 * 2 ** attempt);
     }
-  }
-  throw lastErr;
+    throw new Error(lastErr?.cause?.code || lastErr?.message || String(lastErr));
+  })().finally(() => pending.delete(file));
+  pending.set(file, job);
+  return job;
 }
 
-/** Balapan GitHub vs API situs; simpan hasil ke file milik URL utama. */
-async function downloadImage(card, file) {
-  const urls = [card.image, apiImageUrl(card)].filter(Boolean);
-  try {
-    const buf = await Promise.any(urls.map((u) => downloadBuffer(u)));
-    await fs.promises.writeFile(file, buf);
-  } catch (e) {
-    throw new Error((e.errors || [e]).map((x) => x.cause?.code || x.message).join(" | "));
+/** Baca gambar dari folder bot; kalau belum ada, unduh dari GitHub lalu simpan. */
+async function getImage(url) {
+  const local = localAsset(url);
+  if (local) {
+    try {
+      const buf = await fs.promises.readFile(local);
+      if (isImg(buf)) return buf;
+    } catch {}
   }
+  return downloadImage(url);
 }
 
 /** Unduh seluruh katalog (semua bintang, semua halaman) lalu semua gambar. */
@@ -151,6 +167,7 @@ function sync({ onPhase } = {}) {
   if (running) return running;
   running = (async () => {
     try {
+      fs.mkdirSync(DIR, { recursive: true });
       fs.mkdirSync(IMG_DIR, { recursive: true });
       state.phase = "data"; state.done = 0; state.total = 0; state.failed = 0; state.ok = 0; state.lastError = "";
       const seen = new Map();
@@ -187,8 +204,7 @@ function sync({ onPhase } = {}) {
           const card = cards[idx++];
           try {
             if (card.image) {
-              const file = imgFile(card.image);
-              if (!localAsset(card.image) && (!fs.existsSync(file) || fs.statSync(file).size < 100)) await downloadImage(card, file);
+              if (!localAsset(card.image)) await downloadImage(card.image);
               saved++;
               state.ok++;
             }
@@ -216,4 +232,4 @@ function sync({ onPhase } = {}) {
   return running;
 }
 
-module.exports = { ASSET_ROOT, localAsset, apiImageUrl, BASE, DIR, IMG_DIR, imgFile, apiGet, norm, list, loadCatalog, catalogInfo, pickLocal, sync, progress };
+module.exports = { ASSET_ROOT, localAsset, getImage, downloadImage, BASE, DIR, IMG_DIR, imgFile, apiGet, norm, list, loadCatalog, catalogInfo, pickLocal, sync, progress };
