@@ -61,20 +61,30 @@ function getSharp() {
   return sharpMod;
 }
 
-/** Unduh (atau baca cache) gambar kartu, kecilkan dengan sharp, kembalikan data URI (atau null). */
-async function loadArt(url, w, h) {
-  if (!url) return null;
-  try {
-    let buf = await fetchRaw(url);
-    const sharp = getSharp();
-    if (sharp) {
-      buf = await sharp(buf).resize(w, h, { fit: "cover", position: "top" }).png({ compressionLevel: 6 }).toBuffer();
+const { BASE } = require("./arknStore");
+/** Alamat gambar cadangan dari API situs (dipakai kalau GitHub raw gagal/tidak terjangkau dari host). */
+const apiImageUrl = (c) => (c?.name ? `${BASE}/api/image?${encodeURIComponent(`${c.name} ${c.type || "original"}`).replace(/%20/g, "+")}` : null);
+
+/** Baca gambar kartu (disk > URL utama > API cadangan), kecilkan dengan sharp bila bisa, kembalikan data URI. */
+async function loadArt(card, w, h) {
+  const urls = [card?.image, apiImageUrl(card)].filter(Boolean);
+  for (const url of urls) {
+    try {
+      let buf = await fetchRaw(url);
+      const sharp = getSharp();
+      if (sharp) {
+        try {
+          buf = await sharp(buf).resize(w, h, { fit: "cover", position: "top" }).png({ compressionLevel: 6 }).toBuffer();
+        } catch (e) {
+          console.warn("[arkn] sharp gagal, pakai gambar asli:", e.message);
+        }
+      }
       return `data:image/png;base64,${buf.toString("base64")}`;
+    } catch (e) {
+      console.warn(`[arkn] gambar gagal (${url}):`, e.message);
     }
-    return `data:image/png;base64,${buf.toString("base64")}`;
-  } catch {
-    return null;
   }
+  return null;
 }
 
 const SCALE = 2;
@@ -130,7 +140,7 @@ async function renderPull(card, { balance, cost, owner } = {}) {
   const W = 800, H = 1200, R = 46;
   const st = starOf(card.star);
   const c = st.c;
-  const uri = await loadArt(card.image, 1600, 2000);
+  const uri = await loadArt(card, 1600, 2000);
   const nameSize = card.name.length > 18 ? 46 : card.name.length > 12 ? 58 : 72;
   const rays = Array.from({ length: 16 }, (_, i) => {
     const a1 = (i * 22.5 - 4) * Math.PI / 180, a2 = (i * 22.5 + 4) * Math.PI / 180;
@@ -197,7 +207,7 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
   const W = MX * 2 + cols * TW + (cols - 1) * GAP;
   const top = 128;
   const H = top + rows * TH + (rows - 1) * GAP + 96;
-  const uris = await Promise.all(cards.map((c) => loadArt(c.image, 360 * 2, 400 * 2)));
+  const uris = await Promise.all(cards.map((c) => loadArt(c, 360 * 2, 400 * 2)));
   const tiles = cards.map((c, i) => {
     const st = starOf(c.star);
     const x = MX + (i % cols) * (TW + GAP);
