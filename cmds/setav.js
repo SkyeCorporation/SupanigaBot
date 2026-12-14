@@ -1,5 +1,5 @@
 /**
- * setav — foto profil kustom (Imgur, permanen). Task aktif sampai berhasil / gagal / .cancel
+ * setav — foto profil kustom (ImgBB, permanen). Task aktif sampai berhasil / gagal / .cancel
  * Kirim gambar + .setav, atau balas gambar / balas pesan bot dengan foto.
  */
 const { normalizeMessageContent } = require("baileys");
@@ -28,24 +28,15 @@ function pendingKey(chatJid, senderNumber) {
  return `${chatJid}:${senderNumber}`;
 }
 
-async function uploadImgur(buffer) {
- const clientId = String(process.env.IMGUR_CLIENT_ID || "").trim();
- if (!clientId) throw new Error("IMGUR_CLIENT_ID belum diisi di .env hosting.");
- const body = new URLSearchParams();
- body.set("image", buffer.toString("base64"));
- body.set("type", "base64");
- const response = await fetch("https://api.imgur.com/3/image", {
- method: "POST",
- headers: { Authorization: `Client-ID ${clientId}` },
- body,
- signal: AbortSignal.timeout(60000),
- });
- const resData = await response.json().catch(() => null);
- const link = resData?.data?.link;
- if (!response.ok || !resData?.success || !link) {
- throw new Error(resData?.data?.error?.message || resData?.data?.error || `Imgur HTTP ${response.status}`);
+/** Upload ke ImgBB (API key sama dengan dashboard web: IMGBB_API_KEY). Tanpa parameter expiration, jadi permanen. */
+async function uploadImgbb(buffer) {
+ const { uploadToImgbb } = await import("../core/imgbb.js");
+ let last;
+ for (let attempt = 0; attempt < 2; attempt++) {
+ last = await uploadToImgbb(buffer);
+ if (last.ok && last.url) return String(last.url).replace(/^http:/, "https:");
  }
- return String(link).replace(/^http:/, "https:");
+ throw new Error(last?.error || "Upload ke ImgBB gagal.");
 }
 
 async function saveAvatar({ api, event, usersData }) {
@@ -61,16 +52,8 @@ async function saveAvatar({ api, event, usersData }) {
  if (buffer.length > MAX_BYTES) return api.reply("Ukuran gambar terlalu besar (maks 20 MB).");
 
  try {
- const url = await uploadImgur(buffer);
+ const url = await uploadImgbb(buffer);
  await store.setAvatar(event.senderNumber, url);
- // sinkron ke kolom users.avatar jika ada
- try {
- if (usersData?.getDb || true) {
- const { getDb } = await import("../core/database.js").catch(() => ({}));
- }
- } catch {
- /* optional */
- }
  pending.delete(pendingKey(event.chatJid, event.senderNumber));
  if (typeof usersData?.clearTask === "function") {
  await usersData.clearTask(event.senderNumber).catch(() => {});
@@ -88,7 +71,7 @@ module.exports = {
  config: {
  name: "setav",
  cooldown: 5,
- description: "Atur foto profil kustom (Imgur, permanen) untuk kartu status",
+ description: "Atur foto profil kustom (ImgBB, permanen) untuk kartu status",
  usage: "setav [reset] — kirim/balas gambar",
  category: "User",
  price: 0,

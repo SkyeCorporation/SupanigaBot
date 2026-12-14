@@ -26,11 +26,12 @@ export async function uploadToImgbb(image) {
     const body = new URLSearchParams();
     body.set("key", IMGBB_API_KEY);
     body.set("image", buffer.toString("base64"));
+    // Sengaja tanpa parameter "expiration": gambar yang diupload bersifat permanen.
     const response = await fetch("https://api.imgbb.com/1/upload", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body,
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(60000),
     });
     const resData = await response.json().catch(() => ({}));
     if (!response.ok || !resData?.success || !resData?.data?.url) {
