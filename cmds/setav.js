@@ -100,7 +100,7 @@ module.exports = {
  }
  }
  const sent = await api.reply(
- "Balas pesan ini dengan gambar, atau kirim foto sambil .setav.\nTask aktif — .cancel untuk batal. Berlaku 5 menit.",
+ "Kirim gambar sekarang, langsung saja tanpa perlu membalas pesan ini.\nTask aktif, ketik .cancel untuk batal. Berlaku 5 menit.",
  );
  pending.set(pendingKey(event.chatJid, event.senderNumber), {
  messageId: sent?.key?.id,
@@ -118,12 +118,19 @@ module.exports = {
  if (quotedMessageId && quotedMessageId === request.messageId) return true;
  return false;
  },
- hasPendingSelection(chatJid, senderNumber, quotedMessageId, text) {
- // izinkan user kirim gambar tanpa teks saat task setav (handler pakai hasPendingReply)
+ // Saat task setav aktif, gambar yang dikirim langsung (tanpa balas pesan, tanpa teks) langsung diproses.
+ hasPendingSelection(chatJid, senderNumber, quotedMessageId, text, event) {
+ const key = pendingKey(chatJid, senderNumber);
+ const request = pending.get(key);
+ if (!request) return false;
+ if (request.expiresAt <= Date.now()) {
+ pending.delete(key);
  return false;
+ }
+ return !!(event && pickImage({ mediaMessage: event.mediaMessage }));
  },
  async onReply({ api, event, quotedMessageId, usersData }) {
- if (!this.hasPendingReply(event.chatJid, event.senderNumber, quotedMessageId)) return false;
+ if (!this.hasPendingReply(event.chatJid, event.senderNumber, quotedMessageId) && !this.hasPendingSelection(event.chatJid, event.senderNumber, quotedMessageId, "", event)) return false;
  if (!pickImage(event)) {
  await api.reply("Balas dengan gambar, atau .setav reset / .cancel.");
  return true;

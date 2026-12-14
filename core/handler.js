@@ -170,14 +170,14 @@ export async function handleMessage(sock, msg) {
 
   // Route plain chat to pending PIN/YTA selections (user just types "1" or
   // "1, 2, 3", no reply needed) and replies to the exact Esdeath response.
-  if (!isCommand && text) {
+  if (!isCommand && (text || currentMedia)) {
     for (const replyCommand of commandList) {
       const hasPending = replyCommand.hasPendingSelection || replyCommand.hasPendingReply;
       if (typeof hasPending !== "function") continue;
       if (!replyCommand.hasPendingSelection && !quotedMessageId) continue;
       let pending = false;
       try {
-        pending = hasPending.call(replyCommand, chatJid, nomor, quotedMessageId, text);
+        pending = hasPending.call(replyCommand, chatJid, nomor, quotedMessageId, text, event);
       } catch (error) {
         log.error(`Gagal memeriksa balasan ${replyCommand.config.name}: ${errorText(error)}`);
       }
