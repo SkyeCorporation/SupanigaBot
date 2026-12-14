@@ -31,22 +31,65 @@ const clip = (text, maxW, size, em = 0.58) => {
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 };
 
-/** Unduh gambar kartu, kecilkan, kembalikan data URI (atau null bila gagal). */
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const CACHE_DIR = path.join(__dirname, "..", "..", "database", "cache", "arkn");
+const inflight = new Map();
+
+/** Ambil gambar mentah: cache disk dulu, baru unduh (lalu simpan). Permintaan sama digabung. */
+function fetchRaw(url) {
+  const key = crypto.createHash("sha1").update(url).digest("hex");
+  const file = path.join(CACHE_DIR, `${key}.bin`);
+  if (inflight.has(key)) return inflight.get(key);
+  const job = (async () => {
+    try {
+      return await fs.promises.readFile(file);
+    } catch {}
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
+    if (!res.ok) throw new Error(`img ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    fs.promises.mkdir(CACHE_DIR, { recursive: true }).then(() => fs.promises.writeFile(file, buf)).catch(() => {});
+    return buf;
+  })().finally(() => inflight.delete(key));
+  inflight.set(key, job);
+  return job;
+}
+
+let sharpMod;
+function getSharp() {
+  if (sharpMod === undefined) {
+    try { sharpMod = require("sharp"); } catch { sharpMod = null; }
+  }
+  return sharpMod;
+}
+
+/** Unduh (atau baca cache) gambar kartu, kecilkan dengan sharp, kembalikan data URI (atau null). */
 async function loadArt(url, w, h) {
   if (!url) return null;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
-    if (!res.ok) return null;
-    let buf = Buffer.from(await res.arrayBuffer());
-    try {
-      const sharp = require("sharp");
-      buf = await sharp(buf).resize(w, h, { fit: "cover", position: "top" }).png({ compressionLevel: 9, palette: false }).toBuffer();
-    } catch {
-      /* tanpa sharp: pakai gambar asli */
+    let buf = await fetchRaw(url);
+    const sharp = getSharp();
+    if (sharp) {
+      buf = await sharp(buf).resize(w, h, { fit: "cover", position: "top" }).webp({ quality: 92 }).toBuffer();
+      return `data:image/webp;base64,${buf.toString("base64")}`;
     }
     return `data:image/png;base64,${buf.toString("base64")}`;
   } catch {
     return null;
+  }
+}
+
+const SCALE = 2;
+/** SVG -> gambar HD (2x). Dengan sharp: JPEG kualitas tinggi (jauh lebih kecil dari PNG, cepat terkirim). */
+async function toImage(svg) {
+  const png = svgToPng(svg, { scale: SCALE });
+  const sharp = getSharp();
+  if (!sharp) return png;
+  try {
+    return await sharp(png).jpeg({ quality: 92, chromaSubsampling: "4:4:4", mozjpeg: false }).toBuffer();
+  } catch {
+    return png;
   }
 }
 
@@ -90,7 +133,7 @@ async function renderPull(card, { balance, cost, owner } = {}) {
   const W = 800, H = 1200, R = 46;
   const st = starOf(card.star);
   const c = st.c;
-  const uri = await loadArt(card.image, 800, 1000);
+  const uri = await loadArt(card.image, 1600, 2000);
   const nameSize = card.name.length > 18 ? 46 : card.name.length > 12 ? 58 : 72;
   const rays = Array.from({ length: 16 }, (_, i) => {
     const a1 = (i * 22.5 - 4) * Math.PI / 180, a2 = (i * 22.5 + 4) * Math.PI / 180;
@@ -147,7 +190,7 @@ async function renderPull(card, { balance, cost, owner } = {}) {
   ${icon("coin", 300, 1116, 20, "#fbbf24", { sw: 1.9 })}${T(328, 1132, `Saldo ${money(balance)}`, { size: 15, font: FONTS.code, fill: "#cfdbe8" })}
   ${T(W - 60, 1132, "SUPANIGA MX / ARKNIGHTS", { size: 12, font: FONTS.code, anchor: "end", fill: "#6b8197", ls: 2 })}
   </svg>`;
-  return svgToPng(svg);
+  return toImage(svg);
 }
 
 /** Grid kartu kecil dipakai bulk & inventory. */
@@ -157,7 +200,7 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
   const W = MX * 2 + cols * TW + (cols - 1) * GAP;
   const top = 128;
   const H = top + rows * TH + (rows - 1) * GAP + 96;
-  const uris = await Promise.all(cards.map((c) => loadArt(c.image, TW * 2, 200 * 2)));
+  const uris = await Promise.all(cards.map((c) => loadArt(c.image, 360 * 2, 400 * 2)));
   const tiles = cards.map((c, i) => {
     const st = starOf(c.star);
     const x = MX + (i % cols) * (TW + GAP);
@@ -182,7 +225,7 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
   ${T(40, Hh - 30, footLeft || "", { size: 14, font: FONTS.code, fill: "#cfdbe8" })}
   ${T(W - 40, Hh - 30, footRight || "SUPANIGA MX / ARKNIGHTS", { size: 12, font: FONTS.code, anchor: "end", fill: "#6b8197", ls: 2 })}
   </svg>`;
-  return svgToPng(svg);
+  return toImage(svg);
 }
 
 module.exports = { renderPull, renderGrid, money, starOf };

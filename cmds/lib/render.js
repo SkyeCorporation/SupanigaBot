@@ -26,13 +26,14 @@ function resvg() {
 }
 
 /** Render string SVG menjadi buffer PNG. */
-function svgToPng(svg) {
+function svgToPng(svg, opts = {}) {
   const Resvg = resvg();
   const instance = new Resvg(String(svg), {
     font: { fontFiles: FONT_FILES, loadSystemFonts: false, defaultFontFamily: FONTS.body },
     shapeRendering: 2,
     textRendering: 1,
     imageRendering: 0,
+    ...(opts.scale && opts.scale !== 1 ? { fitTo: { mode: "zoom", value: opts.scale } } : {}),
   });
   return instance.render().asPng();
 }
