@@ -60,8 +60,14 @@ async function loadArt(card, maxSide = 0) {
 
 const SCALE = 2;
 /** SVG -> PNG HD (2x), tanpa sharp. */
-async function toImage(svg) {
-  return svgToPng(svg, { scale: SCALE });
+const MAX_BYTES = 3.5 * 1024 * 1024;
+async function toImage(svg, maxScale = SCALE) {
+  let out = null;
+  for (const sc of [2, 1.5, 1].filter((x) => x <= maxScale)) {
+    out = svgToPng(svg, { scale: sc });
+    if (out.length <= MAX_BYTES) return out;
+  }
+  return out;
 }
 
 const stars = (cx, cy, count, color, size = 9, gap = 22, total = 6) =>
@@ -100,12 +106,12 @@ function frame(W, H, accent, header, sub, chip) {
 }
 
 /** Satu kartu (hasil pull): poster potret, gambar karakter memenuhi kartu seperti kartu gacha. */
-async function renderPull(card, { balance, cost, owner, mode, qty, locked } = {}) {
+async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxScale } = {}) {
   const show = mode === "show";
   const W = 800, H = 1200, R = 46;
   const st = starOf(card.star);
   const c = st.c;
-  const uri = await loadArt(card, 1700);
+  const uri = await loadArt(card, maxScale && maxScale < 2 ? 1000 : 1400);
   const nameSize = card.name.length > 18 ? 46 : card.name.length > 12 ? 58 : 72;
   const rays = Array.from({ length: 16 }, (_, i) => {
     const a1 = (i * 22.5 - 4) * Math.PI / 180, a2 = (i * 22.5 + 4) * Math.PI / 180;
@@ -165,11 +171,11 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked } = {}
   ${icon("coin", 300, 1116, 20, "#fbbf24", { sw: 1.9 })}${T(328, 1132, `Saldo ${money(balance)}`, { size: 15, font: FONTS.code, fill: "#cfdbe8" })}`}
   ${T(W - 60, 1132, "SUPANIGA MX / ARKNIGHTS", { size: 12, font: FONTS.code, anchor: "end", fill: "#6b8197", ls: 2 })}
   </svg>`;
-  return toImage(svg);
+  return toImage(svg, maxScale);
 }
 
 /** Grid kartu kecil dipakai bulk & inventory. */
-async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRight, showQty = false, accent = "#a78bfa" }) {
+async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRight, showQty = false, accent = "#a78bfa", maxScale }) {
   const TW = 200, TH = 326, GAP = 18, MX = 40;
   const rows = Math.ceil(cards.length / cols);
   const W = MX * 2 + cols * TW + (cols - 1) * GAP;
@@ -201,7 +207,7 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
   ${T(40, Hh - 30, footLeft || "", { size: 14, font: FONTS.code, fill: "#cfdbe8" })}
   ${T(W - 40, Hh - 30, footRight || "SUPANIGA MX / ARKNIGHTS", { size: 12, font: FONTS.code, anchor: "end", fill: "#6b8197", ls: 2 })}
   </svg>`;
-  return toImage(svg);
+  return toImage(svg, maxScale);
 }
 
 module.exports = { renderPull, renderGrid, money, starOf };

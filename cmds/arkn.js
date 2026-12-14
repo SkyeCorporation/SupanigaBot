@@ -40,6 +40,18 @@ module.exports = {
     const sub = String(args[0] || "").toLowerCase();
     const nomor = event.senderNumber;
     const p = `${prefix}arkn`;
+    // Kirim kartu; kalau upload media ke WhatsApp gagal, ulangi dengan gambar lebih kecil (skala 1).
+    const sendCard = async (build, caption) => {
+      try {
+        const image = await build(2);
+        return await bot.reply(caption ? { image, caption } : { image });
+      } catch (e) {
+        if (!/upload|media|timeout|ECONN|socket/i.test(String(e?.message || e))) throw e;
+        console.warn(`[arkn] kirim gambar gagal (${e.message}); ulang dengan ukuran lebih kecil`);
+        const image = await build(1);
+        return bot.reply(caption ? { image, caption } : { image });
+      }
+    };
     const help = () =>
       bot.reply(
         [
@@ -90,8 +102,7 @@ module.exports = {
         if (e.code === "INSUFFICIENT_FUNDS") return bot.reply("Saldo tidak cukup.");
         throw e;
       }
-      const image = await renderPull(card, { balance: after.money, cost: PULL_COST, owner: after.nama || event.pushName || "User" });
-      return bot.reply({ image });
+      return sendCard((maxScale) => renderPull(card, { balance: after.money, cost: PULL_COST, owner: after.nama || event.pushName || "User", maxScale }));
     }
 
     if (sub === "bulk") {
@@ -111,7 +122,8 @@ module.exports = {
         if (e.code === "INSUFFICIENT_FUNDS") return bot.reply("Saldo tidak cukup.");
         throw e;
       }
-      const image = await renderGrid(cards, {
+      const build = (maxScale) => renderGrid(cards, {
+        maxScale,
         title: "BULK RECRUITMENT",
         sub: `ARKNIGHTS / ${cards.length} OPERATORS`,
         chip: { w: 210, text: `TOTAL ${money(paid)}` },
@@ -130,7 +142,7 @@ module.exports = {
         `*Sisa saldo:* ${money(after.money)}`,
         `Seluruh kartu tersimpan di inventory. Gunakan ${p} inv untuk melihat koleksi.`,
       ].join("\n");
-      return bot.reply({ image, caption });
+      return sendCard(build, caption);
     }
 
     if (sub === "inv" || sub === "inventory") {
@@ -140,9 +152,10 @@ module.exports = {
       const slice = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
       const total = items.reduce((sum, c) => sum + c.qty, 0);
       const value = items.reduce((sum, c) => sum + c.qty * c.price, 0);
-      const image = await renderGrid(
+      const build = (maxScale) => renderGrid(
         slice.map((c) => ({ id: c.cardId, name: c.name, star: c.star, type: c.type, price: c.price, image: c.image, qty: c.qty, locked: c.locked })),
         {
+          maxScale,
           title: "OPERATOR INVENTORY",
           sub: `${total} KARTU / ${items.length} UNIK / NILAI ${money(value)}`,
           chip: { w: 180, text: `HALAMAN ${page}/${pages}` },
@@ -152,7 +165,7 @@ module.exports = {
           footLeft: items.length ? `Jual: ${p} sell <ID> / Kunci: ${p} lock <ID>${pages > 1 ? ` / Halaman: ${p} inv <n>` : ""}` : "",
         },
       );
-      return bot.reply({ image });
+      return sendCard(build);
     }
 
     if (sub === "show") {
@@ -161,11 +174,10 @@ module.exports = {
       const row = await usersData.arknCard(nomor, id);
       if (!row) return bot.reply(`Kartu dengan ID ${id} tidak ada di inventory. Cek ${p} inv`);
       const user = await usersData.getOrCreate(nomor);
-      const image = await renderPull(
+      return sendCard((maxScale) => renderPull(
         { id: row.cardId, name: row.name, star: row.star, type: row.type, price: row.price, rarity: null, image: row.image },
-        { owner: user.nama || event.pushName || "User", mode: "show", qty: row.qty, locked: !!row.locked },
-      );
-      return bot.reply({ image });
+        { owner: user.nama || event.pushName || "User", mode: "show", qty: row.qty, locked: !!row.locked, maxScale },
+      ));
     }
 
     if (sub === "lock" || sub === "unlock") {
