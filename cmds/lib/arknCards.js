@@ -39,7 +39,7 @@ const isImage = (b) => b && b.length > 200 && ((b[0] === 0x89 && b[1] === 0x50 &
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Ambil gambar mentah: file lokal dulu (hasil sync/cache), kalau belum ada unduh dengan retry. Isi harus benar-benar PNG/JPEG. */
-function fetchRaw(url) {
+function fetchRaw(url, { attempts = 3, timeout = 20000 } = {}) {
   const file = imgFile(url);
   if (inflight.has(file)) return inflight.get(file);
   const job = (async () => {
@@ -49,9 +49,9 @@ function fetchRaw(url) {
       fs.promises.unlink(file).catch(() => {});
     } catch {}
     let err;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
+        const res = await fetch(url, { signal: AbortSignal.timeout(timeout), headers: { "user-agent": "Mozilla/5.0 SupanigaMX" } });
         if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
         if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { final: true });
         const buf = Buffer.from(await res.arrayBuffer());
@@ -89,17 +89,26 @@ const apiImageUrl = (c) => (c?.name ? `${BASE}/api/image?${encodeURIComponent(`$
 
 /** Baca gambar kartu (disk > URL utama > API cadangan) apa adanya, kembalikan data URI. */
 async function loadArt(card, w, h) {
-  const urls = [card?.image, apiImageUrl(card)].filter(Boolean);
-  for (const url of urls) {
+  const main = card?.image;
+  const alt = apiImageUrl(card);
+  const mime = (buf) => `data:image/${buf[0] === 0xff ? "jpeg" : "png"};base64,${buf.toString("base64")}`;
+  // 1) sudah ada di disk (hasil sync / cache)?
+  for (const u of [main, alt].filter(Boolean)) {
     try {
-      const buf = await fetchRaw(url);
-      const jpeg = buf[0] === 0xff && buf[1] === 0xd8;
-      return `data:image/${jpeg ? "jpeg" : "png"};base64,${buf.toString("base64")}`;
-    } catch (e) {
-      console.warn(`[arkn] gambar gagal (${url}):`, e.message);
-    }
+      const local = await fs.promises.readFile(imgFile(u));
+      if (isImage(local)) return mime(local);
+    } catch {}
   }
-  return null;
+  // 2) balapan: GitHub vs API situs, yang valid duluan menang.
+  const tries = [main, alt].filter(Boolean).map((u) => fetchRaw(u, { attempts: 2, timeout: 12000 }).then((buf) => ({ u, buf })));
+  try {
+    const { u, buf } = await Promise.any(tries);
+    if (main && u !== main) fs.promises.mkdir(IMG_DIR, { recursive: true }).then(() => fs.promises.writeFile(imgFile(main), buf)).catch(() => {});
+    return mime(buf);
+  } catch (e) {
+    console.warn(`[arkn] gambar gagal untuk ${card?.id}: ${(e.errors || []).map((x) => x.message).join(" | ") || e.message}`);
+    return null;
+  }
 }
 
 const SCALE = 2;
