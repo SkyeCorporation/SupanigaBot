@@ -272,7 +272,7 @@ function sync({ onPhase } = {}) {
           state.done++;
         }
       };
-      await Promise.all(Array.from({ length: 4 }, worker));
+      await Promise.all(Array.from({ length: Math.max(1, Number(process.env.ARKN_SYNC_CONCURRENCY) || 1) }, worker));
       const data = { syncedAt: new Date().toISOString(), images: saved, cards };
       fs.writeFileSync(CATALOG + ".tmp", JSON.stringify(data));
       fs.renameSync(CATALOG + ".tmp", CATALOG);
