@@ -11,15 +11,21 @@ const list = store.list;
 const api = (p) => store.apiGet(p);
 const single = (json) => norm(json?.character || json?.data || json?.result || json);
 
-/** Dari katalog lokal bila ada (cepat), kalau tidak dari API. */
+/** Undian selalu dari API (peluang sama persis dengan web). Katalog lokal hanya cadangan bila API gagal. */
 async function drawCards(count) {
-  const local = store.pickLocal(count);
-  if (local) return local;
-  if (count === 1) {
-    const card = single(await api("/api/gachaPull"));
-    return card ? [card] : [];
+  try {
+    let cards;
+    if (count === 1) {
+      const card = single(await api("/api/gachaPull"));
+      cards = card ? [card] : [];
+    } else {
+      cards = list(await api(`/api/bulk?count=${count}`)).map(norm).filter(Boolean).slice(0, count);
+    }
+    if (cards.length) return cards;
+  } catch (e) {
+    console.warn(`[arkn] API undian gagal (${e.message}); memakai katalog lokal`);
   }
-  return list(await api(`/api/bulk?count=${count}`)).map(norm).filter(Boolean).slice(0, count);
+  return store.pickLocal(count) || [];
 }
 
 // Rapikan teks WhatsApp: satu spasi saja, tanpa spasi di ujung baris, maksimal satu baris kosong.
