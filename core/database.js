@@ -65,6 +65,12 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
       updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (nomor, cardId)
     );
+    CREATE TABLE IF NOT EXISTS redeem_claims (
+      code      TEXT NOT NULL,
+      nomor     TEXT NOT NULL,
+      claimedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (code, nomor)
+    );
     CREATE TABLE IF NOT EXISTS gi_inv (
       nomor   TEXT NOT NULL,
       cardId  TEXT NOT NULL,
@@ -153,6 +159,7 @@ export const usersData = {
     database.transaction(() => {
       removed = database.prepare("SELECT COUNT(*) AS n FROM users").get().n;
       for (const t of INV_TABLES) if (tableExists(t)) database.prepare(`DELETE FROM ${t}`).run();
+      if (tableExists("redeem_claims")) database.prepare("DELETE FROM redeem_claims").run();
       database.prepare("DELETE FROM users").run();
       database.prepare("DELETE FROM sqlite_sequence WHERE name='users'").run();
     })();
@@ -445,6 +452,26 @@ export const usersData = {
       out = { a: ra.row, b: rb.row };
     })();
     return out;
+  },
+
+  /** Klaim kode redeem atomik. Hasil: { status: "ok"|"used"|"full", user?, leveledUp?, claimed } */
+  async redeemClaim(code, nomor, { limit = 0, money = 0, exp = 0 } = {}) {
+    const database = getDb();
+    const u = await this.getOrCreate(nomor);
+    const key = String(code).toLowerCase();
+    let status = "ok", claimed = 0;
+    database.transaction(() => {
+      if (database.prepare("SELECT 1 FROM redeem_claims WHERE code=? AND nomor=?").get(key, u.nomor)) { status = "used"; return; }
+      claimed = database.prepare("SELECT COUNT(*) AS n FROM redeem_claims WHERE code=?").get(key).n;
+      if (limit > 0 && claimed >= limit) { status = "full"; return; }
+      database.prepare("INSERT INTO redeem_claims (code, nomor) VALUES (?,?)").run(key, u.nomor);
+      claimed += 1;
+    })();
+    if (status !== "ok") return { status, claimed };
+    if (money) await this.addMoney(u.nomor, money);
+    let leveledUp = 0;
+    if (exp) leveledUp = (await this.addExp(u.nomor, exp)).leveledUp;
+    return { status, claimed, leveledUp, user: await this.get(u.nomor) };
   },
 
   async setBorder(nomor, borderId) {
