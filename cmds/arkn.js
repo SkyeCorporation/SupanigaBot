@@ -22,6 +22,9 @@ async function drawCards(count) {
   return list(await api(`/api/bulk?count=${count}`)).map(norm).filter(Boolean).slice(0, count);
 }
 
+// Rapikan teks WhatsApp: satu spasi saja, tanpa spasi di ujung baris, maksimal satu baris kosong.
+const tidy = (t) => String(t).replace(/[ \t]{2,}/g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+
 const plural = (n, w) => `${n} ${w}`;
 const ids = (args) => args.join(" ").split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
 
@@ -36,8 +39,10 @@ module.exports = {
     price: 0,
     role: 0,
   },
-  async onStart({ api: bot, args, event, usersData, prefix, role }) {
+  async onStart({ api: rawBot, args, event, usersData, prefix, role }) {
     const sub = String(args[0] || "").toLowerCase();
+    const bot = Object.create(rawBot);
+    bot.reply = (m) => rawBot.reply(typeof m === "string" ? tidy(m) : m && m.caption ? { ...m, caption: tidy(m.caption) } : m);
     const nomor = event.senderNumber;
     const p = `${prefix}arkn`;
     // Kirim kartu; kalau upload media ke WhatsApp gagal, ulangi dengan gambar lebih kecil (skala 1).

@@ -300,6 +300,12 @@ async function notifyRegist(context, group, action) {
  }
 }
 
+// Reset database (udbr/dbr): admin masuk task konfirmasi, lalu membalas RESET dalam 60 detik.
+const RESET_TASK = "Reset Database";
+const RESET_TTL = 60 * 1000;
+const resetPending = new Map();
+const resetKey = (chatJid, sender) => `${chatJid}:${sender}`;
+
 module.exports = {
  renderGroupInfoImage,
  renderUserInfoImage,
@@ -308,16 +314,63 @@ module.exports = {
  aliases: ["cardinal"],
  cooldown: 3,
  description: "Cardinal: registrasi grup, info grup/user (gambar), moderasi, cmdload",
- usage: "c gr/ugr/gi [GID] | ui <ID user> | ban/unban | gban/ungban | cmdload",
+ usage: "c gr/ugr/gi [GID] | ui <ID user> | ban/unban | gban/ungban | cmdload | udbr | dbr",
  category: "Admin",
  price: 0,
  role: 2,
+ },
+ hasPendingSelection(chatJid, senderNumber, quotedMessageId, text) {
+ const key = resetKey(chatJid, senderNumber);
+ const req = resetPending.get(key);
+ if (!req) return false;
+ if (req.expiresAt <= Date.now()) {
+ resetPending.delete(key);
+ return false;
+ }
+ return /^reset$/i.test(String(text || "").trim());
+ },
+ async onReply({ api, event, usersData, groupsData }) {
+ const key = resetKey(event.chatJid, event.senderNumber);
+ const req = resetPending.get(key);
+ if (!req || req.expiresAt <= Date.now()) {
+ resetPending.delete(key);
+ return false;
+ }
+ const fresh = await usersData.get(event.senderNumber);
+ if (fresh?.task !== RESET_TASK) {
+ resetPending.delete(key);
+ return false;
+ }
+ resetPending.delete(key);
+ const lines = ["*Reset database selesai*"];
+ const u = await usersData.resetAll();
+ lines.push(`*User dihapus:* ${u.users}`);
+ if (req.mode === "dbr") {
+ const g = await groupsData.resetAll();
+ lines.push(`*Grup dihapus:* ${g.groups}`);
+ } else {
+ lines.push("*Data grup:* dipertahankan");
+ }
+ lines.push("Hitungan ID mulai dari 1 lagi. Akun dibuat ulang otomatis saat user mengirim pesan.");
+ await api.reply(lines.join("\n"));
+ return true;
  },
  onStart: async function (context) {
  const { api, event, args, groupsData, usersData, config, utils, prefix, role, user } = context;
  if (!(role >= 2)) return api.reply("Command Cardinal khusus Moderator Bot dan Admin Bot.");
  const [rawAction, target, ...rest] = args;
  const action = rawAction?.toLowerCase();
+
+ if (action === "udbr" || action === "dbr") {
+ if (!(role >= 3)) return api.reply("Reset database khusus Admin Bot.");
+ const key = resetKey(event.chatJid, event.senderNumber);
+ resetPending.set(key, { mode: action, expiresAt: Date.now() + RESET_TTL });
+ await usersData.setTask(event.senderNumber, RESET_TASK);
+ const scope = action === "udbr"
+ ? "Semua data user (akun, saldo, level, EXP, achievement, avatar, inventory gacha) akan dihapus dan ID mulai dari 1 lagi. Data grup tidak dihapus."
+ : "Semua data user dan semua data grup akan dihapus. ID user dan GID mulai dari 1 lagi.";
+ return api.reply(`*Reset database (${action})*\n${scope}\nTindakan ini tidak bisa dibatalkan.\nBalas *RESET* dalam 60 detik untuk melanjutkan, atau ketik ${prefix}cancel untuk membatalkan.`);
+ }
 
  if (action === "cmdload") {
  if (!(role >= 3)) return api.reply("Pemuatan command khusus Admin Bot.");
@@ -409,7 +462,7 @@ module.exports = {
  `${prefix}c unban <ID user>`,
  `${prefix}c gban [alasan]`,
  `${prefix}c ungban`,
- ...(role >= 3 ? [`${prefix}c cmdload [nama]`] : []),
+ ...(role >= 3 ? [`${prefix}c cmdload [nama]`, `${prefix}c udbr — reset database semua user`, `${prefix}c dbr — reset database user dan grup`] : []),
  ].join("\n"),
  );
  },
