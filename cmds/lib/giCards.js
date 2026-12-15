@@ -79,15 +79,15 @@ const bgDefs = (id = "") => `<linearGradient id="night${id}" x1="0" y1="0" x2="0
 /** Satu karakter (pull/show): poster potret, jendela lengkung besar di atas + pita nama dan panel info di bawah. */
 async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxScale } = {}) {
   const show = mode === "show";
-  const W = 800, H = 1200;
+  const W = 800, H = 1440;
   const st = starOf(card.star);
   const n = Number(card.star) || 1;
   const uri = await loadArt(card, maxScale && maxScale < 2 ? 1000 : 1400);
-  const ax = 70, ay = 70, aw = 660, ah = 700;
+  const ax = 70, ay = 70, aw = 660, ah = 940;
   const nameSize = card.name.length > 20 ? 44 : card.name.length > 13 ? 56 : 68;
   const who = `${show ? "Dimiliki oleh" : "Didapatkan oleh"} ${clip(owner || "User", 360, 17, 0.6)}`;
   const cell = (x, w, ic, label, value, col) =>
-    `${icon(ic, x + w / 2 - 12, 912, 24, col, { sw: 1.8 })}${T(x + w / 2, 962, value, { size: String(value).length > 9 ? 22 : 28, weight: 700, anchor: "middle" })}${T(x + w / 2, 988, label, { size: 11, font: FONTS.code, anchor: "middle", fill: "#a9a3c2", ls: 2 })}`;
+    `${icon(ic, x + w / 2 - 12, 1152, 24, col, { sw: 1.8 })}${T(x + w / 2, 1202, value, { size: String(value).length > 9 ? 22 : 28, weight: 700, anchor: "middle" })}${T(x + w / 2, 1228, label, { size: 11, font: FONTS.code, anchor: "middle", fill: "#a9a3c2", ls: 2 })}`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
   <defs>${bgDefs()}
     <radialGradient id="aura" cx="0.5" cy="0.4" r="0.7"><stop offset="0" stop-color="${st.b}" stop-opacity="0.8"/><stop offset="0.6" stop-color="${st.a}" stop-opacity="0.35"/><stop offset="1" stop-color="${NAVY1}" stop-opacity="0"/></radialGradient>
@@ -100,34 +100,34 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxSc
   </defs>
   <g clip-path="url(#card)">
     <rect width="${W}" height="${H}" fill="url(#night)"/>
-    <circle cx="${W / 2}" cy="430" r="560" fill="url(#aura)"/>
+    <circle cx="${W / 2}" cy="560" r="700" fill="url(#aura)"/>
     ${sparkles(W, H)}
     <path d="${archPath(ax - 18, ay - 18, aw + 36, ah + 36)}" fill="none" stroke="url(#gold)" stroke-width="3"/>
     <path d="${archPath(ax, ay, aw, ah)}" fill="url(#win)"/>
     <g clip-path="url(#arch)">
-      <circle cx="${W / 2}" cy="${ay + 300}" r="340" fill="url(#aura)"/>
-      ${uri ? `<image href="${uri}" x="${ax}" y="${ay}" width="${aw}" height="${ah}" preserveAspectRatio="xMidYMin slice"/>` : icon("user", W / 2 - 90, ay + 260, 180, st.c, { sw: 1, opacity: 0.4 })}
+      <circle cx="${W / 2}" cy="${ay + 420}" r="420" fill="url(#aura)"/>
+      ${uri ? `<image href="${uri}" x="${ax}" y="${ay}" width="${aw}" height="${ah}" preserveAspectRatio="xMidYMin slice"/>` : icon("user", W / 2 - 90, ay + 440, 180, st.c, { sw: 1, opacity: 0.4 })}
       <rect x="${ax}" y="${ay + ah - 200}" width="${aw}" height="200" fill="url(#foot)"/>
     </g>
     <path d="${archPath(ax, ay, aw, ah)}" fill="none" stroke="${st.c}" stroke-opacity="0.8" stroke-width="2.5"/>
     ${goldStars(W / 2 - (n - 1) * 17, ay + ah - 36, n, 13, 34)}
     <rect x="${W - 70 - 190}" y="${ay + 18}" width="170" height="36" rx="18" fill="${NAVY1}" fill-opacity="0.75" stroke="${st.c}" stroke-opacity="0.85"/>
     ${T(W - 70 - 105, ay + 42, st.label, { size: 15, weight: 700, font: FONTS.code, anchor: "middle", fill: st.c, ls: 2 })}
-    ${T(W / 2, 806, show ? "CHARACTER ARCHIVE" : "WISH RESULT", { size: 14, font: FONTS.code, anchor: "middle", fill: GOLD, ls: 6 })}
-    <rect x="0" y="816" width="${W}" height="84" fill="url(#ribbon)"/>
-    ${T(W / 2, 872, clip(card.name, 700, nameSize, 0.56), { size: nameSize, weight: 700, anchor: "middle", fill: "#fff7e0" })}
-    ${divider(70, W - 70, 900)}
+    ${T(W / 2, 1046, show ? "CHARACTER ARCHIVE" : "WISH RESULT", { size: 14, font: FONTS.code, anchor: "middle", fill: GOLD, ls: 6 })}
+    <rect x="0" y="1056" width="${W}" height="84" fill="url(#ribbon)"/>
+    ${T(W / 2, 1112, clip(card.name, 700, nameSize, 0.56), { size: nameSize, weight: 700, anchor: "middle", fill: "#fff7e0" })}
+    ${divider(70, W - 70, 1140)}
     ${cell(70, 220, "id", "CARD ID", String(card.id), "#ffd27a")}
     ${cell(290, 220, "coin", "SELL VALUE", money(card.price), "#ffd27a")}
     ${cell(510, 220, "layers", "SKIN", String(card.type || "-").toUpperCase(), "#c99bff")}
-    <path d="M290 920V990M510 920V990" stroke="${GOLD}" stroke-opacity="0.25"/>
-    <path d="M70 1018H${W - 70}" stroke="${GOLD}" stroke-opacity="0.25"/>
-    ${icon("user", 70, 1046, 22, CREAM, { sw: 1.8 })}${T(102, 1064, who, { size: 17, weight: 600 })}
+    <path d="M290 1160V1230M510 1160V1230" stroke="${GOLD}" stroke-opacity="0.25"/>
+    <path d="M70 1258H${W - 70}" stroke="${GOLD}" stroke-opacity="0.25"/>
+    ${icon("user", 70, 1286, 22, CREAM, { sw: 1.8 })}${T(102, 1304, who, { size: 17, weight: 600 })}
     ${show
-      ? `${icon("lock", 70, 1090, 20, locked ? "#ffd27a" : "#8d88aa", { sw: 1.9 })}${T(98, 1106, `Jumlah x${qty || 1} / ${locked ? "Terkunci" : "Tidak terkunci"}`, { size: 15, font: FONTS.code, fill: "#cfd0e6" })}`
-      : `${icon("bolt", 70, 1090, 20, "#7fb4ff", { sw: 1.9 })}${T(98, 1106, `Biaya ${money(cost ?? 0)} / Saldo ${money(balance)}`, { size: 15, font: FONTS.code, fill: "#cfd0e6" })}`}
-    ${card.rarity != null ? T(W - 70, 1064, `DROP ${card.rarity}%`, { size: 15, font: FONTS.code, anchor: "end", fill: "#7fe0c8", ls: 1 }) : ""}
-    ${T(W - 70, 1106, "SUPANIGA MX / GENSHIN IMPACT", { size: 11, font: FONTS.code, anchor: "end", fill: "#8d88aa", ls: 2 })}
+      ? `${icon("lock", 70, 1330, 20, locked ? "#ffd27a" : "#8d88aa", { sw: 1.9 })}${T(98, 1346, `Jumlah x${qty || 1} / ${locked ? "Terkunci" : "Tidak terkunci"}`, { size: 15, font: FONTS.code, fill: "#cfd0e6" })}`
+      : `${icon("bolt", 70, 1330, 20, "#7fb4ff", { sw: 1.9 })}${T(98, 1346, `Biaya ${money(cost ?? 0)} / Saldo ${money(balance)}`, { size: 15, font: FONTS.code, fill: "#cfd0e6" })}`}
+    ${card.rarity != null ? T(W - 70, 1304, `DROP ${card.rarity}%`, { size: 15, font: FONTS.code, anchor: "end", fill: "#7fe0c8", ls: 1 }) : ""}
+    ${T(W - 70, 1346, "SUPANIGA MX / GENSHIN IMPACT", { size: 11, font: FONTS.code, anchor: "end", fill: "#8d88aa", ls: 2 })}
   </g>
   <rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="39" fill="none" stroke="url(#gold)" stroke-width="3"/>
   </svg>`;

@@ -2,7 +2,7 @@ const { renderPull, renderGrid, money } = require("./lib/giCards");
 
 const store = require("./lib/giStore");
 
-const PULL_COST = Number(process.env.GI_PULL_COST) || 12;
+const PULL_COST = Number(process.env.GI_PULL_COST) || 15;
 const MAX_BULK = 10;
 const PAGE_SIZE = 10;
 
