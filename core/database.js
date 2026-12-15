@@ -254,7 +254,7 @@ export const usersData = {
   async arknInventory(nomor) {
     const n = normalizeNumber(nomor);
     if (!n) return [];
-    return getDb().prepare("SELECT * FROM arkn_inv WHERE nomor=? AND qty>0 ORDER BY star DESC, name ASC, cardId ASC").all(n);
+    return getDb().prepare("SELECT * FROM arkn_inv WHERE nomor=? AND qty>0 ORDER BY star DESC, rowid ASC").all(n);
   },
   /** Jual 1 kartu: kurangi qty (hapus baris saat habis), tambah saldo sesuai harga. */
   async arknSell(nomor, cardId) {
@@ -336,7 +336,7 @@ export const usersData = {
   async giInventory(nomor) {
     const n = normalizeNumber(nomor);
     if (!n) return [];
-    return getDb().prepare("SELECT * FROM gi_inv WHERE nomor=? AND qty>0 ORDER BY star DESC, name ASC, cardId ASC").all(n);
+    return getDb().prepare("SELECT * FROM gi_inv WHERE nomor=? AND qty>0 ORDER BY star DESC, rowid ASC").all(n);
   },
   /** Jual 1 kartu: kurangi qty (hapus baris saat habis), tambah saldo sesuai harga. */
   async giSell(nomor, cardId) {

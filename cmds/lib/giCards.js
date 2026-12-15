@@ -76,60 +76,60 @@ const archPath = (x, y, w, h) => `M${x} ${y + h}V${y + w / 2}A${w / 2} ${w / 2} 
 
 const bgDefs = (id = "") => `<linearGradient id="night${id}" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="${NAVY2}"/><stop offset="1" stop-color="${NAVY1}"/></linearGradient>`;
 
-/** Satu karakter (pull/show): lanskap, jendela lengkung kiri + panel parchment kanan. */
+/** Satu karakter (pull/show): poster potret, jendela lengkung besar di atas + pita nama dan panel info di bawah. */
 async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxScale } = {}) {
   const show = mode === "show";
-  const W = 1280, H = 720;
+  const W = 800, H = 1200;
   const st = starOf(card.star);
+  const n = Number(card.star) || 1;
   const uri = await loadArt(card, maxScale && maxScale < 2 ? 1000 : 1400);
-  const ax = 70, ay = 64, aw = 440, ah = 592;
-  const px = 590, pw = W - px - 60;
-  const nameSize = card.name.length > 20 ? 44 : card.name.length > 13 ? 58 : 74;
-  const who = `${show ? "Dimiliki oleh" : "Didapatkan oleh"} ${clip(owner || "User", 300, 16, 0.6)}`;
-  const row = (y, ic, label, value, col) =>
-    `${icon(ic, px + 32, y - 22, 26, col, { sw: 1.8 })}${T(px + 74, y - 2, label, { size: 13, font: FONTS.code, fill: "#a9a3c2", ls: 2 })}${T(px + pw - 32, y, value, { size: 24, weight: 700, anchor: "end" })}<path d="M${px + 28} ${y + 16}H${px + pw - 28}" stroke="${GOLD}" stroke-opacity="0.18"/>`;
+  const ax = 70, ay = 70, aw = 660, ah = 700;
+  const nameSize = card.name.length > 20 ? 44 : card.name.length > 13 ? 56 : 68;
+  const who = `${show ? "Dimiliki oleh" : "Didapatkan oleh"} ${clip(owner || "User", 360, 17, 0.6)}`;
+  const cell = (x, w, ic, label, value, col) =>
+    `${icon(ic, x + w / 2 - 12, 912, 24, col, { sw: 1.8 })}${T(x + w / 2, 962, value, { size: String(value).length > 9 ? 22 : 28, weight: 700, anchor: "middle" })}${T(x + w / 2, 988, label, { size: 11, font: FONTS.code, anchor: "middle", fill: "#a9a3c2", ls: 2 })}`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
   <defs>${bgDefs()}
-    <radialGradient id="aura" cx="0.5" cy="0.45" r="0.65"><stop offset="0" stop-color="${st.b}" stop-opacity="0.75"/><stop offset="0.6" stop-color="${st.a}" stop-opacity="0.35"/><stop offset="1" stop-color="${NAVY1}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="aura" cx="0.5" cy="0.4" r="0.7"><stop offset="0" stop-color="${st.b}" stop-opacity="0.8"/><stop offset="0.6" stop-color="${st.a}" stop-opacity="0.35"/><stop offset="1" stop-color="${NAVY1}" stop-opacity="0"/></radialGradient>
     <linearGradient id="win" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${st.a}"/><stop offset="1" stop-color="#171d3f"/></linearGradient>
-    <linearGradient id="foot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${NAVY1}" stop-opacity="0"/><stop offset="1" stop-color="${NAVY1}" stop-opacity="0.9"/></linearGradient>
+    <linearGradient id="foot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${NAVY1}" stop-opacity="0"/><stop offset="1" stop-color="${NAVY1}" stop-opacity="0.92"/></linearGradient>
     <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4dc9c"/><stop offset="1" stop-color="#b8923f"/></linearGradient>
+    <linearGradient id="ribbon" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${NAVY1}" stop-opacity="0"/><stop offset="0.2" stop-color="${st.a}"/><stop offset="0.8" stop-color="${st.a}"/><stop offset="1" stop-color="${NAVY1}" stop-opacity="0"/></linearGradient>
     <clipPath id="arch"><path d="${archPath(ax, ay, aw, ah)}"/></clipPath>
-    <clipPath id="card"><rect width="${W}" height="${H}" rx="34"/></clipPath>
+    <clipPath id="card"><rect width="${W}" height="${H}" rx="40"/></clipPath>
   </defs>
   <g clip-path="url(#card)">
     <rect width="${W}" height="${H}" fill="url(#night)"/>
-    <circle cx="${ax + aw / 2}" cy="${ay + ah / 2}" r="480" fill="url(#aura)"/>
+    <circle cx="${W / 2}" cy="430" r="560" fill="url(#aura)"/>
     ${sparkles(W, H)}
     <path d="${archPath(ax - 18, ay - 18, aw + 36, ah + 36)}" fill="none" stroke="url(#gold)" stroke-width="3"/>
     <path d="${archPath(ax, ay, aw, ah)}" fill="url(#win)"/>
     <g clip-path="url(#arch)">
-      <circle cx="${ax + aw / 2}" cy="${ay + 250}" r="260" fill="url(#aura)"/>
-      ${uri ? `<image href="${uri}" x="${ax}" y="${ay}" width="${aw}" height="${ah}" preserveAspectRatio="xMidYMin slice"/>` : icon("user", ax + aw / 2 - 70, ay + 220, 140, st.c, { sw: 1, opacity: 0.4 })}
-      <rect x="${ax}" y="${ay + ah - 150}" width="${aw}" height="150" fill="url(#foot)"/>
+      <circle cx="${W / 2}" cy="${ay + 300}" r="340" fill="url(#aura)"/>
+      ${uri ? `<image href="${uri}" x="${ax}" y="${ay}" width="${aw}" height="${ah}" preserveAspectRatio="xMidYMin slice"/>` : icon("user", W / 2 - 90, ay + 260, 180, st.c, { sw: 1, opacity: 0.4 })}
+      <rect x="${ax}" y="${ay + ah - 200}" width="${aw}" height="200" fill="url(#foot)"/>
     </g>
     <path d="${archPath(ax, ay, aw, ah)}" fill="none" stroke="${st.c}" stroke-opacity="0.8" stroke-width="2.5"/>
-    ${goldStars(ax + aw / 2 - ((Number(card.star) || 1) - 1) * 15, ay + ah - 34, Number(card.star) || 1, 11, 30)}
-
-    <rect x="${px}" y="${ay}" width="${pw}" height="${ah}" rx="22" fill="#0d1230" fill-opacity="0.55" stroke="${GOLD}" stroke-opacity="0.45" stroke-width="1.5"/>
-    <rect x="${px + 8}" y="${ay + 8}" width="${pw - 16}" height="${ah - 16}" rx="16" fill="none" stroke="${GOLD}" stroke-opacity="0.18"/>
-    ${spark(px + 40, ay + 44, 9, "#ffd27a")}
-    ${T(px + 62, ay + 50, show ? "CHARACTER ARCHIVE" : "WISH RESULT", { size: 15, font: FONTS.code, fill: GOLD, ls: 5 })}
-    <rect x="${px + pw - 150}" y="${ay + 26}" width="122" height="32" rx="16" fill="${st.b}" fill-opacity="0.25" stroke="${st.c}" stroke-opacity="0.8"/>
-    ${T(px + pw - 89, ay + 48, st.label, { size: 14, weight: 700, font: FONTS.code, anchor: "middle", fill: st.c, ls: 2 })}
-    ${T(px + 28, ay + 150, clip(card.name, pw - 56, nameSize, 0.56), { size: nameSize, weight: 700, fill: "#fff7e0" })}
-    ${divider(px + 28, px + pw - 28, ay + 184)}
-    ${row(ay + 240, "id", "CARD ID", String(card.id), "#ffd27a")}
-    ${row(ay + 300, "layers", "SKIN", String(card.type || "-").toUpperCase(), "#c99bff")}
-    ${row(ay + 360, "coin", "SELL VALUE", money(card.price), "#ffd27a")}
-    ${row(ay + 420, "spark", "DROP RATE", card.rarity != null ? `${card.rarity}%` : "-", "#7fe0c8")}
+    ${goldStars(W / 2 - (n - 1) * 17, ay + ah - 36, n, 13, 34)}
+    <rect x="${W - 70 - 190}" y="${ay + 18}" width="170" height="36" rx="18" fill="${NAVY1}" fill-opacity="0.75" stroke="${st.c}" stroke-opacity="0.85"/>
+    ${T(W - 70 - 105, ay + 42, st.label, { size: 15, weight: 700, font: FONTS.code, anchor: "middle", fill: st.c, ls: 2 })}
+    ${T(W / 2, 806, show ? "CHARACTER ARCHIVE" : "WISH RESULT", { size: 14, font: FONTS.code, anchor: "middle", fill: GOLD, ls: 6 })}
+    <rect x="0" y="816" width="${W}" height="84" fill="url(#ribbon)"/>
+    ${T(W / 2, 872, clip(card.name, 700, nameSize, 0.56), { size: nameSize, weight: 700, anchor: "middle", fill: "#fff7e0" })}
+    ${divider(70, W - 70, 900)}
+    ${cell(70, 220, "id", "CARD ID", String(card.id), "#ffd27a")}
+    ${cell(290, 220, "coin", "SELL VALUE", money(card.price), "#ffd27a")}
+    ${cell(510, 220, "layers", "SKIN", String(card.type || "-").toUpperCase(), "#c99bff")}
+    <path d="M290 920V990M510 920V990" stroke="${GOLD}" stroke-opacity="0.25"/>
+    <path d="M70 1018H${W - 70}" stroke="${GOLD}" stroke-opacity="0.25"/>
+    ${icon("user", 70, 1046, 22, CREAM, { sw: 1.8 })}${T(102, 1064, who, { size: 17, weight: 600 })}
     ${show
-      ? row(ay + 480, "lock", "JUMLAH / STATUS", `x${qty || 1}  ${locked ? "Terkunci" : "Bebas"}`, locked ? "#ffd27a" : "#a9a3c2")
-      : row(ay + 480, "bolt", "BIAYA / SALDO", `${money(cost ?? 0)}  ${money(balance)}`, "#7fb4ff")}
-    ${icon("user", px + 28, ay + 520, 22, CREAM, { sw: 1.8 })}${T(px + 60, ay + 538, who, { size: 16, weight: 600 })}
-    ${T(px + pw - 28, ay + 570, "SUPANIGA MX / GENSHIN IMPACT", { size: 11, font: FONTS.code, anchor: "end", fill: "#8d88aa", ls: 2 })}
+      ? `${icon("lock", 70, 1090, 20, locked ? "#ffd27a" : "#8d88aa", { sw: 1.9 })}${T(98, 1106, `Jumlah x${qty || 1} / ${locked ? "Terkunci" : "Tidak terkunci"}`, { size: 15, font: FONTS.code, fill: "#cfd0e6" })}`
+      : `${icon("bolt", 70, 1090, 20, "#7fb4ff", { sw: 1.9 })}${T(98, 1106, `Biaya ${money(cost ?? 0)} / Saldo ${money(balance)}`, { size: 15, font: FONTS.code, fill: "#cfd0e6" })}`}
+    ${card.rarity != null ? T(W - 70, 1064, `DROP ${card.rarity}%`, { size: 15, font: FONTS.code, anchor: "end", fill: "#7fe0c8", ls: 1 }) : ""}
+    ${T(W - 70, 1106, "SUPANIGA MX / GENSHIN IMPACT", { size: 11, font: FONTS.code, anchor: "end", fill: "#8d88aa", ls: 2 })}
   </g>
-  <rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="33" fill="none" stroke="url(#gold)" stroke-width="3"/>
+  <rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="39" fill="none" stroke="url(#gold)" stroke-width="3"/>
   </svg>`;
   return toImage(svg, maxScale);
 }
