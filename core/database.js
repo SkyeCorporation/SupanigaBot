@@ -42,6 +42,7 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   const columns = new Set(db.prepare("PRAGMA table_info(users)").all().map((c) => c.name));
   if (!columns.has("level")) db.exec("ALTER TABLE users ADD COLUMN level INTEGER NOT NULL DEFAULT 1");
   if (!columns.has("exp")) db.exec("ALTER TABLE users ADD COLUMN exp INTEGER NOT NULL DEFAULT 0");
+  if (!columns.has("dailyClaim")) db.exec("ALTER TABLE users ADD COLUMN dailyClaim TEXT");
   if (!columns.has("task")) db.exec("ALTER TABLE users ADD COLUMN task TEXT");
   if (!columns.has("totalChat")) db.exec("ALTER TABLE users ADD COLUMN totalChat INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("totalCommand")) db.exec("ALTER TABLE users ADD COLUMN totalCommand INTEGER NOT NULL DEFAULT 0");
@@ -398,6 +399,52 @@ export const usersData = {
     const lockedRows = getDb().prepare(`SELECT * FROM gi_inv WHERE nomor=? AND qty>0 AND locked=1 AND star IN (${stars.map(() => "?").join(",") || "NULL"})`).all(n, ...stars);
     const res = await this.giSellMany(n, rows.map((r) => ({ id: r.cardId, count: r.qty })));
     return { ...res, locked: lockedRows };
+  },
+
+  /** Hari klaim daily terakhir (YYYY-MM-DD) atau null. */
+  async lastDaily(nomor) {
+    const n = normalizeNumber(nomor);
+    return getDb().prepare("SELECT dailyClaim FROM users WHERE nomor=?").get(n)?.dailyClaim || null;
+  },
+  /** Klaim daily atomik: true bila hari ini belum diklaim (lalu hadiah ditambahkan), false bila sudah. */
+  async claimDaily(nomor, dayKey, { money = 0, exp = 0 } = {}) {
+    const u = await this.getOrCreate(nomor);
+    const r = getDb().prepare("UPDATE users SET dailyClaim=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND (dailyClaim IS NULL OR dailyClaim<>?)").run(dayKey, u.nomor, dayKey);
+    if (!r.changes) return null;
+    if (money) await this.addMoney(u.nomor, money);
+    let leveledUp = 0;
+    if (exp) leveledUp = (await this.addExp(u.nomor, exp)).leveledUp;
+    return { user: await this.get(u.nomor), leveledUp };
+  },
+  /** Tukar dua item gacha antar dua user dalam satu transaksi. type: "arkn" | "gi". */
+  async tradeSwap(a, b) {
+    const TBL = { arkn: "arkn_inv", gi: "gi_inv" };
+    const database = getDb();
+    const na = normalizeNumber(a.nomor), nb = normalizeNumber(b.nomor);
+    const take = (side, nomor) => {
+      const t = TBL[side.type];
+      if (!t) throw Object.assign(new Error("Jenis item tidak valid."), { code: "BAD_TYPE" });
+      const row = database.prepare(`SELECT * FROM ${t} WHERE nomor=? AND UPPER(cardId)=UPPER(?) AND qty>0`).get(nomor, String(side.cardId));
+      if (!row) throw Object.assign(new Error("Item tidak dimiliki."), { code: "NOT_OWNED", nomor, side });
+      if (row.locked) throw Object.assign(new Error("Item terkunci."), { code: "LOCKED", nomor, side, row });
+      return { t, row };
+    };
+    const give = ({ t, row }, from) => {
+      if (row.qty > 1) database.prepare(`UPDATE ${t} SET qty=qty-1, updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND cardId=?`).run(from, row.cardId);
+      else database.prepare(`DELETE FROM ${t} WHERE nomor=? AND cardId=?`).run(from, row.cardId);
+    };
+    const receive = ({ t, row }, to) => {
+      database.prepare(`INSERT INTO ${t} (nomor, cardId, charId, name, star, type, price, image, qty, locked) VALUES (?,?,?,?,?,?,?,?,1,0)
+        ON CONFLICT(nomor, cardId) DO UPDATE SET qty = qty + 1, updatedAt=CURRENT_TIMESTAMP`).run(to, row.cardId, row.charId, row.name, row.star, row.type, row.price, row.image);
+    };
+    let out;
+    database.transaction(() => {
+      const ra = take(a, na), rb = take(b, nb);
+      give(ra, na); give(rb, nb);
+      receive(ra, nb); receive(rb, na);
+      out = { a: ra.row, b: rb.row };
+    })();
+    return out;
   },
 
   async setBorder(nomor, borderId) {
