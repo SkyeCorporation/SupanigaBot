@@ -50,6 +50,7 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   if (!columns.has("raceHistory")) db.exec("ALTER TABLE users ADD COLUMN raceHistory TEXT NOT NULL DEFAULT '[\"human\"]'");
   if (!columns.has("achievements")) db.exec("ALTER TABLE users ADD COLUMN achievements TEXT NOT NULL DEFAULT '[]'");
   if (!columns.has("equippedAch")) db.exec("ALTER TABLE users ADD COLUMN equippedAch TEXT");
+  if (!columns.has("gswCd")) db.exec("ALTER TABLE users ADD COLUMN gswCd INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("boost")) db.exec("ALTER TABLE users ADD COLUMN boost INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("cardBorder")) db.exec("ALTER TABLE users ADD COLUMN cardBorder TEXT");
   db.exec(`
@@ -668,6 +669,15 @@ export const usersData = {
     return { status, claimed, leveledUp, user: await this.get(u.nomor) };
   },
 
+  /** Waktu (ms epoch) cooldown Guest Word berakhir; 0 bila tidak ada. */
+  async gswCooldown(nomor) {
+    const n = normalizeNumber(nomor);
+    return Number(getDb().prepare("SELECT gswCd FROM users WHERE nomor=?").get(n)?.gswCd) || 0;
+  },
+  async setGswCooldown(nomor, untilMs) {
+    const n = normalizeNumber(nomor);
+    getDb().prepare("UPDATE users SET gswCd=? WHERE nomor=?").run(Math.floor(untilMs) || 0, n);
+  },
   /** Atur flag boost user (true -> API gacha dipanggil dengan boost=true). */
   async setBoost(nomor, value) {
     const n = normalizeNumber(nomor);
