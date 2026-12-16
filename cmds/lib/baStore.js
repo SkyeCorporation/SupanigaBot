@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-const BASE = process.env.BA_API_BASE || "https://supaniga-streamdata.lovable.app";
+const BASE = process.env.BA_API_BASE || "https://supaniga-streams.lovable.app";
 const DIR = path.join(__dirname, "..", "..", "database", "bluearchive");
 
 const CATALOG = path.join(DIR, "catalog.json");
@@ -117,6 +117,9 @@ const isImg = (b) => b && b.length > 200 && ((b[0] === 0x89 && b[1] === 0x50 && 
 
 const { isWebp, webpToPng } = require("./webp");
 const pending = new Map();
+/** Cache memori kecil (tanpa disk) agar gambar yang sama tidak diunduh ulang berturut-turut. */
+const mem = new Map();
+const remember = (k, v) => { mem.set(k, v); while (mem.size > 40) mem.delete(mem.keys().next().value); };
 const https = require("node:https");
 
 /** Unduh streaming ke file .part TANPA batas waktu (boleh sangat lama), ikuti redirect. */
@@ -149,27 +152,26 @@ function streamToFile(url, dest, redirects = 0) {
  */
 function downloadImage(url) {
   const file = imgFile(url);
+  if (mem.has(file)) return Promise.resolve(mem.get(file));
   if (pending.has(file)) return pending.get(file);
   const job = (async () => {
-    await fs.promises.mkdir(IMG_DIR, { recursive: true });
-    const tmp = `${file}.part`;
+    // Hanya file sementara di folder temp (dihapus langsung); tidak ada data permanen di server.
+    const tmp = path.join(require("node:os").tmpdir(), `${process.pid}_${crypto.randomBytes(6).toString("hex")}.part`);
     let lastErr;
     for (let attempt = 0; attempt < 8; attempt++) {
       try {
         await streamToFile(url, tmp);
         let buf = await fs.promises.readFile(tmp);
-        if (isWebp(buf)) {
-          buf = await webpToPng(buf); // resvg tidak bisa menggambar WebP: simpan sebagai PNG
-          await fs.promises.writeFile(tmp, buf);
-        }
-        if (!isImg(buf)) throw Object.assign(new Error("bukan file gambar PNG/JPEG"), { retry: false });
-        await fs.promises.rename(tmp, file);
+        if (isWebp(buf)) buf = await webpToPng(buf);
+        if (!isImg(buf)) throw Object.assign(new Error("bukan file gambar"), { retry: false });
+        remember(file, buf);
         return buf;
       } catch (e) {
         lastErr = e;
-        fs.promises.unlink(tmp).catch(() => {});
         if (e.retry === false || (e.retry !== true && !e.code)) break;
         await sleep(Math.min(e.wait || 1000 * 2 ** attempt, 20000));
+      } finally {
+        fs.promises.unlink(tmp).catch(() => {});
       }
     }
     throw new Error(lastErr?.code || lastErr?.message || String(lastErr));
@@ -187,10 +189,7 @@ async function thumbOf(url, buf, maxSide) {
   const size = pngSize(buf);
   if (!size || Math.max(size.w, size.h) <= maxSide) return buf;
   const file = path.join(THUMB_DIR, `${maxSide}_${fileNameOf(url)}`);
-  try {
-    const t = await fs.promises.readFile(file);
-    if (isImg(t)) return t;
-  } catch {}
+  if (mem.has(file)) return mem.get(file);
   if (thumbJobs.has(file)) return thumbJobs.get(file);
   const job = (async () => {
     try {
@@ -199,8 +198,7 @@ async function thumbOf(url, buf, maxSide) {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${th}"><image href="data:image/png;base64,${buf.toString("base64")}" width="${tw}" height="${th}"/></svg>`;
       const out = require("./render").svgToPng(svg);
       if (!isImg(out) || out.length < 1500) throw new Error("hasil thumbnail kosong");
-      await fs.promises.mkdir(THUMB_DIR, { recursive: true });
-      await fs.promises.writeFile(file, out);
+      remember(file, out);
       return out;
     } catch (e) {
       console.warn(`[bluearchive] thumbnail gagal (${fileNameOf(url)}): ${e.message}; pakai gambar asli`);
@@ -215,15 +213,7 @@ async function thumbOf(url, buf, maxSide) {
 
 /** Baca gambar dari folder bot (atau unduh dari GitHub), lalu perkecil bila lebih besar dari maxSide. */
 async function getImage(url, { maxSide = 0 } = {}) {
-  let buf = null;
-  const local = localAsset(url);
-  if (local) {
-    try {
-      const b = await fs.promises.readFile(local);
-      if (isImg(b)) buf = b;
-    } catch {}
-  }
-  if (!buf) buf = await downloadImage(url);
+  const buf = await downloadImage(url);
   return maxSide ? thumbOf(url, buf, maxSide) : buf;
 }
 

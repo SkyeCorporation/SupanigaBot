@@ -86,31 +86,13 @@ module.exports = {
           `*${p} sell <ID>* jual 1 kartu`,
           `*${p} sellc <ID, ID, ID>* jual banyak kartu`,
           `*${p} sells <bintang, bintang>* jual semua kartu dengan jumlah bintang tertentu`,
-          ...((role || 0) >= 3 ? [`*${p} sync* unduh semua data dan gambar ke server`] : []),
         ].join("\n"),
       );
     if (!sub) return help();
 
     if (sub === "sync") {
-      if ((role || 0) < 3) return bot.reply("Perintah sync hanya untuk owner bot.");
-      const mode = String(args[1] || "").toLowerCase();
-      const info = store.catalogInfo();
-      const pr = store.progress();
-      if (mode === "status" || (pr.running && mode !== "start")) {
-        const lines = ["*Status Data Blue Archive*"];
-        lines.push(info ? `*Katalog lokal:* ${info.total} kartu, ${info.images} gambar (sinkron ${info.syncedAt.slice(0, 16).replace("T", " ")} UTC)` : "*Katalog lokal:* belum ada (pull memakai API)");
-        if (pr.running) lines.push(`*Sinkron berjalan:* ${pr.phase === "data" ? `mengambil data (${pr.done} kartu)` : `mengunduh gambar ${pr.done}/${pr.total} (berhasil ${pr.ok}, gagal ${pr.failed})`}`);
-        if (pr.failed && pr.lastError) lines.push(`*Error terakhir:* ${pr.lastError.slice(0, 160)}`);
-        return bot.reply(lines.join("\n"));
-      }
-      await bot.reply(`Sinkronisasi dimulai. Seluruh data dan gambar Blue Archive diunduh ke server di latar belakang. Cek progres dengan ${p} sync status`);
-      store
-        .sync()
-        .then((r) => bot.reply([`*Sinkronisasi selesai*`, `*Total kartu:* ${r.total}`, `*Gambar tersimpan:* ${r.images}`, `*Gambar gagal:* ${r.failed}`, ...(store.progress().lastError ? [`*Gagal terakhir:* ${store.progress().lastError}`] : []), "Pull dan bulk sekarang memakai data lokal."].join("\n")))
-        .catch((e) => bot.reply(`Sinkronisasi gagal: ${e.message || e}`));
-      return;
+      return bot.reply("Perintah sync tidak dipakai di sini. Data dan gambar diambil langsung dari API tanpa disimpan di server.");
     }
-
     if (sub === "pull") {
       const user = await usersData.getOrCreate(nomor);
       if (Number(user.money) < PULL_COST) return bot.reply(`Saldo tidak cukup. Pull membutuhkan ${money(PULL_COST)}, saldo Anda ${money(user.money)}.`);

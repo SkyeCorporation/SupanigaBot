@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-const BASE = process.env.ARKN_API_BASE || "https://supaniga-streamdata.lovable.app";
+const BASE = process.env.ARKN_API_BASE || "https://supaniga-streams.lovable.app";
 const DIR = path.join(__dirname, "..", "..", "database", "arkn");
 
 const CATALOG = path.join(DIR, "catalog.json");
