@@ -35,6 +35,31 @@ const defs = (c1) => `
   <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16346a" stop-opacity="0.92"/><stop offset="1" stop-color="#091a3c" stop-opacity="0.95"/></linearGradient>
   <linearGradient id="ribbon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4a94"/><stop offset="1" stop-color="#0a2150"/></linearGradient>`;
 
+
+/** Ukuran piksel dari data URI PNG/JPEG (tanpa library). */
+const dimsOf = (uri) => {
+  try {
+    const b = Buffer.from(String(uri).split(",")[1], "base64");
+    if (b[0] === 0x89) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+    if (b[0] === 0xff) {
+      let i = 2;
+      while (i < b.length) {
+        if (b[i] !== 0xff) { i++; continue; }
+        const m = b[i + 1], len = b.readUInt16BE(i + 2);
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) };
+        i += 2 + len;
+      }
+    }
+  } catch {}
+  return null;
+};
+/** Taruh gambar utuh (tidak terpotong) di kotak, rata tengah-bawah, dengan ukuran eksplisit. */
+const place = (uri, x, y, w, h) => {
+  const d = dimsOf(uri);
+  if (!d || !d.w || !d.h) return `<image href="${uri}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMax meet"/>`;
+  const k = Math.min(w / d.w, h / d.h), iw = d.w * k, ih = d.h * k;
+  return `<image href="${uri}" x="${(x + (w - iw) / 2).toFixed(2)}" y="${(y + h - ih).toFixed(2)}" width="${iw.toFixed(2)}" height="${ih.toFixed(2)}" preserveAspectRatio="none"/>`;
+};
 const diamond = (cx, cy, r) => `M${cx} ${cy - r}L${cx + r} ${cy}L${cx} ${cy + r}L${cx - r} ${cy}Z`;
 const rnd = (seed) => { let s = 0; for (const ch of String(seed)) s = (s * 31 + ch.charCodeAt(0)) >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
 const rays = (cx, cy, R, n, op) => {
@@ -98,10 +123,10 @@ async function renderPull(card, { cost, owner, mode, qty, locked, maxScale } = {
       <ellipse cx="${ax + aw / 2}" cy="${ay + ah - 30}" rx="${aw * 0.48}" ry="70" fill="url(#floor)"/>
       <ellipse cx="${ax + aw / 2}" cy="${ay + ah - 22}" rx="${aw * 0.36}" ry="22" fill="none" stroke="${accent(tl)}" stroke-opacity="0.7" stroke-width="3"/>
       <ellipse cx="${ax + aw / 2}" cy="${ay + ah - 22}" rx="${aw * 0.44}" ry="30" fill="none" stroke="${accent(tl)}" stroke-opacity="0.35" stroke-width="2"/>
-      ${uri ? `<image href="${uri}" x="${ax}" y="${ay}" width="${aw}" height="${ah}" preserveAspectRatio="xMidYMax meet"/>` : icon("user", W / 2 - 90, ay + 330, 180, "#fff", { sw: 1, opacity: 0.5 })}
-      
+            
       <rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" fill="none" stroke="#fff" stroke-opacity="0.18" stroke-width="2"/>
     </g>
+    ${uri ? place(uri, ax + 6, ay + 6, aw - 12, ah - 12) : icon("user", W / 2 - 90, ay + 330, 180, "#fff", { sw: 1, opacity: 0.5 })}
     ${corner(ax - 18, ay - 18, 1, 1)}${corner(ax + aw + 18, ay - 18, -1, 1)}${corner(ax - 18, ay + ah + 18, 1, -1)}${corner(ax + aw + 18, ay + ah + 18, -1, -1)}
     ${emblem(ax + 22, ay + 30, 56, tl)}
     ${el ? `<g><rect x="${ax + aw - 178}" y="${ay + 6}" width="176" height="46" rx="23" fill="${NAVY}" stroke="${el.c}" stroke-width="3.5"/><circle cx="${ax + aw - 150}" cy="${ay + 29}" r="11" fill="${el.c}" stroke="#fff" stroke-width="2"/>${T(ax + aw - 128, ay + 37, el.name, { size: 20, weight: 700, font: FONTS.code, fill: "#fff", ls: 3 })}</g>` : ""}
@@ -150,7 +175,7 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
       ${rays(x + TW / 2, y + artH * 0.6, 400, 14, 0.12)}
       ${stars("g" + c.id, TW, artH, 8).replace(/(cx|x)="(\d+)"/g, (m, a, v) => `${a}="${+v + x}"`).replace(/cy="(\d+)"/g, (m, v) => `cy="${+v + y}"`)}
       <ellipse cx="${x + TW / 2}" cy="${y + artH - 6}" rx="${TW * 0.46}" ry="22" fill="url(#floor)"/>
-      ${uris[i] ? `<image href="${uris[i]}" x="${x + 4}" y="${y + 4}" width="${TW - 8}" height="${artH - 6}" preserveAspectRatio="xMidYMax meet"/>` : icon("user", x + TW / 2 - 28, y + 72, 56, "#fff", { sw: 1.3, opacity: 0.6 })}
+      ${uris[i] ? place(uris[i], x + 4, y + 4, TW - 8, artH - 6) : icon("user", x + TW / 2 - 28, y + 72, 56, "#fff", { sw: 1.3, opacity: 0.6 })}
       
       <rect x="${x}" y="${y + artH}" width="${TW}" height="3" fill="url(#gold)"/>
       <rect x="${x}" y="${y + artH + 3}" width="${TW}" height="${TH - artH - 3}" fill="url(#ribbon)"/>
