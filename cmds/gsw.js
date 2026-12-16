@@ -26,7 +26,8 @@ const FULL = 0.75; // point soal tanpa salah
 const STEP = 0.25; // pengurang tiap salah di soal yang sama
 
 const sessions = new Map(); // "chat:nomor" -> sesi
-const key = (chat, nomor) => `${chat}:${nomor}`;
+// Sesi diikat ke nomor user (bukan JID chat): JID DM bisa berbentuk @lid, berbeda dari nomor@s.whatsapp.net.
+const key = (_chat, nomor) => String(nomor);
 const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const fmt = (n) => parseFloat(Number(n).toFixed(2)).toString();
 const money = (n) => `$${r2(n).toFixed(2)}`;
@@ -110,7 +111,8 @@ module.exports = {
     price: 0,
     role: 0,
   },
-  hasPendingSelection(chatJid, nomor, quotedId, text) {
+  hasPendingSelection(chatJid, nomor, quotedId, text, event) {
+    if (event?.isGroup) return false; // jawaban hanya diterima di chat pribadi
     const s = sessions.get(key(chatJid, nomor));
     return !!s && /^[\p{L}'-]{1,40}$/u.test(String(text || "").trim());
   },
@@ -121,6 +123,7 @@ module.exports = {
     const u = await usersData.get(s.nomor);
     if (u?.task !== TASK) { clearTimeout(s.timer); sessions.delete(k); return false; }
     s.api = api;
+    s.chatJid = event.chatJid; // JID DM yang sebenarnya, dipakai untuk pesan timeout
     const guess = String(text).trim().toLowerCase();
     if (guess === s.word || (await fitsAndValid(s, guess))) {
       const gain = qPoint(s);
