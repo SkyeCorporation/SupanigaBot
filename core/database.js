@@ -50,6 +50,7 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   if (!columns.has("raceHistory")) db.exec("ALTER TABLE users ADD COLUMN raceHistory TEXT NOT NULL DEFAULT '[\"human\"]'");
   if (!columns.has("achievements")) db.exec("ALTER TABLE users ADD COLUMN achievements TEXT NOT NULL DEFAULT '[]'");
   if (!columns.has("equippedAch")) db.exec("ALTER TABLE users ADD COLUMN equippedAch TEXT");
+  if (!columns.has("boost")) db.exec("ALTER TABLE users ADD COLUMN boost INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("cardBorder")) db.exec("ALTER TABLE users ADD COLUMN cardBorder TEXT");
   db.exec(`
     CREATE TABLE IF NOT EXISTS arkn_inv (
@@ -150,6 +151,7 @@ function toUser(row) {
     achievements: safeJsonArray(row.achievements, []),
     equippedAch: row.equippedAch || null,
     cardBorder: row.cardBorder || null,
+    boost: row.boost === 1,
     avatar: row.avatar || null,
     createdAt: row.createdAt,
   };
@@ -666,6 +668,14 @@ export const usersData = {
     return { status, claimed, leveledUp, user: await this.get(u.nomor) };
   },
 
+  /** Atur flag boost user (true -> API gacha dipanggil dengan boost=true). */
+  async setBoost(nomor, value) {
+    const n = normalizeNumber(nomor);
+    if (!n) throw new Error("Nomor tidak valid");
+    await this.getOrCreate(n);
+    getDb().prepare("UPDATE users SET boost=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(value ? 1 : 0, n);
+    return this.get(n);
+  },
   async setBorder(nomor, borderId) {
     const n = normalizeNumber(nomor);
     if (!n) throw new Error("Nomor tidak valid");

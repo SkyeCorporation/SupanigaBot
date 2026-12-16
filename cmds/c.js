@@ -314,7 +314,7 @@ module.exports = {
  aliases: ["cardinal"],
  cooldown: 3,
  description: "Cardinal: registrasi grup, info grup/user (gambar), moderasi, cmdload",
- usage: "c gr/ugr/gi [GID] | ui <ID user> | ban/unban | gban/ungban | cmdload | udbr | dbr",
+ usage: "c gr/ugr/gi [GID] | ui <ID user> | ban/unban | gban/ungban | cmdload | cboost | udbr | dbr",
  category: "Admin",
  price: 0,
  role: 2,
@@ -431,6 +431,18 @@ module.exports = {
  }
  }
 
+ if (action === "cboost") {
+ if (!(role >= 3)) return api.reply("Boost khusus Admin Bot.");
+ const id = botID(target);
+ if (!id) return api.reply(`Gunakan: ${prefix}c cboost <ID bot user> [on|off]\nTanpa on/off, status boost dibalik (toggle).`);
+ const targetUser = await usersData.getByID(id);
+ if (!targetUser) return api.reply(`User dengan ID ${id} tidak ditemukan.`);
+ const mode = String(rest[0] || "").toLowerCase();
+ const next = ["on", "true", "1"].includes(mode) ? true : ["off", "false", "0"].includes(mode) ? false : !targetUser.boost;
+ const updated = await usersData.setBoost(targetUser.nomor, next);
+ return api.reply(`Boost user #${updated.userID} (${updated.nama}): *${updated.boost ? "true" : "false"}*\nPull dan bulk gacha ${updated.boost ? "memakai" : "tidak memakai"} ?boost=true.`);
+ }
+
  if (action === "ban" || action === "unban") {
  const id = botID(target);
  if (!id) return api.reply(`Gunakan: ${prefix}c ${action} <ID bot user>${action === "ban" ? " [alasan]" : ""}`);
@@ -462,7 +474,7 @@ module.exports = {
  `${prefix}c unban <ID user>`,
  `${prefix}c gban [alasan]`,
  `${prefix}c ungban`,
- ...(role >= 3 ? [`${prefix}c cmdload [nama]`, `${prefix}c udbr — reset database semua user`, `${prefix}c dbr — reset database user dan grup`] : []),
+ ...(role >= 3 ? [`${prefix}c cmdload [nama]`, `${prefix}c cboost <ID user> [on|off]`, `${prefix}c udbr — reset database semua user`, `${prefix}c dbr — reset database user dan grup`] : []),
  ].join("\n"),
  );
  },

@@ -11,15 +11,18 @@ const list = store.list;
 const api = (p) => store.apiGet(p);
 const single = (json) => norm(json?.character || json?.data || json?.result || json);
 
+/** Boost hanya aktif bila flag boost user di database bernilai true. */
+const isBoosted = async (usersData, nomor) => (await usersData.get(nomor).catch(() => null))?.boost === true;
+
 /** Undian selalu dari API (peluang sama persis dengan web). Katalog lokal hanya cadangan bila API gagal. */
-async function drawCards(count) {
+async function drawCards(count, boost = false) {
   try {
     let cards;
     if (count === 1) {
-      const card = single(await api("/api/girlsfrontline/gachaPull"));
+      const card = single(await api("/api/girlsfrontline/gachaPull" + (boost ? "?boost=true" : "")));
       cards = card ? [card] : [];
     } else {
-      cards = list(await api(`/api/girlsfrontline/bulk?count=${count}`)).map(norm).filter(Boolean).slice(0, count);
+      cards = list(await api(`/api/girlsfrontline/bulk?count=${count}${boost ? "&boost=true" : ""}`)).map(norm).filter(Boolean).slice(0, count);
     }
     if (cards.length) return cards;
   } catch (e) {
@@ -111,7 +114,7 @@ module.exports = {
     if (sub === "pull") {
       const user = await usersData.getOrCreate(nomor);
       if (Number(user.money) < PULL_COST) return bot.reply(`Saldo tidak cukup. Pull membutuhkan ${money(PULL_COST)}, saldo Anda ${money(user.money)}.`);
-      const [card] = await drawCards(1);
+      const [card] = await drawCards(1, await isBoosted(usersData, nomor));
       if (!card) throw new Error("Respons API tidak valid");
       let after;
       try {
@@ -131,7 +134,7 @@ module.exports = {
       const cost = PULL_COST * count;
       const user = await usersData.getOrCreate(nomor);
       if (Number(user.money) < cost) return bot.reply(`Saldo tidak cukup. ${count} pull membutuhkan ${money(cost)}, saldo Anda ${money(user.money)}.`);
-      const cards = await drawCards(count);
+      const cards = await drawCards(count, await isBoosted(usersData, nomor));
       if (!cards.length) throw new Error("Respons API tidak valid");
       const paid = PULL_COST * cards.length;
       let after;
