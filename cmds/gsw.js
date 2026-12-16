@@ -1,4 +1,21 @@
-const WORDS = require("./lib/gswWords");
+const WORDS = require("./lib/gswWords"); // cadangan bila API kamus tidak bisa dihubungi
+
+const BASE = process.env.GSW_API_BASE || "https://supaniga-streams.lovable.app";
+const API = { id: "guestwordID", en: "guestwordEN" };
+
+async function apiJson(p) {
+  const res = await fetch(`${BASE}${p}`, { headers: { accept: "application/json", "user-agent": "SupanigaMX" } });
+  if (!res.ok) throw new Error(`API kamus error (${res.status})`);
+  return res.json();
+}
+/** Ambil string kata dari berbagai bentuk respons: {data:{word}}, {word}, {data:"kata"}, dst. */
+function pickWord(json) {
+  const d = json?.data ?? json;
+  if (typeof d === "string") return d;
+  for (const k of ["word", "kata", "name", "text", "value"]) if (typeof d?.[k] === "string") return d[k];
+  return null;
+}
+const okWord = (w) => typeof w === "string" && /^[\p{L}]{4,14}$/u.test(w.trim());
 
 const TASK = "Guest Word";
 const MAX_WRONG = 5;
@@ -15,13 +32,32 @@ const fmt = (n) => parseFloat(Number(n).toFixed(2)).toString();
 const money = (n) => `$${r2(n).toFixed(2)}`;
 const LANG = { id: "ID", en: "EN" };
 
-function newWord(lang, previous) {
-  const list = WORDS[lang];
-  let w;
-  do { w = list[Math.floor(Math.random() * list.length)]; } while (w === previous && list.length > 1);
+async function newWord(lang, previous) {
+  let w = null;
+  for (let i = 0; i < 4 && !w; i++) {
+    try {
+      const cand = String(pickWord(await apiJson(`/api/${API[lang]}/gachaPull`)) || "").trim().toLowerCase();
+      if (okWord(cand) && cand !== previous) w = cand;
+    } catch (e) { console.warn(`[gsw] API kata gagal: ${e.message}`); break; }
+  }
+  if (!w) {
+    const list = WORDS[lang];
+    do { w = list[Math.floor(Math.random() * list.length)]; } while (w === previous && list.length > 1);
+  }
   const hide = Math.floor(Math.random() * w.length);
   const masked = [...w].map((c, i) => (i === hide ? "_" : c)).join("");
-  return { word: w, masked: masked[0].toUpperCase() + masked.slice(1) };
+  return { word: w, masked: masked[0].toUpperCase() + masked.slice(1), hide };
+}
+
+/** Tebakan lain yang cocok dengan pola (huruf lain sama) dan terdaftar di kamus dianggap benar. */
+async function fitsAndValid(s, guess) {
+  if (guess.length !== s.word.length) return false;
+  for (let i = 0; i < guess.length; i++) if (i !== s.hide && guess[i] !== s.word[i]) return false;
+  try {
+    const j = await apiJson(`/api/${API[s.lang]}/cekWord?word=${encodeURIComponent(guess)}`);
+    const v = j?.valid ?? j?.data?.valid;
+    return v === true || v === "true";
+  } catch { return false; }
 }
 const qPoint = (s) => Math.max(0, r2(FULL - STEP * s.qWrong));
 const prompt = (s) => [
@@ -86,12 +122,12 @@ module.exports = {
     if (u?.task !== TASK) { clearTimeout(s.timer); sessions.delete(k); return false; }
     s.api = api;
     const guess = String(text).trim().toLowerCase();
-    if (guess === s.word) {
+    if (guess === s.word || (await fitsAndValid(s, guess))) {
       const gain = qPoint(s);
       s.total = r2(s.total + gain);
       s.correct += 1;
       s.qWrong = 0;
-      const next = newWord(s.lang, s.word);
+      const next = await newWord(s.lang, s.word);
       Object.assign(s, next);
       arm(s, usersData);
       await api.reply(`*Benar* +${fmt(gain)} point\n\n${prompt(s)}`);
@@ -130,7 +166,7 @@ module.exports = {
       return api.reply(`Cooldown Guest Word: tunggu ${Math.ceil(left / 60000)} menit lagi.`);
     }
 
-    const s = { k, nomor, chatJid: event.chatJid, api, lang: sub, wrong: 0, qWrong: 0, total: 0, correct: 0, ...newWord(sub) };
+    const s = { k, nomor, chatJid: event.chatJid, api, lang: sub, wrong: 0, qWrong: 0, total: 0, correct: 0, ...(await newWord(sub)) };
     sessions.set(k, s);
     await usersData.setTask(nomor, TASK);
     arm(s, usersData);
