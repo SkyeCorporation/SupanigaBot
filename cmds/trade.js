@@ -1,10 +1,10 @@
 const TASK = "Trade";
 const TTL = 10 * 60 * 1000;
 const offers = new Map(); // nomor -> { to, toID, type, cardId, name, star, chatJid, confirmed, at }
-const TYPES = { arkn: "arkn", ak: "arkn", arknights: "arkn", gi: "gi", genshin: "gi" };
-const LABEL = { arkn: "Arknights", gi: "Genshin Impact" };
+const TYPES = { arkn: "arkn", ak: "arkn", arknights: "arkn", gi: "gi", genshin: "gi", ba: "ba", bluearchive: "ba", gfl: "gfl", girlsfrontline: "gfl" };
+const LABEL = { arkn: "Arknights", gi: "Genshin Impact", ba: "Blue Archive", gfl: "Girls Frontline" };
 const fresh = (o) => o && Date.now() - o.at < TTL;
-const itemText = (o) => `${o.name} (${LABEL[o.type]}, ID ${o.cardId}, ${o.star} bintang)`;
+const itemText = (o) => `${String(o.name).replace(/\s+/g, " ")} (${LABEL[o.type]}, ID ${o.cardId}, ${o.star} bintang)`;
 
 module.exports = {
   config: {
@@ -12,7 +12,7 @@ module.exports = {
     aliases: ["tukar"],
     cooldown: 2,
     description: "Tukar item gacha (arkn / gi) dengan user lain, wajib konfirmasi kedua pihak",
-    usage: "trade <ID user> <arkn|gi> <ID item> | trade confirm | trade cancel",
+    usage: "trade <ID user> <arkn|gi|ba|gfl> <ID item> | trade confirm | trade cancel",
     category: "Game",
     price: 0,
     role: 0,
@@ -31,7 +31,7 @@ module.exports = {
       const o = mine();
       if (!o) return bail([
         "*Trade item*",
-        `*${p} <ID user> <arkn|gi> <ID item>* tawarkan item Anda ke user tersebut`,
+        `*${p} <ID user> <arkn|gi|ba|gfl> <ID item>* tawarkan item Anda ke user tersebut`,
         `*${p} confirm* konfirmasi (kedua pihak wajib)`,
         `*${p} cancel* batalkan trade`,
         `Contoh: ${p} 2 arkn 44S0`,
@@ -58,11 +58,11 @@ module.exports = {
 
     if (sub === "confirm") {
       const o = mine();
-      if (!o) return bail(`Anda belum membuat penawaran. Gunakan ${p} <ID user> <arkn|gi> <ID item>`);
+      if (!o) return bail(`Anda belum membuat penawaran. Gunakan ${p} <ID user> <arkn|gi|ba|gfl> <ID item>`);
       const other = offers.get(o.to);
       const otherUser = await usersData.get(o.to);
       if (!fresh(other) || other.to !== me || otherUser?.task !== TASK) {
-        return api.reply(`Belum bisa konfirmasi: #${o.toID} belum mengirim penawaran balasan ke Anda (atau sudah membatalkan). Minta dia mengetik ${p} ${user?.userID ?? "<ID Anda>"} <arkn|gi> <ID item>`);
+        return api.reply(`Belum bisa konfirmasi: #${o.toID} belum mengirim penawaran balasan ke Anda (atau sudah membatalkan). Minta dia mengetik ${p} ${user?.userID ?? "<ID Anda>"} <arkn|gi|ba|gfl> <ID item>`);
       }
       o.confirmed = true;
       if (!other.confirmed) {
@@ -90,11 +90,11 @@ module.exports = {
     const targetID = Math.floor(Number(args[0]));
     const type = TYPES[String(args[1] || "").toLowerCase()];
     const cardId = String(args[2] || "").trim();
-    if (!Number.isFinite(targetID) || targetID < 1 || !type || !cardId) return bail(`Gunakan: ${p} <ID user> <arkn|gi> <ID item>\nContoh: ${p} 2 arkn 44S0`);
+    if (!Number.isFinite(targetID) || targetID < 1 || !type || !cardId) return bail(`Gunakan: ${p} <ID user> <arkn|gi|ba|gfl> <ID item>\nContoh: ${p} 2 arkn 44S0`);
     const target = await usersData.getByID(targetID);
     if (!target) return bail(`User dengan ID ${targetID} tidak ditemukan.`);
     if (target.nomor === me) return bail("Tidak bisa trade dengan diri sendiri.");
-    const row = type === "arkn" ? await usersData.arknCard(me, cardId) : await usersData.giCard(me, cardId);
+    const row = await usersData[`${type}Card`](me, cardId);
     if (!row) return bail(`Item ${cardId} tidak ada di inventory ${LABEL[type]} Anda.`);
     if (row.locked) return bail(`Item ${row.name} (ID ${row.cardId}) sedang terkunci. Buka dengan ${prefix}${type} unlock ${row.cardId}`);
     const wasOther = offers.get(target.nomor);
@@ -106,7 +106,7 @@ module.exports = {
     return api.reply([
       "*Penawaran trade dibuat*",
       `*Anda memberi:* ${itemText(o)}`,
-      counter ? `*Anda menerima:* ${itemText(counter)}` : `Menunggu #${target.userID} mengirim penawaran balasan: ${p} <ID Anda> <arkn|gi> <ID item>`,
+      counter ? `*Anda menerima:* ${itemText(counter)}` : `Menunggu #${target.userID} mengirim penawaran balasan: ${p} <ID Anda> <arkn|gi|ba|gfl> <ID item>`,
       counter ? `Kedua pihak wajib mengetik ${p} confirm. Ketik ${p} cancel untuk batal.` : `Setelah keduanya mengirim penawaran, kedua pihak wajib mengetik ${p} confirm.`,
     ].join("\n"));
   },
