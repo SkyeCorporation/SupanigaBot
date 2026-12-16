@@ -31,6 +31,7 @@ const defs = (c1) => `
   <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${GOLD2}"/><stop offset="0.5" stop-color="${GOLD}"/><stop offset="1" stop-color="${GOLD3}"/></linearGradient>
   <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050f26"/><stop offset="0.45" stop-color="#0f2f66"/><stop offset="1" stop-color="#2a6aa8"/></linearGradient>
   <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#081a40"/><stop offset="0.55" stop-color="#17448f"/><stop offset="1" stop-color="#2f78c4"/></linearGradient>
+  <radialGradient id="aura2" cx="0.5" cy="0.5" r="0.62"><stop offset="0" stop-color="${c1}" stop-opacity="0.6"/><stop offset="0.6" stop-color="${c1}" stop-opacity="0.18"/><stop offset="1" stop-color="${c1}" stop-opacity="0"/></radialGradient>
   <radialGradient id="aura" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${c1}" stop-opacity="0.85"/><stop offset="0.55" stop-color="${c1}" stop-opacity="0.25"/><stop offset="1" stop-color="${c1}" stop-opacity="0"/></radialGradient>
   <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16346a" stop-opacity="0.92"/><stop offset="1" stop-color="#091a3c" stop-opacity="0.95"/></linearGradient>
   <linearGradient id="ribbon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4a94"/><stop offset="1" stop-color="#0a2150"/></linearGradient>`;
@@ -54,10 +55,10 @@ const dimsOf = (uri) => {
   return null;
 };
 /** Taruh gambar utuh (tidak terpotong) di kotak, rata tengah-bawah, dengan ukuran eksplisit. */
-const place = (uri, x, y, w, h) => {
+const place = (uri, x, y, w, h, zoom = 1) => {
   const d = dimsOf(uri);
   if (!d || !d.w || !d.h) return `<image href="${uri}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMax meet"/>`;
-  const k = Math.min(w / d.w, h / d.h), iw = d.w * k, ih = d.h * k;
+  const k = Math.min(w / d.w, h / d.h) * zoom, iw = d.w * k, ih = d.h * k;
   return `<image href="${uri}" x="${(x + (w - iw) / 2).toFixed(2)}" y="${(y + h - ih).toFixed(2)}" width="${iw.toFixed(2)}" height="${ih.toFixed(2)}" preserveAspectRatio="none"/>`;
 };
 const diamond = (cx, cy, r) => `M${cx} ${cy - r}L${cx + r} ${cy}L${cx} ${cy + r}L${cx - r} ${cy}Z`;
@@ -80,6 +81,50 @@ const stars = (seed, W, H, n, y0 = 0) => {
   }
   return o;
 };
+
+/** Sinar cahaya yang dipotong manual ke persegi (tanpa clip-path; resvg memotong grup clip dengan salah). */
+const clipPoly = (pts, x0, y0, x1, y1) => {
+  const edges = [
+    (p) => p[0] >= x0, (p) => p[0] <= x1, (p) => p[1] >= y0, (p) => p[1] <= y1,
+  ];
+  const cut = [
+    (a, b) => [x0, a[1] + ((b[1] - a[1]) * (x0 - a[0])) / (b[0] - a[0])],
+    (a, b) => [x1, a[1] + ((b[1] - a[1]) * (x1 - a[0])) / (b[0] - a[0])],
+    (a, b) => [a[0] + ((b[0] - a[0]) * (y0 - a[1])) / (b[1] - a[1]), y0],
+    (a, b) => [a[0] + ((b[0] - a[0]) * (y1 - a[1])) / (b[1] - a[1]), y1],
+  ];
+  let out = pts;
+  for (let e = 0; e < 4 && out.length; e++) {
+    const inp = out; out = [];
+    for (let i = 0; i < inp.length; i++) {
+      const a = inp[i], b = inp[(i + 1) % inp.length], ia = edges[e](a), ib = edges[e](b);
+      if (ia) out.push(a);
+      if (ia !== ib) out.push(cut[e](a, b));
+    }
+  }
+  return out;
+};
+const raysIn = (cx, cy, n, op, x0, y0, x1, y1) => {
+  const R = 3000; let d = "";
+  for (let i = 0; i < n; i++) {
+    const a1 = (i / n) * Math.PI * 2, a2 = a1 + (Math.PI * 2 / n) * 0.45;
+    const poly = clipPoly([[cx, cy], [cx + R * Math.cos(a1), cy + R * Math.sin(a1)], [cx + R * Math.cos(a2), cy + R * Math.sin(a2)]], x0, y0, x1, y1);
+    if (poly.length > 2) d += "M" + poly.map((q) => q[0].toFixed(1) + " " + q[1].toFixed(1)).join("L") + "Z";
+  }
+  return `<path d="${d}" fill="#fff" fill-opacity="${op}"/>`;
+};
+const starsIn = (seed, x0, y0, x1, y1, n) => {
+  const r = rnd(seed); let o = "";
+  for (let i = 0; i < n; i++) {
+    const x = x0 + 8 + r() * (x1 - x0 - 16), y = y0 + 8 + r() * (y1 - y0 - 16), z = 1 + r() * 2.2;
+    o += r() > 0.8
+      ? `<path d="M${x.toFixed(0)} ${(y - z * 4).toFixed(0)}L${(x + z).toFixed(0)} ${y.toFixed(0)}L${x.toFixed(0)} ${(y + z * 4).toFixed(0)}L${(x - z).toFixed(0)} ${y.toFixed(0)}Z" fill="${GOLD2}" fill-opacity="0.9"/>`
+      : `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${z.toFixed(1)}" fill="#fff" fill-opacity="${(0.3 + r() * 0.6).toFixed(2)}"/>`;
+  }
+  return o;
+};
+/** Persegi dengan sudut atas/bawah membulat berbeda. */
+const rrPath = (x, y, w, h, rt, rb) => `M${x + rt} ${y}H${x + w - rt}Q${x + w} ${y} ${x + w} ${y + rt}V${y + h - rb}Q${x + w} ${y + h} ${x + w - rb} ${y + h}H${x + rb}Q${x} ${y + h} ${x} ${y + h - rb}V${y + rt}Q${x} ${y} ${x + rt} ${y}Z`;
 const corner = (x, y, sx, sy) => `<g transform="translate(${x} ${y}) scale(${sx} ${sy})"><path d="M0 46C0 18 18 0 46 0" fill="none" stroke="url(#gold)" stroke-width="5" stroke-linecap="round"/><path d="M12 56C12 30 30 12 56 12" fill="none" stroke="${GOLD}" stroke-width="2" stroke-opacity="0.8"/><path d="${diamond(6, 6, 11)}" fill="url(#gold)" stroke="${NAVY}" stroke-width="2"/><circle cx="50" cy="-4" r="3.5" fill="${GOLD}"/><circle cx="-4" cy="50" r="3.5" fill="${GOLD}"/></g>`;
 const flourish = (x1, x2, y) => { const m = (x1 + x2) / 2; return `<path d="M${x1} ${y}H${m - 30}M${m + 30} ${y}H${x2}" stroke="url(#gold)" stroke-width="2.5"/><path d="${diamond(m, y, 10)}" fill="url(#gold)"/><path d="${diamond(m - 24, y, 5)}" fill="${GOLD}"/><path d="${diamond(m + 24, y, 5)}" fill="${GOLD}"/>`; };
 const emblem = (cx, cy, r, label) => `<path d="${diamond(cx, cy, r + 8)}" fill="${rarGrad(label)}"/><path d="${diamond(cx, cy, r)}" fill="${NAVY}" stroke="url(#gold)" stroke-width="3"/><path d="${diamond(cx, cy, r - 12)}" fill="none" stroke="${accent(label)}" stroke-width="2"/>${T(cx, cy + 10, label, { size: label.length > 2 ? 28 : 36, weight: 700, anchor: "middle", fill: GOLD2, ls: 1 })}`;
@@ -96,7 +141,6 @@ async function renderPull(card, { cost, owner, mode, qty, locked, maxScale } = {
     `${icon(ic, x + w / 2 - 12, 1118, 24, col, { sw: 2 })}${T(x + w / 2, 1172, value, { size: String(value).length > 9 ? 22 : 28, weight: 700, anchor: "middle", fill: CREAM })}${T(x + w / 2, 1198, label, { size: 12, font: FONTS.code, anchor: "middle", fill: MUTE, ls: 2 })}`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
   <defs>${defs(c1)}
-    <clipPath id="art"><rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" rx="20"/></clipPath>
     <clipPath id="card"><rect width="${W}" height="${H}" rx="36"/></clipPath>
   </defs>
   <g clip-path="url(#card)">
@@ -114,19 +158,15 @@ async function renderPull(card, { cost, owner, mode, qty, locked, maxScale } = {
     <rect x="${ax - 14}" y="${ay - 14}" width="${aw + 28}" height="${ah + 28}" rx="30" fill="none" stroke="${rarGrad(tl)}" stroke-width="9"/>
     <rect x="${ax - 4}" y="${ay - 4}" width="${aw + 8}" height="${ah + 8}" rx="24" fill="none" stroke="url(#gold)" stroke-width="2.5"/>
     <rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" rx="20" fill="url(#sky)"/>
-    <g clip-path="url(#art)">
-      <ellipse cx="${ax + aw / 2}" cy="${ay + ah * 0.5}" rx="${aw * 0.7}" ry="${ah * 0.55}" fill="url(#aura)"/>
-      ${rays(ax + aw / 2, ay + ah * 0.55, 900, 22, 0.1)}
-      ${stars("art" + card.id, W, ay + ah, 26, ay)}
-      
-      <rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" fill="url(#lat)"/>
-      <ellipse cx="${ax + aw / 2}" cy="${ay + ah - 30}" rx="${aw * 0.48}" ry="70" fill="url(#floor)"/>
-      <ellipse cx="${ax + aw / 2}" cy="${ay + ah - 22}" rx="${aw * 0.36}" ry="22" fill="none" stroke="${accent(tl)}" stroke-opacity="0.7" stroke-width="3"/>
-      <ellipse cx="${ax + aw / 2}" cy="${ay + ah - 22}" rx="${aw * 0.44}" ry="30" fill="none" stroke="${accent(tl)}" stroke-opacity="0.35" stroke-width="2"/>
-            
-      <rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" fill="none" stroke="#fff" stroke-opacity="0.18" stroke-width="2"/>
-    </g>
-    ${uri ? place(uri, ax + 6, ay + 6, aw - 12, ah - 12) : icon("user", W / 2 - 90, ay + 330, 180, "#fff", { sw: 1, opacity: 0.5 })}
+    <rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" rx="20" fill="url(#aura2)"/>
+    ${raysIn(ax + aw / 2, ay + ah * 0.55, 22, 0.1, ax, ay, ax + aw, ay + ah)}
+    ${starsIn("art" + card.id, ax, ay, ax + aw, ay + ah, 26)}
+    <rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" rx="20" fill="url(#lat)"/>
+    <ellipse cx="${ax + aw / 2}" cy="${ay + ah - 30}" rx="${aw * 0.48}" ry="70" fill="url(#floor)"/>
+    <ellipse cx="${ax + aw / 2}" cy="${ay + ah - 22}" rx="${aw * 0.36}" ry="22" fill="none" stroke="${accent(tl)}" stroke-opacity="0.7" stroke-width="3"/>
+    <ellipse cx="${ax + aw / 2}" cy="${ay + ah - 22}" rx="${aw * 0.44}" ry="30" fill="none" stroke="${accent(tl)}" stroke-opacity="0.35" stroke-width="2"/>
+    <rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" rx="20" fill="none" stroke="#fff" stroke-opacity="0.18" stroke-width="2"/>
+    ${uri ? place(uri, ax + 6, ay + 6, aw - 12, ah - 12, 1.3) : icon("user", W / 2 - 90, ay + 330, 180, "#fff", { sw: 1, opacity: 0.5 })}
     ${corner(ax - 18, ay - 18, 1, 1)}${corner(ax + aw + 18, ay - 18, -1, 1)}${corner(ax - 18, ay + ah + 18, 1, -1)}${corner(ax + aw + 18, ay + ah + 18, -1, -1)}
     ${emblem(ax + 22, ay + 30, 56, tl)}
     ${el ? `<g><rect x="${ax + aw - 178}" y="${ay + 6}" width="176" height="46" rx="23" fill="${NAVY}" stroke="${el.c}" stroke-width="3.5"/><circle cx="${ax + aw - 150}" cy="${ay + 29}" r="11" fill="${el.c}" stroke="#fff" stroke-width="2"/>${T(ax + aw - 128, ay + 37, el.name, { size: 20, weight: 700, font: FONTS.code, fill: "#fff", ls: 3 })}</g>` : ""}
@@ -166,22 +206,17 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
     const x = MX + (i % cols) * (TW + GAP), y = top + Math.floor(i / cols) * (TH + GAP);
     const artH = 210, tl = tierText(c.type, c.star), el = elemOf(c.type), ec = el ? el.c : "#7fb4ff";
     const tw = tl.length * 13 + 24;
-    return `<clipPath id="c${i}"><rect x="${x}" y="${y}" width="${TW}" height="${TH}" rx="16"/></clipPath>
-    <radialGradient id="a${i}" cx="0.5" cy="0.55" r="0.6"><stop offset="0" stop-color="${ec}" stop-opacity="0.7"/><stop offset="1" stop-color="${ec}" stop-opacity="0"/></radialGradient>
-    <g clip-path="url(#c${i})">
-      <rect x="${x}" y="${y}" width="${TW}" height="${TH}" fill="#0a1d42"/>
-      <rect x="${x}" y="${y}" width="${TW}" height="${artH}" fill="url(#sky)"/>
-      <rect x="${x}" y="${y}" width="${TW}" height="${artH}" fill="url(#a${i})"/>
-      ${rays(x + TW / 2, y + artH * 0.6, 400, 14, 0.12)}
-      ${stars("g" + c.id, TW, artH, 8).replace(/(cx|x)="(\d+)"/g, (m, a, v) => `${a}="${+v + x}"`).replace(/cy="(\d+)"/g, (m, v) => `cy="${+v + y}"`)}
-      <ellipse cx="${x + TW / 2}" cy="${y + artH - 6}" rx="${TW * 0.46}" ry="22" fill="url(#floor)"/>
-      ${uris[i] ? place(uris[i], x + 4, y + 4, TW - 8, artH - 6) : icon("user", x + TW / 2 - 28, y + 72, 56, "#fff", { sw: 1.3, opacity: 0.6 })}
-      
-      <rect x="${x}" y="${y + artH}" width="${TW}" height="3" fill="url(#gold)"/>
-      <rect x="${x}" y="${y + artH + 3}" width="${TW}" height="${TH - artH - 3}" fill="url(#ribbon)"/>
-      ${T(x + TW / 2, y + artH + 34, clip(c.name, TW - 20, 17, 0.58), { size: 17, weight: 700, anchor: "middle", fill: GOLD2 })}
-      ${T(x + TW / 2, y + artH + 56, `ID ${c.id} / ${money(c.price)}`, { size: 12, font: FONTS.code, anchor: "middle", fill: MUTE })}
-    </g>
+    return `<radialGradient id="a${i}" cx="0.5" cy="0.55" r="0.6"><stop offset="0" stop-color="${ec}" stop-opacity="0.7"/><stop offset="1" stop-color="${ec}" stop-opacity="0"/></radialGradient>
+    <path d="${rrPath(x, y, TW, artH, 16, 0)}" fill="url(#sky)"/>
+    <path d="${rrPath(x, y, TW, artH, 16, 0)}" fill="url(#a${i})"/>
+    ${raysIn(x + TW / 2, y + artH * 0.6, 14, 0.12, x, y, x + TW, y + artH)}
+    ${starsIn("g" + c.id, x, y, x + TW, y + artH, 8)}
+    <ellipse cx="${x + TW / 2}" cy="${y + artH - 6}" rx="${TW * 0.46}" ry="22" fill="url(#floor)"/>
+    ${uris[i] ? place(uris[i], x + 4, y + 4, TW - 8, artH - 6, 1.15) : icon("user", x + TW / 2 - 28, y + 72, 56, "#fff", { sw: 1.3, opacity: 0.6 })}
+    <rect x="${x}" y="${y + artH}" width="${TW}" height="3" fill="url(#gold)"/>
+    <path d="${rrPath(x, y + artH + 3, TW, TH - artH - 3, 0, 16)}" fill="url(#ribbon)"/>
+    ${T(x + TW / 2, y + artH + 34, clip(c.name, TW - 20, 17, 0.58), { size: 17, weight: 700, anchor: "middle", fill: GOLD2 })}
+    ${T(x + TW / 2, y + artH + 56, `ID ${c.id} / ${money(c.price)}`, { size: 12, font: FONTS.code, anchor: "middle", fill: MUTE })}
     <rect x="${x}" y="${y}" width="${TW}" height="${TH}" rx="16" fill="none" stroke="${rarGrad(tl)}" stroke-width="4.5"/>
     <rect x="${x + 3.5}" y="${y + 3.5}" width="${TW - 7}" height="${TH - 7}" rx="13" fill="none" stroke="${GOLD}" stroke-opacity="0.55" stroke-width="1"/>
     <rect x="${x + 8}" y="${y + 8}" width="${tw}" height="28" rx="14" fill="${NAVY}" stroke="${rarGrad(tl)}" stroke-width="2.5"/>${T(x + 8 + tw / 2, y + 28, tl, { size: 15, weight: 700, font: FONTS.code, anchor: "middle", fill: GOLD2 })}
