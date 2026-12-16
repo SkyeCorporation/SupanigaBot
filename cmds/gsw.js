@@ -19,6 +19,7 @@ const okWord = (w) => typeof w === "string" && /^[\p{L}]{4,14}$/u.test(w.trim())
 
 const TASK = "Guest Word";
 const MAX_WRONG = 5;
+const MAX_SKIP = 3;
 const IDLE_MS = 15 * 60 * 1000;
 const COOLDOWN_MS = 15 * 60 * 1000;
 const RATE = 1.5; // dollar per total point
@@ -67,7 +68,19 @@ const prompt = (s) => [
   `Huruf: ${s.word.length}`,
   `Point: ${fmt(qPoint(s))} (total ${fmt(s.total)})`,
   `Salah: ${s.wrong}/${MAX_WRONG}`,
+  `Skip: ${s.skips}/${MAX_SKIP}`,
 ].join("\n");
+
+/** Skip: ganti kata tanpa poin dan tanpa hitungan salah; maksimal MAX_SKIP per permainan. */
+async function doSkip(s, api, usersData) {
+  if (s.skips >= MAX_SKIP) return api.reply(`Batas skip habis (${s.skips}/${MAX_SKIP}).\n\n${prompt(s)}`);
+  const old = s.word;
+  s.skips += 1;
+  s.qWrong = 0;
+  Object.assign(s, await newWord(s.lang, old));
+  arm(s, usersData);
+  return api.reply(`*Skip* kata sebelumnya: *${old}*\n\n${prompt(s)}`);
+}
 
 async function finish(s, usersData, reason) {
   clearTimeout(s.timer);
@@ -106,7 +119,7 @@ module.exports = {
     aliases: ["guestword"],
     cooldown: 0,
     description: "Tebak kata yang satu hurufnya disensor (chat pribadi). Bahasa: id / en",
-    usage: "gsw <id|en> | gsw stop",
+    usage: "gsw <id|en> | gsw skip | gsw stop",
     category: "Game",
     price: 0,
     role: 0,
@@ -125,6 +138,7 @@ module.exports = {
     s.api = api;
     s.chatJid = event.chatJid; // JID DM yang sebenarnya, dipakai untuk pesan timeout
     const guess = String(text).trim().toLowerCase();
+    if (guess === "skip" && s.word !== "skip") { await doSkip(s, api, usersData); return true; }
     if (guess === s.word || (await fitsAndValid(s, guess))) {
       const gain = qPoint(s);
       s.total = r2(s.total + gain);
@@ -159,6 +173,13 @@ module.exports = {
       if (!s) return api.reply("Tidak ada permainan Guest Word yang sedang berjalan.");
       return api.reply(await finish(s, usersData, "Permainan dihentikan."));
     }
+    if (sub === "skip") {
+      const cur = sessions.get(k);
+      if (!cur) return api.reply(`Tidak ada permainan Guest Word yang sedang berjalan. Mulai dengan ${prefix}gsw <id|en>`);
+      if (event.isGroup) return api.reply("Skip dilakukan di DM bot.");
+      cur.api = api; cur.chatJid = event.chatJid;
+      return doSkip(cur, api, usersData);
+    }
     if (!WORDS[sub]) return api.reply(`Gunakan: ${prefix}gsw <id|en>\nContoh: ${prefix}gsw id\nHanya bisa dimainkan di chat pribadi. Maksimal salah ${MAX_WRONG}.`);
 
     const user = await usersData.get(nomor);
@@ -170,11 +191,11 @@ module.exports = {
       return api.reply(`Cooldown Guest Word: tunggu ${Math.ceil(left / 60000)} menit lagi.`);
     }
 
-    const s = { k, nomor, chatJid, api, lang: sub, wrong: 0, qWrong: 0, total: 0, correct: 0, ...(await newWord(sub)) };
+    const s = { k, nomor, chatJid, api, lang: sub, wrong: 0, qWrong: 0, skips: 0, total: 0, correct: 0, ...(await newWord(sub)) };
     sessions.set(k, s);
     await usersData.setTask(nomor, TASK);
     arm(s, usersData);
-    const rules = `${prompt(s)}\n\nKetik jawabannya (huruf besar atau kecil bebas). Maksimal salah ${MAX_WRONG}, berhenti jika tidak menjawab 15 menit. Reward per kata tanpa salah ${money(RATE * FULL)}.`;
+    const rules = `${prompt(s)}\n\nKetik jawabannya (huruf besar atau kecil bebas). Maksimal salah ${MAX_WRONG}. Ketik skip untuk ganti kata (maksimal ${MAX_SKIP}). Berhenti jika tidak menjawab 15 menit. Reward per kata tanpa salah ${money(RATE * FULL)}.`;
     if (!event.isGroup) return api.reply(rules);
     try {
       await api.sendMessage(rules, dmJid);
