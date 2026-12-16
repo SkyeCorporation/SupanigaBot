@@ -125,7 +125,7 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxSc
     ${icon("user", 70, 1286, 22, CREAM, { sw: 1.8 })}${T(102, 1304, who, { size: 17, weight: 600 })}
     ${show
       ? `${icon("lock", 70, 1330, 20, locked ? "#ffd27a" : "#8d88aa", { sw: 1.9 })}${T(98, 1346, `Jumlah x${qty || 1} / ${locked ? "Terkunci" : "Tidak terkunci"}`, { size: 15, font: FONTS.code, fill: "#cfd0e6" })}`
-      : `${icon("bolt", 70, 1330, 20, "#7fb4ff", { sw: 1.9 })}${T(98, 1346, `Biaya ${money(cost ?? 0)} / Saldo ${money(balance)}`, { size: 15, font: FONTS.code, fill: "#cfd0e6" })}`}
+      : `${icon("bolt", 70, 1330, 20, "#7fb4ff", { sw: 1.9 })}${T(98, 1346, `Biaya ${money(cost ?? 0)}`, { size: 15, font: FONTS.code, fill: "#cfd0e6" })}`}
     ${card.rarity != null ? T(W - 70, 1304, `DROP ${card.rarity}%`, { size: 15, font: FONTS.code, anchor: "end", fill: "#7fe0c8", ls: 1 }) : ""}
     ${T(W - 70, 1346, "SUPANIGA MX / GENSHIN IMPACT", { size: 11, font: FONTS.code, anchor: "end", fill: "#8d88aa", ls: 2 })}
   </g>

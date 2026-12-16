@@ -76,7 +76,7 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxSc
   ${card.rarity != null ? T(W - 50, 1156, `DROP RATE ${card.rarity}%`, { size: 15, font: FONTS.code, anchor: "end", fill: OR, ls: 1 }) : ""}
   ${show
     ? `${icon("lock", 50, 1186, 22, locked ? OR : DIM, { sw: 2 })}${T(82, 1204, `Jumlah x${qty || 1} / ${locked ? "Terkunci" : "Tidak terkunci"}`, { size: 16, font: FONTS.code, fill: DIM })}`
-    : `${icon("bolt", 50, 1186, 22, OR, { sw: 2 })}${T(82, 1204, `Biaya ${money(cost ?? 0)} / Saldo ${money(balance)}`, { size: 16, font: FONTS.code, fill: DIM })}`}
+    : `${icon("bolt", 50, 1186, 22, OR, { sw: 2 })}${T(82, 1204, `Biaya ${money(cost ?? 0)}`, { size: 16, font: FONTS.code, fill: DIM })}`}
   ${barcode(50, 1280, 380, 56, card.id)}
   ${T(50, 1362, "SUPANIGA MX / GIRLS FRONTLINE", { size: 13, font: FONTS.code, fill: DIM, ls: 4 })}
   <rect x="${W - 50 - 190}" y="1296" width="190" height="44" fill="none" stroke="${OR}" stroke-width="2"/>${T(W - 50 - 95, 1325, "CONFIDENTIAL", { size: 16, weight: 700, font: FONTS.code, anchor: "middle", fill: OR, ls: 3 })}

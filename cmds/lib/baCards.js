@@ -26,11 +26,11 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxSc
   const st = sOf(card.star);
   const n = Math.min(3, Number(card.star) || 1);
   const uri = await loadArt(card, maxScale && maxScale < 2 ? 1000 : 1400);
-  const ax = 56, ay = 150, aw = 688, ah = 800;
+  const ax = 56, ay = 140, aw = 688, ah = 900;
   const nameSize = card.name.length > 22 ? 44 : card.name.length > 14 ? 54 : 66;
   const who = `${show ? "Dimiliki oleh" : "Didapatkan oleh"} ${clip(owner || "User", 340, 18, 0.6)}`;
   const cell = (x, w, ic, label, value, col) =>
-    `${icon(ic, x + w / 2 - 12, 1112, 24, col, { sw: 2 })}${T(x + w / 2, 1166, value, { size: String(value).length > 9 ? 22 : 28, weight: 700, anchor: "middle", fill: NAVY })}${T(x + w / 2, 1192, label, { size: 12, font: FONTS.code, anchor: "middle", fill: INK2, ls: 2 })}`;
+    `${icon(ic, x + w / 2 - 12, 1172, 24, col, { sw: 2 })}${T(x + w / 2, 1226, value, { size: String(value).length > 9 ? 22 : 28, weight: 700, anchor: "middle", fill: NAVY })}${T(x + w / 2, 1252, label, { size: 12, font: FONTS.code, anchor: "middle", fill: INK2, ls: 2 })}`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
   <defs>${bgDefs}
     <linearGradient id="artbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${st.d}"/><stop offset="1" stop-color="#f6fbff"/></linearGradient>
@@ -44,14 +44,14 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxSc
     ${icon("sparkle", 56, 56, 34, SKY, { sw: 2.2 })}
     ${T(104, 82, show ? "STUDENT FILE" : "RECRUITMENT RESULT", { size: 30, weight: 700, fill: NAVY, ls: 3 })}
     ${T(104, 110, "SCHALE / SUPANIGA MX", { size: 13, font: FONTS.code, fill: INK2, ls: 3 })}
-    <rect x="${W - 56 - 190}" y="54" width="190" height="56" rx="28" fill="#fff" stroke="${st.c}" stroke-width="3"/>
-    ${stars(W - 56 - 95, 82, n, 12, 32)}
+    <rect x="${W - 56 - (34 + n * 34)}" y="54" width="${34 + n * 34}" height="56" rx="28" fill="#fff" stroke="${st.c}" stroke-width="3"/>
+    ${stars(W - 56 - (34 + n * 34) / 2, 82, n, 12, 32)}
     <rect x="${ax + 10}" y="${ay + 14}" width="${aw}" height="${ah}" rx="34" fill="${NAVY}" fill-opacity="0.12"/>
     <rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" rx="34" fill="url(#artbg)"/>
     <g clip-path="url(#art)">
       <rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" fill="url(#stripe)"/>
       ${halo(W / 2, ay + 400, 300, st.c)}
-      ${uri ? `<image href="${uri}" x="${ax}" y="${ay}" width="${aw}" height="${ah}" preserveAspectRatio="xMidYMid slice"/>` : icon("user", W / 2 - 90, ay + 330, 180, st.c, { sw: 1, opacity: 0.45 })}
+      ${uri ? `<image href="${uri}" x="${ax}" y="${ay}" width="${aw}" height="${ah}" preserveAspectRatio="xMidYMax meet"/>` : icon("user", W / 2 - 90, ay + 330, 180, st.c, { sw: 1, opacity: 0.45 })}
     </g>
     <rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" rx="34" fill="none" stroke="${st.c}" stroke-width="6"/>
     <path d="M0 ${ay + ah + 20}H${W - 130}L${W - 70} ${ay + ah + 84}H0Z" fill="url(#bar)"/>
@@ -59,16 +59,16 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxSc
     ${T(50, ay + ah + 68, clip(card.name, 600, nameSize * 0.8, 0.56), { size: nameSize * 0.8, weight: 700, fill: "#fff" })}
     <path d="M${W - 120} ${ay + ah + 20}H${W}V${ay + ah + 84}H${W - 150}Z" fill="${st.c}" fill-opacity="0.9"/>
     ${T(W - 62, ay + ah + 60, st.label, { size: 16, weight: 700, font: FONTS.code, anchor: "middle", fill: "#fff", ls: 1 })}
-    <rect x="56" y="1090" width="${W - 112}" height="118" rx="26" fill="#fff" stroke="#bcdcff" stroke-width="2"/>
+    <rect x="56" y="1150" width="${W - 112}" height="118" rx="26" fill="#fff" stroke="#bcdcff" stroke-width="2"/>
     ${cell(56, 229, "id", "STUDENT ID", String(card.id), SKY)}
     ${cell(285, 230, "coin", "SELL VALUE", money(card.price), "#f2a900")}
     ${cell(515, 229, "layers", "TYPE", String(card.type || "-").toUpperCase(), "#8a6bff")}
-    <path d="M285 1112V1190M515 1112V1190" stroke="#bcdcff"/>
-    ${icon("user", 60, 1246, 24, NAVY, { sw: 2 })}${T(96, 1266, who, { size: 18, weight: 600, fill: NAVY })}
-    ${card.rarity != null ? T(W - 56, 1266, `DROP ${card.rarity}%`, { size: 16, font: FONTS.code, anchor: "end", fill: SKY, ls: 1 }) : ""}
+    <path d="M285 1172V1250M515 1172V1250" stroke="#bcdcff"/>
+    ${icon("user", 60, 1286, 24, NAVY, { sw: 2 })}${T(96, 1306, who, { size: 18, weight: 600, fill: NAVY })}
+    ${card.rarity != null ? T(W - 56, 1306, `DROP ${card.rarity}%`, { size: 16, font: FONTS.code, anchor: "end", fill: SKY, ls: 1 }) : ""}
     ${show
-      ? `${icon("lock", 60, 1296, 22, locked ? "#f2a900" : INK2, { sw: 2 })}${T(92, 1314, `Jumlah x${qty || 1} / ${locked ? "Terkunci" : "Tidak terkunci"}`, { size: 16, font: FONTS.code, fill: INK2 })}`
-      : `${icon("bolt", 60, 1296, 22, SKY, { sw: 2 })}${T(92, 1314, `Biaya ${money(cost ?? 0)} / Saldo ${money(balance)}`, { size: 16, font: FONTS.code, fill: INK2 })}`}
+      ? `${icon("lock", 60, 1336, 22, locked ? "#f2a900" : INK2, { sw: 2 })}${T(92, 1354, `Jumlah x${qty || 1} / ${locked ? "Terkunci" : "Tidak terkunci"}`, { size: 16, font: FONTS.code, fill: INK2 })}`
+      : `${icon("bolt", 60, 1336, 22, SKY, { sw: 2 })}${T(92, 1354, `Biaya ${money(cost ?? 0)}`, { size: 16, font: FONTS.code, fill: INK2 })}`}
     <rect x="0" y="${H - 70}" width="${W}" height="70" fill="url(#bar)"/>
     ${T(W / 2, H - 28, "SUPANIGA MX / BLUE ARCHIVE", { size: 14, font: FONTS.code, anchor: "middle", fill: "#bcdcff", ls: 4 })}
   </g>
@@ -94,7 +94,7 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
       <rect x="${x}" y="${y}" width="${TW}" height="${TH}" fill="#fff"/>
       <rect x="${x}" y="${y}" width="${TW}" height="${artH}" fill="${st.d}"/>
       <rect x="${x}" y="${y}" width="${TW}" height="${artH}" fill="url(#stripe)"/>
-      ${uris[i] ? `<image href="${uris[i]}" x="${x}" y="${y}" width="${TW}" height="${artH}" preserveAspectRatio="xMidYMid slice"/>` : icon("user", x + TW / 2 - 28, y + 70, 56, st.c, { sw: 1.3, opacity: 0.5 })}
+      ${uris[i] ? `<image href="${uris[i]}" x="${x + 6}" y="${y + 6}" width="${TW - 12}" height="${artH - 8}" preserveAspectRatio="xMidYMax meet"/>` : icon("user", x + TW / 2 - 28, y + 70, 56, st.c, { sw: 1.3, opacity: 0.5 })}
       <rect x="${x}" y="${y + artH}" width="${TW}" height="6" fill="${st.c}"/>
       <rect x="${x + 8}" y="${y + 8}" width="${12 + n * 22}" height="28" rx="14" fill="#fff" fill-opacity="0.92"/>
       ${stars(x + 8 + (12 + n * 22) / 2, y + 22, n, 8, 21)}

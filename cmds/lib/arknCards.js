@@ -167,8 +167,7 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxSc
   ${show
     ? `${icon("layers", 60, 1116, 20, "#a78bfa", { sw: 1.9 })}${T(88, 1132, `Jumlah x${qty || 1}`, { size: 15, font: FONTS.code, fill: "#cfdbe8" })}
   ${icon("lock", 270, 1116, 20, locked ? "#fbbf24" : "#64748b", { sw: 1.9 })}${T(298, 1132, locked ? "Terkunci" : "Tidak terkunci", { size: 15, font: FONTS.code, fill: locked ? "#fbbf24" : "#9fb4c6" })}`
-    : `${icon("bolt", 60, 1116, 20, "#a78bfa", { sw: 1.9 })}${T(88, 1132, `Biaya ${money(cost ?? 0)}`, { size: 15, font: FONTS.code, fill: "#cfdbe8" })}
-  ${icon("coin", 300, 1116, 20, "#fbbf24", { sw: 1.9 })}${T(328, 1132, `Saldo ${money(balance)}`, { size: 15, font: FONTS.code, fill: "#cfdbe8" })}`}
+    : `${icon("bolt", 60, 1116, 20, "#a78bfa", { sw: 1.9 })}${T(88, 1132, `Biaya ${money(cost ?? 0)}`, { size: 15, font: FONTS.code, fill: "#cfdbe8" })}`}
   ${T(W - 60, 1132, "SUPANIGA MX / ARKNIGHTS", { size: 12, font: FONTS.code, anchor: "end", fill: "#6b8197", ls: 2 })}
   </svg>`;
   return toImage(svg, maxScale);

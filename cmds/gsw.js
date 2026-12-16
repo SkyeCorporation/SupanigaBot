@@ -146,7 +146,9 @@ module.exports = {
   },
   async onStart({ api, args, event, usersData, prefix }) {
     const nomor = event.senderNumber;
-    const k = key(event.chatJid, nomor);
+    const dmJid = `${nomor}@s.whatsapp.net`;
+    const chatJid = event.isGroup ? dmJid : event.chatJid;
+    const k = key(chatJid, nomor);
     const sub = String(args[0] || "").toLowerCase();
 
     if (sub === "stop") {
@@ -155,7 +157,6 @@ module.exports = {
       return api.reply(await finish(s, usersData, "Permainan dihentikan."));
     }
     if (!WORDS[sub]) return api.reply(`Gunakan: ${prefix}gsw <id|en>\nContoh: ${prefix}gsw id\nHanya bisa dimainkan di chat pribadi. Maksimal salah ${MAX_WRONG}.`);
-    if (event.isGroup) return api.reply("Guest Word hanya bisa dimainkan di chat pribadi dengan bot.");
 
     const user = await usersData.get(nomor);
     if (user?.task && user.task !== TASK) return api.reply(`Kamu masih dalam task: *${user.task}*.\nKetik ${prefix}cancel untuk membatalkan.`);
@@ -166,10 +167,20 @@ module.exports = {
       return api.reply(`Cooldown Guest Word: tunggu ${Math.ceil(left / 60000)} menit lagi.`);
     }
 
-    const s = { k, nomor, chatJid: event.chatJid, api, lang: sub, wrong: 0, qWrong: 0, total: 0, correct: 0, ...(await newWord(sub)) };
+    const s = { k, nomor, chatJid, api, lang: sub, wrong: 0, qWrong: 0, total: 0, correct: 0, ...(await newWord(sub)) };
     sessions.set(k, s);
     await usersData.setTask(nomor, TASK);
     arm(s, usersData);
-    return api.reply(`${prompt(s)}\n\nKetik jawabannya (huruf besar atau kecil bebas). Maksimal salah ${MAX_WRONG}, berhenti jika tidak menjawab 15 menit. Reward per kata tanpa salah ${money(RATE * FULL)}.`);
+    const rules = `${prompt(s)}\n\nKetik jawabannya (huruf besar atau kecil bebas). Maksimal salah ${MAX_WRONG}, berhenti jika tidak menjawab 15 menit. Reward per kata tanpa salah ${money(RATE * FULL)}.`;
+    if (!event.isGroup) return api.reply(rules);
+    try {
+      await api.sendMessage(rules, dmJid);
+    } catch (e) {
+      clearTimeout(s.timer);
+      sessions.delete(k);
+      await usersData.clearTask(nomor);
+      return api.reply("Gagal mengirim soal ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.");
+    }
+    return api.reply(`Gameplay Guest Word ${LANG[sub]} sudah dimulai, silahkan periksa DM bot anda.`);
   },
 };

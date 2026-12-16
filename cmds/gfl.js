@@ -132,7 +132,7 @@ module.exports = {
         sub: `GIRLS FRONTLINE / ${cards.length} T-DOLLS`,
         chip: { w: 210, text: `TOTAL ${money(paid)}` },
         cols: cards.length > 5 ? 5 : Math.max(2, cards.length),
-        footLeft: `Saldo ${money(after.money)}`,
+        footLeft: `Didapatkan oleh ${after.nama || event.pushName || "User"}`,
       });
       const best = [...cards].sort((a, b) => b.star - a.star)[0];
       const value = cards.reduce((sum, c) => sum + c.price, 0);
