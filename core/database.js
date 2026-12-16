@@ -50,6 +50,7 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   if (!columns.has("raceHistory")) db.exec("ALTER TABLE users ADD COLUMN raceHistory TEXT NOT NULL DEFAULT '[\"human\"]'");
   if (!columns.has("achievements")) db.exec("ALTER TABLE users ADD COLUMN achievements TEXT NOT NULL DEFAULT '[]'");
   if (!columns.has("equippedAch")) db.exec("ALTER TABLE users ADD COLUMN equippedAch TEXT");
+  if (!columns.has("skCd")) db.exec("ALTER TABLE users ADD COLUMN skCd INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("gswCd")) db.exec("ALTER TABLE users ADD COLUMN gswCd INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("boost")) db.exec("ALTER TABLE users ADD COLUMN boost INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("cardBorder")) db.exec("ALTER TABLE users ADD COLUMN cardBorder TEXT");
@@ -677,6 +678,13 @@ export const usersData = {
   async setGswCooldown(nomor, untilMs) {
     const n = normalizeNumber(nomor);
     getDb().prepare("UPDATE users SET gswCd=? WHERE nomor=?").run(Math.floor(untilMs) || 0, n);
+  },
+  /** Cooldown Shiritori (ms epoch). */
+  async skCooldown(nomor) {
+    return Number(getDb().prepare("SELECT skCd FROM users WHERE nomor=?").get(normalizeNumber(nomor))?.skCd) || 0;
+  },
+  async setSkCooldown(nomor, untilMs) {
+    getDb().prepare("UPDATE users SET skCd=? WHERE nomor=?").run(Math.floor(untilMs) || 0, normalizeNumber(nomor));
   },
   /** Atur flag boost user (true -> API gacha dipanggil dengan boost=true). */
   async setBoost(nomor, value) {
