@@ -4,7 +4,7 @@ const BASE = process.env.GSW_API_BASE || "https://supaniga-streams.lovable.app";
 const API = { id: "guestwordID", en: "guestwordEN" };
 const TASK = "Shiritori";
 const MAX_WRONG = 5;
-const IDLE_MS = 15 * 60 * 1000;
+const IDLE_MS = 60 * 1000; // batas waktu menjawab tiap giliran: 1 menit
 const COOLDOWN_MS = 15 * 60 * 1000;
 const RATE = 1.5; // dollar per total point (sama dengan gsw)
 const POINT = 0.25; // point per kata benar (gsw: 0.75, jadi 3x lebih kecil)
@@ -84,7 +84,7 @@ function arm(s, usersData) {
       if (sessions.get(s.nomor) !== s) return;
       const u = await usersData.get(s.nomor);
       if (u?.task !== TASK) { sessions.delete(s.nomor); return; }
-      const text = await finish(s, usersData, "Waktu habis: tidak ada jawaban selama 15 menit.");
+      const text = await finish(s, usersData, "Waktu habis: tidak ada jawaban selama 1 menit.");
       await s.api.sendMessage(text, s.chatJid).catch(() => {});
     } catch (e) { console.warn(`[shiritori] timeout gagal: ${e.message}`); }
   }, IDLE_MS);
@@ -177,7 +177,7 @@ module.exports = {
     sessions.set(nomor, s);
     await usersData.setTask(nomor, TASK);
     arm(s, usersData);
-    const rules = `${prompt(s)}\n\nBalas dengan satu kata berawalan huruf *${last(botWord).toUpperCase()}*. Kata harus ada di kamus dan belum dipakai. Tidak ada skip. Maksimal salah ${MAX_WRONG}, berhenti jika tidak menjawab 15 menit. Reward ${money(RATE * POINT)} per kata benar.`;
+    const rules = `${prompt(s)}\n\nBalas dengan satu kata berawalan huruf *${last(botWord).toUpperCase()}*. Kata harus ada di kamus dan belum dipakai. Tidak ada skip. Maksimal salah ${MAX_WRONG}, berhenti jika tidak menjawab dalam 1 menit. Reward ${money(RATE * POINT)} per kata benar.`;
     if (!event.isGroup) return api.reply(rules);
     try {
       await api.sendMessage(rules, dmJid);
