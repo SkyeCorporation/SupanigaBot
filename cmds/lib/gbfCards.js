@@ -20,21 +20,22 @@ const tierText = (type, star) => {
   return m ? m[1].toUpperCase() : TIERS[Math.min(3, Math.max(1, Number(star) || 1))];
 };
 const rarGrad = (t) => (t === "SSR" ? "url(#rSSR)" : t === "SR" ? "url(#rSR)" : "url(#rR)");
-const accent = (t) => (t === "SSR" ? "#ff9ad5" : t === "SR" ? GOLD : "#b8cce6");
+const accent = (t) => (t === "SSR" ? "#ffe27a" : t === "SR" ? "#d5dde6" : "#e0a070");
 
 const defs = (c1) => `
-  <linearGradient id="rSSR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5f8a"/><stop offset="0.2" stop-color="#ffd24a"/><stop offset="0.4" stop-color="#5dff9b"/><stop offset="0.6" stop-color="#4ad0ff"/><stop offset="0.8" stop-color="#a97bff"/><stop offset="1" stop-color="#ff5f8a"/></linearGradient>
-  <linearGradient id="rSR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset="0.5" stop-color="#e8b83a"/><stop offset="1" stop-color="#8f6a14"/></linearGradient>
-  <linearGradient id="rR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef4ff"/><stop offset="0.5" stop-color="#8ea6c8"/><stop offset="1" stop-color="#52698c"/></linearGradient>
+  <linearGradient id="rSSR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset="0.3" stop-color="#ffd23a"/><stop offset="0.55" stop-color="#f0a818"/><stop offset="0.8" stop-color="#ffe27a"/><stop offset="1" stop-color="#b8780a"/></linearGradient>
+  <linearGradient id="rSR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1f4f7"/><stop offset="0.35" stop-color="#aab4c0"/><stop offset="0.65" stop-color="#6d7885"/><stop offset="1" stop-color="#c3ccd6"/></linearGradient>
+  <linearGradient id="rR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9b384"/><stop offset="0.45" stop-color="#a8683a"/><stop offset="1" stop-color="#5e3418"/></linearGradient>
+  <radialGradient id="floor" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff" stop-opacity="0.75"/><stop offset="0.4" stop-color="#9ccfff" stop-opacity="0.3"/><stop offset="1" stop-color="#9ccfff" stop-opacity="0"/></radialGradient>
+  <pattern id="lat" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M32 6L58 32L32 58L6 32Z" fill="none" stroke="#9fc4ff" stroke-opacity="0.07" stroke-width="1.5"/><path d="M32 22L42 32L32 42L22 32Z" fill="#9fc4ff" fill-opacity="0.04"/></pattern>
   <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${GOLD2}"/><stop offset="0.5" stop-color="${GOLD}"/><stop offset="1" stop-color="${GOLD3}"/></linearGradient>
   <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050f26"/><stop offset="0.45" stop-color="#0f2f66"/><stop offset="1" stop-color="#2a6aa8"/></linearGradient>
-  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#143d86"/><stop offset="0.6" stop-color="#4f9fe0"/><stop offset="1" stop-color="#ffe0a8"/></linearGradient>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#081a40"/><stop offset="0.55" stop-color="#17448f"/><stop offset="1" stop-color="#2f78c4"/></linearGradient>
   <radialGradient id="aura" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${c1}" stop-opacity="0.85"/><stop offset="0.55" stop-color="${c1}" stop-opacity="0.25"/><stop offset="1" stop-color="${c1}" stop-opacity="0"/></radialGradient>
   <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16346a" stop-opacity="0.92"/><stop offset="1" stop-color="#091a3c" stop-opacity="0.95"/></linearGradient>
   <linearGradient id="ribbon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4a94"/><stop offset="1" stop-color="#0a2150"/></linearGradient>`;
 
 const diamond = (cx, cy, r) => `M${cx} ${cy - r}L${cx + r} ${cy}L${cx} ${cy + r}L${cx - r} ${cy}Z`;
-const cloud = (x, y, s, op = 0.9) => `<g fill="#fff" fill-opacity="${op}" transform="translate(${x} ${y}) scale(${s})"><ellipse cx="0" cy="0" rx="90" ry="24"/><ellipse cx="-44" cy="-14" rx="40" ry="28"/><ellipse cx="22" cy="-24" rx="50" ry="34"/><ellipse cx="66" cy="-6" rx="34" ry="22"/></g>`;
 const rnd = (seed) => { let s = 0; for (const ch of String(seed)) s = (s * 31 + ch.charCodeAt(0)) >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
 const rays = (cx, cy, R, n, op) => {
   let d = "";
@@ -77,8 +78,9 @@ async function renderPull(card, { cost, owner, mode, qty, locked, maxScale } = {
     <rect width="${W}" height="${H}" fill="url(#bg)"/>
     ${rays(W / 2, 520, 1500, 28, 0.045)}
     <ellipse cx="${W / 2}" cy="540" rx="560" ry="620" fill="url(#aura)" opacity="0.55"/>
+    <rect width="${W}" height="${H}" fill="url(#lat)"/>
     ${stars("bg" + card.id, W, H, 90)}
-    ${cloud(90, 1010, 1.8, 0.16)}${cloud(720, 1290, 2.2, 0.14)}${cloud(300, 1400, 2.6, 0.16)}
+    
     <!-- header -->
     ${T(W / 2, 74, show ? "CREW ARCHIVE" : "GRAND CRYSTAL DRAW", { size: 36, weight: 700, anchor: "middle", fill: GOLD2, ls: 7 })}
     ${T(W / 2, 104, "SKYDOM / GRANBLUE FANTASY", { size: 13, font: FONTS.code, anchor: "middle", fill: MUTE, ls: 5 })}
@@ -91,9 +93,13 @@ async function renderPull(card, { cost, owner, mode, qty, locked, maxScale } = {
       <ellipse cx="${ax + aw / 2}" cy="${ay + ah * 0.5}" rx="${aw * 0.7}" ry="${ah * 0.55}" fill="url(#aura)"/>
       ${rays(ax + aw / 2, ay + ah * 0.55, 900, 22, 0.1)}
       ${stars("art" + card.id, W, ay + ah, 26, ay)}
-      ${cloud(ax + 120, ay + 640, 1.5, 0.55)}${cloud(ax + 540, ay + 520, 1.2, 0.45)}
+      
+      <rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" fill="url(#lat)"/>
+      <ellipse cx="${ax + aw / 2}" cy="${ay + ah - 30}" rx="${aw * 0.48}" ry="70" fill="url(#floor)"/>
+      <ellipse cx="${ax + aw / 2}" cy="${ay + ah - 22}" rx="${aw * 0.36}" ry="22" fill="none" stroke="${accent(tl)}" stroke-opacity="0.7" stroke-width="3"/>
+      <ellipse cx="${ax + aw / 2}" cy="${ay + ah - 22}" rx="${aw * 0.44}" ry="30" fill="none" stroke="${accent(tl)}" stroke-opacity="0.35" stroke-width="2"/>
       ${uri ? `<image href="${uri}" x="${ax}" y="${ay}" width="${aw}" height="${ah}" preserveAspectRatio="xMidYMax meet"/>` : icon("user", W / 2 - 90, ay + 330, 180, "#fff", { sw: 1, opacity: 0.5 })}
-      ${cloud(ax + 200, ay + ah - 8, 2, 0.96)}${cloud(ax + 560, ay + ah + 6, 2.2, 0.96)}${cloud(ax + 20, ay + ah + 6, 1.7, 0.94)}
+      
       <rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" fill="none" stroke="#fff" stroke-opacity="0.18" stroke-width="2"/>
     </g>
     ${corner(ax - 18, ay - 18, 1, 1)}${corner(ax + aw + 18, ay - 18, -1, 1)}${corner(ax - 18, ay + ah + 18, 1, -1)}${corner(ax + aw + 18, ay + ah + 18, -1, -1)}
@@ -143,8 +149,9 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
       <rect x="${x}" y="${y}" width="${TW}" height="${artH}" fill="url(#a${i})"/>
       ${rays(x + TW / 2, y + artH * 0.6, 400, 14, 0.12)}
       ${stars("g" + c.id, TW, artH, 8).replace(/(cx|x)="(\d+)"/g, (m, a, v) => `${a}="${+v + x}"`).replace(/cy="(\d+)"/g, (m, v) => `cy="${+v + y}"`)}
+      <ellipse cx="${x + TW / 2}" cy="${y + artH - 6}" rx="${TW * 0.46}" ry="22" fill="url(#floor)"/>
       ${uris[i] ? `<image href="${uris[i]}" x="${x + 4}" y="${y + 4}" width="${TW - 8}" height="${artH - 6}" preserveAspectRatio="xMidYMax meet"/>` : icon("user", x + TW / 2 - 28, y + 72, 56, "#fff", { sw: 1.3, opacity: 0.6 })}
-      ${cloud(x + 40, y + artH + 2, 0.8, 0.95)}${cloud(x + 165, y + artH + 4, 0.8, 0.95)}
+      
       <rect x="${x}" y="${y + artH}" width="${TW}" height="3" fill="url(#gold)"/>
       <rect x="${x}" y="${y + artH + 3}" width="${TW}" height="${TH - artH - 3}" fill="url(#ribbon)"/>
       ${T(x + TW / 2, y + artH + 34, clip(c.name, TW - 20, 17, 0.58), { size: 17, weight: 700, anchor: "middle", fill: GOLD2 })}
@@ -161,6 +168,7 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
   <defs>${defs("#6fb2ff")}</defs>
   <rect width="${W}" height="${H}" fill="url(#bg)"/>
+  <rect width="${W}" height="${H}" fill="url(#lat)"/>
   ${rays(W / 2, 60, 1800, 40, 0.04)}
   ${stars("grid" + cards.length, W, H, 70)}
   ${T(W / 2, 62, title, { size: 34, weight: 700, anchor: "middle", fill: GOLD2, ls: 7 })}
