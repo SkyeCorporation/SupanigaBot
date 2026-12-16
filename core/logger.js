@@ -83,9 +83,16 @@ export function rawTerminal(text) {
 }
 
 /** Alihkan console bawaan agar ikut tersensor & tampil di dashboard. */
+/**
+ * libsignal (dependensi Baileys) mencetak seluruh SessionEntry lewat console, termasuk privKey/rootKey.
+ * Itu bukan error, tapi membanjiri console dan dashboard serta membocorkan kunci sesi, jadi dibuang.
+ */
+const SIGNAL_NOISE = /^(Closing|Opening|Removing old closed|Migrating|Session already (closed|open)|Closing open session in favor of incoming prekey bundle)/i;
+const isSignalNoise = (a) => typeof a[0] === "string" && SIGNAL_NOISE.test(a[0].trim());
+
 export function installConsole() {
-  console.log = (...a) => write("info", a);
-  console.info = (...a) => write("info", a);
-  console.warn = (...a) => write("warn", a);
+  console.log = (...a) => { if (!isSignalNoise(a)) write("info", a); };
+  console.info = (...a) => { if (!isSignalNoise(a)) write("info", a); };
+  console.warn = (...a) => { if (!isSignalNoise(a)) write("warn", a); };
   console.error = (...a) => write("error", a);
 }
