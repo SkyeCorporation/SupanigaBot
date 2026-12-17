@@ -119,9 +119,9 @@ async function pumpFbSend() {
 }
 
 /** Opsi sesi FCA yang aman (jangan online/mark-read agresif). */
-/** Proxy dari env FB_PROXY (http://user:pass@host:port atau host:port[:user:pass]); null bila kosong. */
+/** Proxy dari env FB_PROXY atau config.json facebook.proxy (http://user:pass@host:port atau host:port[:user:pass]); null bila kosong. */
 function fbProxyUrl() {
-  const raw = String(process.env.FB_PROXY || "").trim();
+  const raw = String(process.env.FB_PROXY || config.facebook?.proxy || "").trim();
   if (!raw) return null;
   if (/^[a-z]+:\/\//i.test(raw)) return raw;
   const [host, port, user, pass] = raw.split(":");
