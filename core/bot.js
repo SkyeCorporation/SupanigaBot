@@ -171,7 +171,10 @@ function attachEvents(current, gen, saveCreds) {
   });
 
   current.ev.on("messages.upsert", async ({ messages, type }) => {
-    if (type !== "notify") return;
+    if (type !== "notify") {
+      if (type === "append" && messages?.some((m) => !m.key?.fromMe)) log.warn(`[WA] ${messages.length} pesan masuk bertipe "${type}" diabaikan (bukan notify)`);
+      return;
+    }
     for (const m of messages) {
       handleMessage(current, m).catch((err) => log.error(`Handler error: ${err.message}`));
     }

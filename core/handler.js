@@ -67,8 +67,24 @@ function errorText(error) {
   return String(error?.message || error || "Kesalahan tidak diketahui").replace(/[\r\n\t]+/g, " ").slice(0, 700);
 }
 
+const undecryptedAt = new Map();
+/** Pesan masuk tanpa isi (gagal didekripsi): tampilkan peringatan (maks 1x/30 detik per pengirim) agar terlihat di console. */
+function noteUndecrypted(msg) {
+  const jid = String(msg?.key?.remoteJid || "?");
+  if (jid === "status@broadcast" || jid.endsWith("@newsletter") || jid.endsWith("@broadcast")) return;
+  const now = Date.now();
+  if (now - (undecryptedAt.get(jid) || 0) < 30_000) return;
+  undecryptedAt.set(jid, now);
+  const who = jid.endsWith("@g.us") ? "grup" : maskNumber(normalizeNumber(jid) || jid);
+  log.warn(`[WA] Pesan dari ${who} tidak bisa dibaca (stub=${msg?.messageStubType ?? "-"} ${(msg?.messageStubParameters || []).join(" ").slice(0, 80)}). Biasanya sesi enkripsi rusak atau sesi yang sama dipakai bot lain.`);
+}
+
 export async function handleMessage(sock, msg) {
-  if (!msg?.message || msg.key?.fromMe) return;
+  if (!msg?.message) {
+    if (msg && !msg.key?.fromMe) noteUndecrypted(msg);
+    return;
+  }
+  if (msg.key?.fromMe) return;
   const chatJid = msg.key.remoteJid;
   if (!chatJid || chatJid === "status@broadcast" || chatJid.endsWith("@newsletter") || chatJid.endsWith("@broadcast")) return;
 
