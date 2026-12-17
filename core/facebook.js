@@ -23,11 +23,13 @@ const COOKIE_PATH = path.join(ROOT, "cookieFB.json");
  * Tujuan: mengurangi pola bot (cepat, rutin, volume tinggi) yang memicu
  * peringatan Facebook "perilaku otomatis".
  * Env opsional:
- *   FB_SAFE_MODE=strict|normal (default normal)
+ *   FB_SAFE_MODE=strict|normal (default strict)
+ *   FB_PROXY=http://user:pass@host:port atau host:port:user:pass (opsional)
+ * User-agent, jeda start, dan simpan cookie diatur di config.json -> "facebook".
  *   FB_MIN_GAP_MS=4000
  * Tidak ada batas jumlah chat/jam — biar user ramai tetap dilayani.
  */
-const SAFE_MODE = String(process.env.FB_SAFE_MODE || "normal").toLowerCase() === "strict";
+const SAFE_MODE = String(process.env.FB_SAFE_MODE || "strict").toLowerCase() !== "normal";
 const FB_MIN_GAP_MS = Number(process.env.FB_MIN_GAP_MS) || (SAFE_MODE ? 6000 : 3500);
 const FB_JITTER_MS = SAFE_MODE ? 4500 : 2500;
 const FB_THINK_MIN_MS = SAFE_MODE ? 1500 : 800;
@@ -117,8 +119,22 @@ async function pumpFbSend() {
 }
 
 /** Opsi sesi FCA yang aman (jangan online/mark-read agresif). */
+/** Proxy dari env FB_PROXY (http://user:pass@host:port atau host:port[:user:pass]); null bila kosong. */
+function fbProxyUrl() {
+  const raw = String(process.env.FB_PROXY || "").trim();
+  if (!raw) return null;
+  if (/^[a-z]+:\/\//i.test(raw)) return raw;
+  const [host, port, user, pass] = raw.split(":");
+  if (!host || !port) return null;
+  return user ? `http://${encodeURIComponent(user)}:${encodeURIComponent(pass || "")}@${host}:${port}` : `http://${host}:${port}`;
+}
+
 function safeFbOptions() {
+  const fb = config.facebook || {};
+  const proxy = fbProxyUrl();
   return {
+    ...(fb.userAgent ? { userAgent: String(fb.userAgent) } : {}),
+    ...(proxy ? { proxy } : {}),
     listenEvents: true,
     selfListen: false,
     listenTyping: false,
@@ -543,7 +559,7 @@ export async function startFacebook() {
     log.error("[FB] Tidak ada cookie valid di cookieFB.json (butuh name/key + value)");
     return null;
   }
-  log.info(`[FB] Memuat ${normalized.length} cookie dari cookieFB.json…`);
+  log.info(`[FB] Memuat ${normalized.length} cookie dari cookieFB.json… UA=${config.facebook?.userAgent ? "config.json" : "bawaan paket"} proxy=${fbProxyUrl() ? "aktif" : "tidak"}`);
 
   let loginFn;
   try {
@@ -624,12 +640,23 @@ export async function startFacebook() {
       }
 
       apiFB = api;
-      try {
-        const st = typeof api.getAppState === "function" ? api.getAppState() : null;
-        if (st) saveAppState(st);
-      } catch {
-        /* ignore */
-      }
+      // Cookie TIDAK ditimpa saat login (terlihat mencurigakan). Simpan hasil refresh setelah sesi stabil.
+      const saveLater = () => {
+        try {
+          const st = typeof api.getAppState === "function" ? api.getAppState() : null;
+          if (Array.isArray(st) && st.some((c) => (c.key || c.name) === "c_user") && st.some((c) => (c.key || c.name) === "xs")) {
+            if (!fs.existsSync(COOKIE_PATH + ".bak") && fs.existsSync(COOKIE_PATH)) fs.copyFileSync(COOKIE_PATH, COOKIE_PATH + ".bak");
+            saveAppState(st);
+          }
+        } catch {
+          /* ignore */
+        }
+      };
+      const afterMs = Math.max(1, Number(config.facebook?.saveCookieAfterMin) || 10) * 60_000;
+      setTimeout(() => {
+        saveLater();
+        setInterval(saveLater, 6 * 60 * 60_000).unref?.();
+      }, afterMs).unref?.();
 
       try {
         if (typeof api.setOptions === "function") {
@@ -644,9 +671,21 @@ export async function startFacebook() {
       state.facebook = { online: true, userID: uid };
       bus.emit("status", { facebook: true });
 
+      const errTimes = [];
+      let stopListen = null;
       const onEvent = (error, event) => {
         if (error) {
           log.error(`[FB] listen: ${errorText(error)}`);
+          // Cegah badai reconnect: 5 error dalam 10 menit -> hentikan listener, jangan menekan Facebook.
+          const now = Date.now();
+          errTimes.push(now);
+          while (errTimes.length && now - errTimes[0] > 10 * 60_000) errTimes.shift();
+          if (errTimes.length >= 5) {
+            log.warn("[FB] Terlalu banyak error koneksi — listener dihentikan. Periksa cookie/proxy lalu restart bot.");
+            try { typeof stopListen === "function" && stopListen(); } catch { /* ignore */ }
+            state.facebook = { online: false, userID: uid };
+            bus.emit("status", { facebook: false });
+          }
           return;
         }
         if (!event) return;
@@ -655,19 +694,24 @@ export async function startFacebook() {
         }
       };
 
-      try {
-        if (typeof api.listenMqtt === "function") {
-          api.listenMqtt(onEvent);
-          log.info("[FB] listenMqtt aktif");
-        } else if (typeof api.listen === "function") {
-          api.listen(onEvent);
-          log.info("[FB] listen() aktif");
-        } else {
-          log.warn("[FB] Tidak ada listenMqtt/listen — pesan masuk tidak akan diterima");
+      const range = Array.isArray(config.facebook?.startDelaySec) ? config.facebook.startDelaySec : [20, 60];
+      const delayMs = rand(Math.max(0, Number(range[0]) || 0), Math.max(0, Number(range[1]) || 0)) * 1000;
+      log.info(`[FB] Listener dimulai dalam ${Math.round(delayMs / 1000)} detik (jeda anti-deteksi)`);
+      setTimeout(() => {
+        try {
+          if (typeof api.listenMqtt === "function") {
+            stopListen = api.listenMqtt(onEvent);
+            log.info("[FB] listenMqtt aktif");
+          } else if (typeof api.listen === "function") {
+            stopListen = api.listen(onEvent);
+            log.info("[FB] listen() aktif");
+          } else {
+            log.warn("[FB] Tidak ada listenMqtt/listen — pesan masuk tidak akan diterima");
+          }
+        } catch (error) {
+          log.error(`[FB] Gagal start listener: ${errorText(error)}`);
         }
-      } catch (error) {
-        log.error(`[FB] Gagal start listener: ${errorText(error)}`);
-      }
+      }, delayMs);
 
       done(api);
     };
