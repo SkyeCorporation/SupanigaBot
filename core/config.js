@@ -13,7 +13,7 @@ const DEFAULTS = {
   dashboard: { port: 3000, password: "#Supaniga123" },
   // Messenger (FCA): user-agent harus SAMA dengan browser tempat cookie diambil. Ganti di config.json.
   facebook: {
-    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    userAgent: "Mozilla/5.0 (Android 16; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0",
     startDelaySec: [20, 60],
     saveCookieAfterMin: 10,
   },
