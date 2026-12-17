@@ -532,6 +532,10 @@ function saveAppState(appState) {
 
 export async function startFacebook() {
   if (stopping) return null;
+  if (config.facebook?.enabled === false || /^(1|true|yes)$/i.test(String(process.env.FB_DISABLED || ""))) {
+    log.info("[FB] Messenger dinonaktifkan (facebook.enabled=false atau FB_DISABLED=1)");
+    return null;
+  }
   const appState = loadAppState();
   if (!appState) return null;
   if (!Array.isArray(appState) || appState.length === 0) {
