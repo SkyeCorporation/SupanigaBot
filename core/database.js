@@ -126,13 +126,26 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
       updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (nomor, cardId)
     );
+    CREATE TABLE IF NOT EXISTS csgo_inv (
+      nomor   TEXT NOT NULL,
+      cardId  TEXT NOT NULL,
+      charId  TEXT,
+      name    TEXT NOT NULL,
+      star    INTEGER NOT NULL DEFAULT 1,
+      type    TEXT,
+      price   REAL NOT NULL DEFAULT 0,
+      image   TEXT,
+      qty     INTEGER NOT NULL DEFAULT 1,
+      updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (nomor, cardId)
+    );
   `);
   {
     const cols = new Set(db.prepare("PRAGMA table_info(arkn_inv)").all().map((c) => c.name));
     if (!cols.has("locked")) db.exec("ALTER TABLE arkn_inv ADD COLUMN locked INTEGER NOT NULL DEFAULT 0");
     const gcols = new Set(db.prepare("PRAGMA table_info(gi_inv)").all().map((c) => c.name));
     if (!gcols.has("locked")) db.exec("ALTER TABLE gi_inv ADD COLUMN locked INTEGER NOT NULL DEFAULT 0");
-    for (const t of ["ba_inv", "gfl_inv", "gbf_inv"]) {
+    for (const t of ["ba_inv", "gfl_inv", "gbf_inv", "csgo_inv"]) {
       const tc = new Set(db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name));
       if (!tc.has("locked")) db.exec(`ALTER TABLE ${t} ADD COLUMN locked INTEGER NOT NULL DEFAULT 0`);
     }
@@ -195,7 +208,7 @@ function toGroup(row) {
 
 /* ---------- usersData ---------- */
 
-const INV_TABLES = ["arkn_inv", "gi_inv", "ba_inv", "gfl_inv", "gbf_inv"];
+const INV_TABLES = ["arkn_inv", "gi_inv", "ba_inv", "gfl_inv", "gbf_inv", "csgo_inv"];
 const tableExists = (name) => !!getDb().prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
 
 export const usersData = {
@@ -697,6 +710,86 @@ export const usersData = {
     const res = await this.gbfSellMany(n, rows.map((r) => ({ id: r.cardId, count: r.qty })));
     return { ...res, locked: lockedRows };
   },
+  async csgoBuy(nomor, cards, cost) {
+    const u = await this.getOrCreate(nomor);
+    const database = getDb();
+    const value = roundMoney(cost);
+    const run = database.transaction(() => {
+      const r = database.prepare("UPDATE users SET money=ROUND(money - ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND ROUND(money, 2) >= ?").run(value, u.nomor, value);
+      if (!r.changes) throw Object.assign(new Error("Saldo tidak mencukupi."), { code: "INSUFFICIENT_FUNDS" });
+      const up = database.prepare(`INSERT INTO csgo_inv (nomor, cardId, charId, name, star, type, price, image, qty) VALUES (?,?,?,?,?,?,?,?,1)
+        ON CONFLICT(nomor, cardId) DO UPDATE SET qty = qty + 1, updatedAt=CURRENT_TIMESTAMP`);
+      for (const c of cards) up.run(u.nomor, String(c.id), c.charId || null, c.name, Number(c.star) || 1, c.type || null, Number(c.price) || 0, c.image || null);
+    });
+    run();
+    return this.get(u.nomor);
+  },
+  async csgoInventory(nomor) {
+    const n = normalizeNumber(nomor);
+    if (!n) return [];
+    return getDb().prepare("SELECT * FROM csgo_inv WHERE nomor=? AND qty>0 ORDER BY star DESC, rowid ASC").all(n);
+  },
+  /** Jual 1 kartu: kurangi qty (hapus baris saat habis), tambah saldo sesuai harga. */
+  async csgoSell(nomor, cardId) {
+    const n = normalizeNumber(nomor);
+    const database = getDb();
+    let sold = null;
+    const run = database.transaction(() => {
+      const row = database.prepare("SELECT * FROM csgo_inv WHERE nomor=? AND UPPER(cardId)=UPPER(?)").get(n, String(cardId));
+      if (!row || row.qty < 1) throw Object.assign(new Error("Kartu tidak ada di inventory."), { code: "NOT_OWNED" });
+      if (row.locked) throw Object.assign(new Error("Kartu terkunci."), { code: "LOCKED", card: row });
+      if (row.qty > 1) database.prepare("UPDATE csgo_inv SET qty=qty-1, updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND cardId=?").run(n, row.cardId);
+      else database.prepare("DELETE FROM csgo_inv WHERE nomor=? AND cardId=?").run(n, row.cardId);
+      database.prepare("UPDATE users SET money=ROUND(money + ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(roundMoney(row.price), n);
+      sold = row;
+    });
+    run();
+    return { card: sold, user: await this.get(n), left: Math.max(0, sold.qty - 1) };
+  },
+
+  /** Kunci/buka kunci kartu (kartu terkunci tidak bisa dijual). Mengembalikan baris kartu atau null. */
+  async csgoSetLock(nomor, cardId, locked) {
+    const n = normalizeNumber(nomor);
+    const database = getDb();
+    const row = database.prepare("SELECT * FROM csgo_inv WHERE nomor=? AND UPPER(cardId)=UPPER(?) AND qty>0").get(n, String(cardId));
+    if (!row) return null;
+    database.prepare("UPDATE csgo_inv SET locked=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND cardId=?").run(locked ? 1 : 0, n, row.cardId);
+    return { ...row, locked: locked ? 1 : 0 };
+  },
+  async csgoCard(nomor, cardId) {
+    const n = normalizeNumber(nomor);
+    return getDb().prepare("SELECT * FROM csgo_inv WHERE nomor=? AND UPPER(cardId)=UPPER(?) AND qty>0").get(n, String(cardId)) || null;
+  },
+  /** Jual banyak sekaligus. entries: [{id, count}] jual 'count' lembar per ID. Kartu terkunci/tidak dimiliki dilewati. */
+  async csgoSellMany(nomor, entries) {
+    const n = normalizeNumber(nomor);
+    const database = getDb();
+    const result = { sold: [], locked: [], missing: [], total: 0 };
+    const run = database.transaction(() => {
+      for (const { id, count } of entries) {
+        const row = database.prepare("SELECT * FROM csgo_inv WHERE nomor=? AND UPPER(cardId)=UPPER(?) AND qty>0").get(n, String(id));
+        if (!row) { result.missing.push(String(id)); continue; }
+        if (row.locked) { result.locked.push(row); continue; }
+        const take = Math.min(row.qty, Math.max(1, count || 1));
+        if (take >= row.qty) database.prepare("DELETE FROM csgo_inv WHERE nomor=? AND cardId=?").run(n, row.cardId);
+        else database.prepare("UPDATE csgo_inv SET qty=qty-?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND cardId=?").run(take, n, row.cardId);
+        const gain = roundMoney(row.price * take);
+        database.prepare("UPDATE users SET money=ROUND(money + ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(gain, n);
+        result.total = roundMoney(result.total + gain);
+        result.sold.push({ ...row, took: take, gain });
+      }
+    });
+    run();
+    return { ...result, user: await this.get(n) };
+  },
+  /** Jual semua kartu (semua lembar) dengan jumlah bintang tertentu, kecuali yang terkunci. */
+  async csgoSellByStars(nomor, stars) {
+    const n = normalizeNumber(nomor);
+    const rows = getDb().prepare(`SELECT * FROM csgo_inv WHERE nomor=? AND qty>0 AND locked=0 AND star IN (${stars.map(() => "?").join(",") || "NULL"})`).all(n, ...stars);
+    const lockedRows = getDb().prepare(`SELECT * FROM csgo_inv WHERE nomor=? AND qty>0 AND locked=1 AND star IN (${stars.map(() => "?").join(",") || "NULL"})`).all(n, ...stars);
+    const res = await this.csgoSellMany(n, rows.map((r) => ({ id: r.cardId, count: r.qty })));
+    return { ...res, locked: lockedRows };
+  },
 
   /** Hari klaim daily terakhir (YYYY-MM-DD) atau null. */
   async lastDaily(nomor) {
@@ -715,7 +808,7 @@ export const usersData = {
   },
   /** Tukar dua item gacha antar dua user dalam satu transaksi. type: "arkn" | "gi". */
   async tradeSwap(a, b) {
-    const TBL = { arkn: "arkn_inv", gi: "gi_inv", ba: "ba_inv", gfl: "gfl_inv", gbf: "gbf_inv" };
+    const TBL = { arkn: "arkn_inv", gi: "gi_inv", ba: "ba_inv", gfl: "gfl_inv", gbf: "gbf_inv", csgo: "csgo_inv" };
     const database = getDb();
     const na = normalizeNumber(a.nomor), nb = normalizeNumber(b.nomor);
     const take = (side, nomor) => {
