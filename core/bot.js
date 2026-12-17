@@ -172,6 +172,9 @@ function attachEvents(current, gen, saveCreds) {
         return;
       }
       failures += 1;
+      if (code === DisconnectReason.connectionReplaced) {
+        log.warn("[WA] Sesi ini dipakai proses/perangkat LAIN (kode 440). Ada bot lain dengan nomor yang sama yang masih berjalan — matikan yang lain.");
+      }
       if (code === 405) {
         // Versi WhatsApp Web ditolak server → ambil ulang versi terbaru.
         waVersionAt = 0;
@@ -189,6 +192,10 @@ function attachEvents(current, gen, saveCreds) {
       return;
     }
     for (const m of messages) {
+      // Bukti pesan sampai ke aplikasi (tanpa isi chat): jika baris ini tidak muncul, pesan tidak diterima bot sama sekali.
+      if (!m.key?.fromMe && m.key?.remoteJid && !/status@broadcast|@newsletter|@broadcast/.test(m.key.remoteJid)) {
+        log.info(`[WA] Pesan masuk dari ${m.key.remoteJid.endsWith("@g.us") ? "grup" : pnJidToNumber(m.key.remoteJid) || "kontak"}${m.message ? "" : " (isi kosong/gagal dekripsi)"}`);
+      }
       handleMessage(current, m).catch((err) => log.error(`Handler error: ${err.message}`));
     }
   });
