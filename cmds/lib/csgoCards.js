@@ -5,7 +5,7 @@
  */
 const { icon } = require("./icons");
 const { getImage } = require("./csgoStore");
-const { T, clip, money, pool, artLoader, toImage, FONTS } = require("./cardKit");
+const { T, clip, money, pool, artLoader, toImage, FONTS, starPath } = require("./cardKit");
 const loadArt = artLoader(getImage, "csgo");
 
 const ORANGE = "#f5a524", INK = "#e8edf4", MUTE = "#8b97a8", PANEL = "#121821", EDGE = "#2a3442";
@@ -22,6 +22,13 @@ const parse = (card) => {
   return { tierName: t || tr.n, cls: cls || "", weapon: parts.length > 1 ? parts[0] : (card.weapon || ""), skin: parts.length > 1 ? parts.slice(1).join(" | ") : card.name, c: tr.c };
 };
 
+/** Deretan bintang polos (jumlah = star, maks 8), warna netral agar tidak mencolok. */
+const STAR_FILL = "#b4bfcd";
+const starRow = (x, cy, n, r, gap, anchor = "start") => {
+  const k = Math.min(8, Math.max(1, Number(n) || 1)), total = (k - 1) * gap + r * 2;
+  const x0 = (anchor === "end" ? x - total : x) + r;
+  return Array.from({ length: k }, (_, i) => `<path d="${starPath(x0 + i * gap, cy, r)}" fill="${STAR_FILL}" fill-opacity="0.85"/>`).join("");
+};
 const dimsOf = (uri) => {
   try {
     const b = Buffer.from(String(uri).split(",")[1], "base64");
@@ -96,6 +103,7 @@ async function renderPull(card, { cost, owner, mode, qty, locked, maxScale } = {
   ${T(rx + 30, ay + 70, (weapon || cls || "SKIN").toUpperCase(), { size: 22, weight: 700, font: FONTS.code, fill: c, ls: 3 })}
   ${T(rx + 30, ay + 70 + skinSize + 6, clip(skin, rw - 60, skinSize, 0.56), { size: skinSize, weight: 700, fill: INK })}
   ${cls ? `<rect x="${rx + 30}" y="${ay + 70 + skinSize + 26}" width="${cls.length * 11 + 28}" height="30" rx="4" fill="#1b2431" stroke="${EDGE}"/>${T(rx + 44, ay + 70 + skinSize + 47, cls.toUpperCase(), { size: 14, font: FONTS.code, fill: MUTE, ls: 2 })}` : ""}
+  ${starRow(rx + 30, ay + 207, card.star, 9, 23)}${T(rx + rw - 22, ay + 213, `TIER ${card.star}/8`, { size: 12, font: FONTS.code, anchor: "end", fill: MUTE, ls: 2 })}
   <path d="M${rx + 18} ${ay + 232}H${rx + rw - 18}" stroke="${EDGE}" stroke-width="2"/>
   ${row(ay + 270, "id", "SKIN ID", String(card.id), "#6cc0ff")}
   ${row(ay + 316, "coin", "NILAI JUAL", money(card.price), ORANGE)}
@@ -130,7 +138,8 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
     ${uris[i] ? place(uris[i], x + 14, y + 8, TW - 28, artH - 14, 1.08) : icon("layers", x + TW / 2 - 28, y + 34, 56, c, { sw: 1.2, opacity: 0.5 })}
     <rect x="${x}" y="${y + artH}" width="${TW}" height="4" fill="url(#bar${i})"/>
     <linearGradient id="bar${i}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0.15"/></linearGradient>
-    ${T(x + 14, y + artH + 28, clip(weapon || tierName, TW - 28, 12, 0.62).toUpperCase(), { size: 12, weight: 700, font: FONTS.code, fill: c, ls: 2 })}
+    ${starRow(x + TW - 14, y + artH + 24, card.star, 5, 13, "end")}
+    ${T(x + 14, y + artH + 28, clip(weapon || tierName, 110, 12, 0.62).toUpperCase(), { size: 12, weight: 700, font: FONTS.code, fill: c, ls: 2 })}
     ${T(x + 14, y + artH + 50, clip(skin, TW - 28, 18, 0.56), { size: 18, weight: 700, fill: INK })}
     ${T(x + 14, y + artH + 66, `ID ${card.id} / ${money(card.price)}`, { size: 11, font: FONTS.code, fill: MUTE })}
     <rect x="${x + 10}" y="${y + 10}" width="6" height="22" fill="${c}"/>
