@@ -13,6 +13,19 @@ import { setState, state } from "./state.js";
 import { handleMessage, invalidateGroup, cachedGroupMetadata } from "./handler.js";
 import { pnJidToNumber } from "./number.js";
 
+/** Log Baileys level warn ke atas diteruskan ke logger bot (tanpa kunci/isi pesan) agar kegagalan dekripsi terlihat. */
+const baileysLogger = pino({ level: process.env.WA_LOG_LEVEL || "warn" }, {
+  write(line) {
+    try {
+      const o = JSON.parse(line);
+      const msg = String(o.msg || o.err?.message || "").slice(0, 160);
+      if (!msg) return;
+      const err = o.err?.message && o.err.message !== msg ? ` (${String(o.err.message).slice(0, 100)})` : "";
+      log.warn(`[WA-lib] ${msg}${err}`);
+    } catch { /* ignore */ }
+  },
+});
+
 let sock = null;
 let reconnectTimer = null;
 let generation = 0; // naik setiap kali socket lama harus diabaikan
@@ -88,7 +101,7 @@ export async function startBot() {
     sock = makeWASocket({
       auth,
       ...(version ? { version } : {}),
-      logger: pino({ level: "silent" }),
+      logger: baileysLogger,
       browser: Browsers.ubuntu("Chrome"),
       markOnlineOnConnect: false,
       syncFullHistory: false,

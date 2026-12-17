@@ -9,6 +9,9 @@ import { log } from "./logger.js";
 import { resolveNumber, numberToJid, normalizeNumber, maskNumber } from "./number.js";
 import { getRoleLevel, shouldRespond, hasPermission, ROLE_NAMES } from "./permissions.js";
 import { state, bus } from "./state.js";
+import fs from "node:fs";
+import path from "node:path";
+import { SESSION_DIR } from "./paths.js";
 import { EXP_PER_COMMAND, EXP_PER_MESSAGE, MESSAGE_EXP_COOLDOWN_MS, randomMessageMoney } from "./level.js";
 
 const cooldowns = new Map();
@@ -68,11 +71,38 @@ function errorText(error) {
 }
 
 const undecryptedAt = new Map();
+const undecryptedCount = new Map(); // jid -> { n, first }
+const healedAt = new Map();
+/** Hapus file sesi Signal milik satu kontak (session-<nomor>*.json) agar sesi dinegosiasi ulang. Mengembalikan jumlah file. */
+function healSession(jid) {
+  const digits = String(jid).split("@")[0].split(":")[0].replace(/\D/g, "");
+  if (digits.length < 6) return 0;
+  let removed = 0;
+  try {
+    for (const f of fs.readdirSync(SESSION_DIR)) {
+      if (f.startsWith(`session-${digits}`) && f.endsWith(".json")) {
+        try { fs.unlinkSync(path.join(SESSION_DIR, f)); removed++; } catch { /* ignore */ }
+      }
+    }
+  } catch { /* ignore */ }
+  return removed;
+}
 /** Pesan masuk tanpa isi (gagal didekripsi): tampilkan peringatan (maks 1x/30 detik per pengirim) agar terlihat di console. */
 function noteUndecrypted(msg) {
   const jid = String(msg?.key?.remoteJid || "?");
   if (jid === "status@broadcast" || jid.endsWith("@newsletter") || jid.endsWith("@broadcast")) return;
   const now = Date.now();
+  // Penyembuhan otomatis: 3 pesan gagal dibaca dalam 5 menit dari kontak yang sama -> reset sesi enkripsi kontak itu.
+  const c = undecryptedCount.get(jid);
+  if (!c || now - c.first > 5 * 60_000) undecryptedCount.set(jid, { n: 1, first: now });
+  else c.n++;
+  const cur = undecryptedCount.get(jid);
+  if (cur.n >= 3 && now - (healedAt.get(jid) || 0) > 10 * 60_000 && !jid.endsWith("@g.us")) {
+    healedAt.set(jid, now);
+    undecryptedCount.delete(jid);
+    const n = healSession(jid);
+    log.warn(`[WA] Sesi enkripsi ${maskNumber(normalizeNumber(jid) || jid)} direset otomatis (${n} file). Kirim command sekali lagi.`);
+  }
   if (now - (undecryptedAt.get(jid) || 0) < 30_000) return;
   undecryptedAt.set(jid, now);
   const who = jid.endsWith("@g.us") ? "grup" : maskNumber(normalizeNumber(jid) || jid);
