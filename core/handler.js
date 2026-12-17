@@ -163,7 +163,7 @@ export async function handleMessage(sock, msg) {
   } else if (text.startsWith(prefix)) {
     body = text.slice(prefix.length).trim();
   }
-  if (isCommand && !body) return;
+  if (isCommand && !body) { log.warn(`[Handler] Pesan hanya berisi prefix "${prefix}" — diabaikan`); return; }
   const [rawName, ...args] = body ? body.split(/\s+/) : [];
   const commandName = rawName?.toLowerCase();
 
@@ -183,7 +183,13 @@ export async function handleMessage(sock, msg) {
   const group = isGroup ? await groupsData.getOrCreate(chatJid, groupMeta?.subject) : null;
   const roleLevel = getRoleLevel({ number: nomor, isGroupAdmin, config });
   const allow = shouldRespond({ roleLevel, user, group, isGroup });
-  if (!allow.ok) return;
+  if (!allow.ok) {
+    if (isCommand) {
+      const why = { user_banned: "user dibanned", group_banned: "grup dibanned", group_unregistered: "grup belum diregist" }[allow.reason] || allow.reason;
+      log.warn(`[Handler] Command ${prefix}${commandName || ""} dari #${user?.userID ?? "?"} diabaikan: ${why}`);
+    }
+    return;
+  }
 
   const api = createApi(sock, msg, chatJid);
 
@@ -282,7 +288,10 @@ export async function handleMessage(sock, msg) {
   const command = commands.get(commandName);
   const where = isGroup ? `grup "${group?.groupName}" (GID ${group?.gid})` : "chat pribadi";
   // Unknown commands are ignored to prevent repeated typo/legacy command spam.
-  if (!command) return;
+  if (!command) {
+    log.warn(`[Handler] Command "${prefix}${commandName}" tidak dikenal — diabaikan (${commands.size} command termuat)`);
+    return;
+  }
   const cfg = command.config;
   if (!hasPermission(roleLevel, cfg.role)) {
     await api.reply(` Command ini khusus *${ROLE_NAMES[cfg.role]}* (role ${cfg.role}).`);

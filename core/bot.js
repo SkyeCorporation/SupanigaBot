@@ -12,6 +12,11 @@ import { log, rawTerminal } from "./logger.js";
 import { setState, state } from "./state.js";
 import { handleMessage, invalidateGroup, cachedGroupMetadata } from "./handler.js";
 import { pnJidToNumber } from "./number.js";
+import { pickUpsertMessages, createSeen } from "./upsert.js";
+
+export { pickUpsertMessages };
+const seen = createSeen(2000);
+const WATCHDOG_MS = 60_000;
 
 /** Log Baileys level warn ke atas diteruskan ke logger bot (tanpa kunci/isi pesan) agar kegagalan dekripsi terlihat. */
 const baileysLogger = pino({ level: process.env.WA_LOG_LEVEL || "warn" }, {
@@ -116,6 +121,8 @@ export async function startBot() {
 }
 
 function attachEvents(current, gen, saveCreds) {
+  let gotUpsert = false;
+  let upsertWatchdog = null;
   const stale = () => gen !== generation || current !== sock;
 
   // Socket lama tidak boleh menulis ulang kredensial setelah sesi dihapus.
@@ -152,10 +159,18 @@ function attachEvents(current, gen, saveCreds) {
         connectedAt: Date.now(),
       });
       log.success(`Terhubung sebagai ${botNumber || "bot"}${state.botName ? ` (${state.botName})` : ""}`);
+      gotUpsert = false;
+      clearTimeout(upsertWatchdog);
+      upsertWatchdog = setTimeout(() => {
+        if (!stale() && !gotUpsert) log.warn("[WA] 60 detik sejak terhubung belum ada satu pun event messages.upsert. Bila ada yang mengirim pesan: sesi dipakai bot lain, sesi enkripsi rusak, atau antrean pesan macet.");
+      }, WATCHDOG_MS);
+      upsertWatchdog.unref?.();
     }
 
     if (connection === "close") {
       const code = lastDisconnect?.error?.output?.statusCode;
+      clearTimeout(upsertWatchdog);
+      log.warn(`[WA] Koneksi ditutup (kode ${code ?? "?"}${lastDisconnect?.error?.message ? `: ${String(lastDisconnect.error.message).slice(0, 80)}` : ""})`);
       generation += 1; // socket ini selesai
       setState({ status: "disconnected", connectedAt: null, qr: null });
 
@@ -173,7 +188,7 @@ function attachEvents(current, gen, saveCreds) {
       }
       failures += 1;
       if (code === DisconnectReason.connectionReplaced) {
-        log.warn("[WA] Sesi ini dipakai proses/perangkat LAIN (kode 440). Ada bot lain dengan nomor yang sama yang masih berjalan — matikan yang lain.");
+        log.warn("[WA] Kode 440: sesi ini dipakai proses/perangkat LAIN. Ada bot lain dengan nomor yang sama yang masih berjalan — matikan yang lain, jika tidak keduanya akan saling memutus.");
       }
       if (code === 405) {
         // Versi WhatsApp Web ditolak server → ambil ulang versi terbaru.
@@ -187,14 +202,19 @@ function attachEvents(current, gen, saveCreds) {
   });
 
   current.ev.on("messages.upsert", async ({ messages, type }) => {
-    if (type !== "notify") {
-      if (type === "append" && messages?.some((m) => !m.key?.fromMe)) log.warn(`[WA] ${messages.length} pesan masuk bertipe "${type}" diabaikan (bukan notify)`);
-      return;
+    if (stale()) return;
+    gotUpsert = true;
+    clearTimeout(upsertWatchdog);
+    const { list, late, skipped } = pickUpsertMessages(messages, type, Date.now());
+    if (type === "append" && (late || skipped)) {
+      log.warn(`[WA] ${late + skipped} pesan masuk bertipe "append": ${late} diproses (umur <= 120 detik), ${skipped} dilewati.`);
     }
-    for (const m of messages) {
-      // Bukti pesan sampai ke aplikasi (tanpa isi chat): jika baris ini tidak muncul, pesan tidak diterima bot sama sekali.
-      if (!m.key?.fromMe && m.key?.remoteJid && !/status@broadcast|@newsletter|@broadcast/.test(m.key.remoteJid)) {
-        log.info(`[WA] Pesan masuk dari ${m.key.remoteJid.endsWith("@g.us") ? "grup" : pnJidToNumber(m.key.remoteJid) || "kontak"}${m.message ? "" : " (isi kosong/gagal dekripsi)"}`);
+    for (const m of list) {
+      if (!seen.add(m)) continue;
+      // Bukti pesan sampai ke aplikasi (tanpa isi chat).
+      const jid = m.key?.remoteJid;
+      if (!m.key?.fromMe && jid && !/status@broadcast|@newsletter|@broadcast/.test(jid)) {
+        log.info(`[WA] Pesan masuk (${type}) dari ${jid.endsWith("@g.us") ? "grup" : pnJidToNumber(jid) || "kontak"}${m.message ? "" : " (isi kosong/gagal dekripsi)"}`);
       }
       handleMessage(current, m).catch((err) => log.error(`Handler error: ${err.message}`));
     }
