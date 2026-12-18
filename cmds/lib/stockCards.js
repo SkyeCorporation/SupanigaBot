@@ -37,6 +37,12 @@ const ICO = {
   pulse: '<path d="M3 12h4l2.5-6.5 5 13L17 12h4"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  percent: '<path d="M19 5 5 19"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/>',
+  cards: '<rect x="3" y="6" width="13" height="15" rx="2"/><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3H19a2 2 0 0 1 2 2v11.5a1.5 1.5 0 0 1-1.5 1.5H16"/>',
+  gem: '<path d="M6 4h12l3.5 5L12 21 2.5 9z"/><path d="M2.5 9h19M9 4l-2 5 5 12M15 4l2 5-5 12"/>',
+  receipt: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  gauge: '<path d="M4 17a8.5 8.5 0 1 1 16 0"/><path d="m12 15 4-5"/><circle cx="12" cy="15" r="1.2"/>',
+  alert: '<path d="M12 3 2.5 20h19z"/><path d="M12 10v5M12 17.8v.1"/>',
   shield: '<path d="M12 3 4.5 6v5.5c0 4.5 3 8 7.5 9.5 4.5-1.5 7.5-5 7.5-9.5V6z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/>',
 };
 const ic = (name, x, y, size, color, o = {}) =>
@@ -305,4 +311,4 @@ const renderGraph = (d, range, ranges, maxScale = 3, style = "candle") => toImag
 const renderPortfolio = (data, maxScale = 3) => toImage(buildPortfolio(data), maxScale);
 const renderMarket = (items, meta, maxScale = 3) => toImage(buildMarket(items, meta), maxScale);
 
-module.exports = { renderGraph, renderPortfolio, renderMarket, buildGraph, buildPortfolio, buildMarket, fmtPrice, fmtQty, pct, signed };
+module.exports = { kit: { ic, lab, rect, pill, base, svgWrap, toImage, dir, plot, spark, donut, PALETTE, ICO, BG, PANEL, EDGE, INK, MUTE, GOLD, UP, DOWN, FLAT }, renderGraph, renderPortfolio, renderMarket, buildGraph, buildPortfolio, buildMarket, fmtPrice, fmtQty, pct, signed };
