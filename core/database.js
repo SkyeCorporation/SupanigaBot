@@ -139,6 +139,22 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
       updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (nomor, cardId)
     );
+    CREATE TABLE IF NOT EXISTS stock_pos (
+      nomor   TEXT NOT NULL,
+      symbol  TEXT NOT NULL,
+      name    TEXT,
+      qty     REAL NOT NULL DEFAULT 0,
+      cost    REAL NOT NULL DEFAULT 0,
+      updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (nomor, symbol)
+    );
+    CREATE TABLE IF NOT EXISTS stock_stat (
+      nomor    TEXT PRIMARY KEY,
+      realized REAL NOT NULL DEFAULT 0,
+      trades   INTEGER NOT NULL DEFAULT 0,
+      wins     INTEGER NOT NULL DEFAULT 0,
+      losses   INTEGER NOT NULL DEFAULT 0
+    );
   `);
   {
     const cols = new Set(db.prepare("PRAGMA table_info(arkn_inv)").all().map((c) => c.name));
@@ -208,7 +224,7 @@ function toGroup(row) {
 
 /* ---------- usersData ---------- */
 
-const INV_TABLES = ["arkn_inv", "gi_inv", "ba_inv", "gfl_inv", "gbf_inv", "csgo_inv"];
+const INV_TABLES = ["arkn_inv", "gi_inv", "ba_inv", "gfl_inv", "gbf_inv", "csgo_inv", "stock_pos", "stock_stat"];
 const tableExists = (name) => !!getDb().prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
 
 export const usersData = {
@@ -709,6 +725,54 @@ export const usersData = {
     const lockedRows = getDb().prepare(`SELECT * FROM gbf_inv WHERE nomor=? AND qty>0 AND locked=1 AND star IN (${stars.map(() => "?").join(",") || "NULL"})`).all(n, ...stars);
     const res = await this.gbfSellMany(n, rows.map((r) => ({ id: r.cardId, count: r.qty })));
     return { ...res, locked: lockedRows };
+  },
+  /** Beli aset: potong saldo `cost`, tambah posisi (qty, total modal). Atomik. */
+  async stockBuy(nomor, symbol, name, qty, cost) {
+    const u = await this.getOrCreate(nomor);
+    const database = getDb();
+    const value = roundMoney(cost);
+    const sym = String(symbol).toUpperCase();
+    database.transaction(() => {
+      const r = database.prepare("UPDATE users SET money=ROUND(money - ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND ROUND(money, 2) >= ?").run(value, u.nomor, value);
+      if (!r.changes) throw Object.assign(new Error("Saldo tidak mencukupi."), { code: "INSUFFICIENT_FUNDS" });
+      database.prepare(`INSERT INTO stock_pos (nomor, symbol, name, qty, cost) VALUES (?,?,?,?,?)
+        ON CONFLICT(nomor, symbol) DO UPDATE SET qty = qty + excluded.qty, cost = cost + excluded.cost, name = COALESCE(excluded.name, name), updatedAt=CURRENT_TIMESTAMP`).run(u.nomor, sym, name || null, qty, value);
+    })();
+    return this.get(u.nomor);
+  },
+  /** Jual aset sebanyak qty dengan nilai `proceeds`. Modal dikurangi proporsional, hasil masuk saldo, laba/rugi tercatat. */
+  async stockSell(nomor, symbol, qty, proceeds) {
+    const n = normalizeNumber(nomor);
+    const database = getDb();
+    const sym = String(symbol).toUpperCase();
+    const gain = roundMoney(proceeds);
+    let result;
+    database.transaction(() => {
+      const row = database.prepare("SELECT * FROM stock_pos WHERE nomor=? AND symbol=?").get(n, sym);
+      if (!row || row.qty <= 0) throw Object.assign(new Error("Posisi tidak ada."), { code: "NO_POSITION" });
+      if (qty > row.qty + 1e-9) throw Object.assign(new Error("Jumlah melebihi kepemilikan."), { code: "NOT_ENOUGH", have: row.qty });
+      const all = qty >= row.qty - 1e-9;
+      const take = all ? row.qty : qty;
+      const costPart = all ? row.cost : row.cost * (take / row.qty);
+      const pl = roundMoney(gain - costPart);
+      if (all) database.prepare("DELETE FROM stock_pos WHERE nomor=? AND symbol=?").run(n, sym);
+      else database.prepare("UPDATE stock_pos SET qty=qty-?, cost=cost-?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND symbol=?").run(take, costPart, n, sym);
+      database.prepare("UPDATE users SET money=ROUND(money + ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(gain, n);
+      database.prepare(`INSERT INTO stock_stat (nomor, realized, trades, wins, losses) VALUES (?,?,1,?,?)
+        ON CONFLICT(nomor) DO UPDATE SET realized=ROUND(realized + excluded.realized, 2), trades=trades+1, wins=wins+excluded.wins, losses=losses+excluded.losses`).run(n, pl, pl > 0 ? 1 : 0, pl < 0 ? 1 : 0);
+      result = { symbol: sym, qty: take, proceeds: gain, cost: roundMoney(costPart), pl, closed: all };
+    })();
+    result.user = await this.get(n);
+    return result;
+  },
+  async stockPositions(nomor) {
+    const n = normalizeNumber(nomor);
+    if (!n) return [];
+    return getDb().prepare("SELECT * FROM stock_pos WHERE nomor=? AND qty>0 ORDER BY cost DESC").all(n);
+  },
+  async stockStat(nomor) {
+    const n = normalizeNumber(nomor);
+    return (n && getDb().prepare("SELECT * FROM stock_stat WHERE nomor=?").get(n)) || { nomor: n, realized: 0, trades: 0, wins: 0, losses: 0 };
   },
   async csgoBuy(nomor, cards, cost) {
     const u = await this.getOrCreate(nomor);
