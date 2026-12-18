@@ -1,4 +1,6 @@
+const fs = require("node:fs");
 const API = require("./lib/stockApi");
+const { resolveAvatarUrl } = require("./lib/user-status");
 const cards = require("./lib/stockCards");
 
 const PAGE_SIZE = 10;
@@ -17,6 +19,19 @@ const parseNum = (s) => {
   return Number.isFinite(v) ? v : NaN;
 };
 const floorQty = (q) => Math.floor(q * 1e8 + 1e-6) / 1e8;
+
+/** Foto profil user (custom /setav, atau foto WhatsApp) sebagai Buffer; null bila tidak ada. */
+async function fetchAvatarBuf(api, user, event) {
+  try {
+    const url = await resolveAvatarUrl(api, user, { platform: event?.platform });
+    if (!url) return null;
+    if (String(url).startsWith("file://")) return fs.readFileSync(String(url).slice(7));
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    const b = Buffer.from(await r.arrayBuffer());
+    return b.length && b.length < 6e6 ? b : null;
+  } catch { return null; }
+}
 
 async function live(symbol, range = "1d") {
   const d = await API.getData(symbol, range);
@@ -44,11 +59,17 @@ module.exports = {
     const sendCard = async (build, caption, fallbackText) => {
       let image;
       try {
-        image = await build(2);
+        image = await build(3);
         return await bot.reply(caption ? { image, caption } : { image });
       } catch (e) {
         if (!/upload|media|timeout|ECONN|socket/i.test(String(e?.message || e))) throw e;
         console.warn(`[stock] kirim gambar gagal (${e.message}); ulang ukuran lebih kecil`);
+      }
+      try {
+        image = await build(2);
+        return await bot.reply(caption ? { image, caption } : { image });
+      } catch (e) {
+        if (!/upload|media|timeout|ECONN|socket/i.test(String(e?.message || e))) throw e;
       }
       try {
         image = await build(1);
@@ -169,14 +190,15 @@ module.exports = {
       rows.sort((a, b) => b.value - a.value);
       const invested = rows.reduce((a, r) => a + r.cost, 0), value = rows.reduce((a, r) => a + r.value, 0), pl = value - invested;
       const text = [
-        `*Portofolio ${me.name || ""}*`.trim(),
+        `*Portofolio ${me.nama || ""}*`.trim(),
         `Nilai aset: *${money(value)}*`,
         `Modal: *${money(invested)}*`,
         `${pl >= 0 ? "Profit" : "Loss"}: *${signed(pl)}* (${pct(invested > 0 ? (pl / invested) * 100 : 0)})`,
         `Saldo: *${money(me.money || 0)}*`,
         stale ? `Catatan: ${stale} harga tidak terbaca, dihitung dari modal.` : "",
       ].filter(Boolean).join("\n");
-      const data = { user: { name: me.name, level: me.level, money: me.money }, rows, stat };
+      const avatarBuf = await fetchAvatarBuf(rawBot, me, event);
+      const data = { user: { name: me.nama && !/^unknown$/i.test(me.nama) ? me.nama : "Trader", level: me.level, money: me.money }, rows, stat, avatarBuf };
       return sendCard((sc) => cards.renderPortfolio(data, sc), text, text);
     }
 
