@@ -12,6 +12,9 @@ const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const fmt = (n) => parseFloat(Number(n).toFixed(2)).toString();
 const money = (n) => `$${r2(n).toFixed(2)}`;
 
+// Hitung mundur langsung: pesan soal diedit tiap TICK_MS (WhatsApp saja). Atur MATHR_TICK_MS=0 untuk mematikan.
+const TICK_MS = process.env.MATHR_TICK_MS != null && process.env.MATHR_TICK_MS !== "" ? Number(process.env.MATHR_TICK_MS) : 5000;
+
 const left = (s) => (Math.max(0, s.deadline - Date.now()) / 1000).toFixed(2);
 const prompt = (s) => [
   "*Mathr Gameplay*",
@@ -23,7 +26,43 @@ const prompt = (s) => [
   `Waktu Tersisa ${left(s)}s`,
 ].join("\n");
 
+/** Teks lengkap pesan soal (waktu dihitung saat dipanggil). */
+const compose = (s) => [s.head, prompt(s), s.tail].filter(Boolean).join("\n\n");
+
+function stopTick(s) {
+  if (s.tick) clearInterval(s.tick);
+  s.tick = null;
+  s.key = null;
+}
+
+/** Kirim pesan soal lalu mulai mengedit waktunya tiap beberapa detik. via: "reply" (balas pesan user) atau "send" (ke chatJid). */
+async function post(s, api, via, head = "", tail = "") {
+  stopTick(s);
+  s.head = head;
+  s.tail = tail;
+  const q = s.q;
+  const text = compose(s);
+  const res = via === "reply" ? await api.reply(text) : await api.sendMessage(text, s.chatJid);
+  if (TICK_MS > 0 && res?.key && api.platform !== "facebook") {
+    const key = res.key;
+    const to = key.remoteJid || s.chatJid;
+    s.key = key;
+    s.tick = setInterval(async () => {
+      try {
+        if (sessions.get(s.nomor) !== s || s.q !== q || s.key !== key || s.deadline - Date.now() < TICK_MS / 2) return stopTick(s);
+        await api.sendMessage({ text: compose(s), edit: key }, to);
+      } catch (e) {
+        console.warn(`[mathr] edit waktu gagal: ${e.message}`);
+        stopTick(s);
+      }
+    }, TICK_MS);
+    s.tick.unref?.();
+  }
+  return res;
+}
+
 function nextQuestion(s, usersData) {
+  stopTick(s);
   s.q = makeQuestion(s.level, s.q?.text);
   s.deadline = Date.now() + QUESTION_MS;
   arm(s, usersData);
@@ -31,6 +70,7 @@ function nextQuestion(s, usersData) {
 
 async function finish(s, usersData, reason) {
   clearTimeout(s.timer);
+  stopTick(s);
   sessions.delete(s.nomor);
   const reward = r2(RATE * s.total);
   if (reward > 0) await usersData.addMoney(s.nomor, reward);
@@ -48,13 +88,16 @@ async function finish(s, usersData, reason) {
   return text;
 }
 
-/** Salah (atau waktu habis): tidak mengurangi point, langsung ganti soal. Mengembalikan teks balasan. */
-async function missed(s, usersData, head) {
+/** Salah (atau waktu habis): tidak mengurangi point, langsung ganti soal. Mengirim pesan hasil + soal baru (atau penutup bila sudah 5 salah). */
+async function missed(s, usersData, head, api, via) {
   const old = s.q;
   s.wrong += 1;
-  if (s.wrong >= MAX_WRONG) return finish(s, usersData, `${head} Jawaban: *${old.answer}*\nSalah ${MAX_WRONG}/${MAX_WRONG}.`);
+  if (s.wrong >= MAX_WRONG) {
+    const text = await finish(s, usersData, `${head} Jawaban: *${old.answer}*\nSalah ${MAX_WRONG}/${MAX_WRONG}.`);
+    return via === "reply" ? api.reply(text) : api.sendMessage(text, s.chatJid);
+  }
   nextQuestion(s, usersData);
-  return `${head} Jawaban: *${old.answer}*\n\n${prompt(s)}`;
+  return post(s, api, via, `${head} Jawaban: *${old.answer}*`);
 }
 
 function arm(s, usersData) {
@@ -65,8 +108,7 @@ function arm(s, usersData) {
       if (sessions.get(s.nomor) !== s || s.q !== q) return;
       const u = await usersData.get(s.nomor);
       if (u?.task !== TASK) { sessions.delete(s.nomor); return; }
-      const text = await missed(s, usersData, "*Waktu habis.*");
-      await s.api.sendMessage(text, s.chatJid).catch(() => {});
+      await missed(s, usersData, "*Waktu habis.*", s.api, "send");
     } catch (e) { console.warn(`[mathr] timeout gagal: ${e.message}`); }
   }, QUESTION_MS + 50);
   s.timer.unref?.();
@@ -96,16 +138,16 @@ module.exports = {
     s.chatJid = event.chatJid;
     const guess = Number(String(text).trim().replace(",", "."));
     if (!Number.isFinite(guess)) return false;
-    if (Date.now() > s.deadline) { await api.reply(await missed(s, usersData, "*Waktu habis.*")); return true; }
+    if (Date.now() > s.deadline) { await missed(s, usersData, "*Waktu habis.*", api, "reply"); return true; }
     if (Math.abs(guess - s.q.answer) < 1e-9) {
       const gain = LEVELS[s.level].point;
       s.total = r2(s.total + gain);
       s.correct += 1;
       nextQuestion(s, usersData);
-      await api.reply(`*Benar* +${fmt(gain)} point\n\n${prompt(s)}`);
+      await post(s, api, "reply", `*Benar* +${fmt(gain)} point`);
       return true;
     }
-    await api.reply(await missed(s, usersData, "*Salah.*"));
+    await missed(s, usersData, "*Salah.*", api, "reply");
     return true;
   },
   async onStart({ api, args, event, usersData, prefix }) {
@@ -145,12 +187,13 @@ module.exports = {
     nextQuestion(s, usersData);
     sessions.set(nomor, s);
     await usersData.setTask(nomor, TASK);
-    const rules = `${prompt(s)}\n\nBalas dengan angka jawabannya. Waktu tiap soal 60 detik. Salah atau waktu habis: soal diganti, point tidak berkurang. Maksimal salah ${MAX_WRONG}.`;
-    if (!event.isGroup) return api.reply(rules);
+    const rules = `Balas dengan angka jawabannya. Waktu tiap soal 60 detik. Salah atau waktu habis: soal diganti, point tidak berkurang. Maksimal salah ${MAX_WRONG}.`;
+    if (!event.isGroup) { await post(s, api, "reply", "", rules); return; }
     try {
-      await api.sendMessage(rules, dmJid);
+      await post(s, api, "send", "", rules);
     } catch (e) {
       clearTimeout(s.timer);
+      stopTick(s);
       sessions.delete(nomor);
       await usersData.clearTask(nomor);
       return api.reply("Gagal mengirim soal ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.");
