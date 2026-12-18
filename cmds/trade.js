@@ -1,5 +1,6 @@
 const TASK = "Trade";
 const TTL = 10 * 60 * 1000;
+const ADMIN_FEE = 2.5; // biaya admin per pihak, ditambah pajak masing-masing
 const offers = new Map(); // nomor -> { to, toID, type, cardId, name, star, chatJid, confirmed, at }
 const TYPES = { arkn: "arkn", ak: "arkn", arknights: "arkn", gi: "gi", genshin: "gi", ba: "ba", bluearchive: "ba", gfl: "gfl", girlsfrontline: "gfl", gbf: "gbf", granblue: "gbf", granbluefantasy: "gbf", csgo: "csgo", cs: "csgo", cs2: "csgo", skin: "csgo" };
 const LABEL = { arkn: "Arknights", gi: "Genshin Impact", ba: "Blue Archive", gfl: "Girls Frontline", gbf: "Granblue Fantasy", csgo: "CS:GO" };
@@ -13,7 +14,7 @@ module.exports = {
     cooldown: 2,
     description: "Tukar item gacha (arkn / gi) dengan user lain, wajib konfirmasi kedua pihak",
     usage: "trade <ID user> <arkn|gi|ba|gfl|gbf|csgo> <ID item> | trade confirm | trade cancel",
-    category: "Game",
+    category: "User",
     price: 0,
     role: 0,
     task: TASK,
@@ -36,6 +37,7 @@ module.exports = {
         `*${p} cancel* batalkan trade`,
         `Contoh: ${p} 2 arkn 44S0`,
         "Kedua user harus saling mengirim penawaran ke ID masing-masing, lalu keduanya mengetik confirm. Item terkunci tidak bisa ditukar.",
+        `Biaya admin ${ADMIN_FEE}$ per pihak ditambah pajak masing-masing, dipotong saat trade berhasil.`,
       ].join("\n"));
       const other = fresh(offers.get(o.to)) && offers.get(o.to).to === me ? offers.get(o.to) : null;
       return api.reply([
@@ -64,26 +66,35 @@ module.exports = {
       if (!fresh(other) || other.to !== me || otherUser?.task !== TASK) {
         return api.reply(`Belum bisa konfirmasi: #${o.toID} belum mengirim penawaran balasan ke Anda (atau sudah membatalkan). Minta dia mengetik ${p} ${user?.userID ?? "<ID Anda>"} <arkn|gi|ba|gfl|gbf|csgo> <ID item>`);
       }
+      const { chargeFor, chargeText } = await import("../core/tax.js");
+      const meU = await usersData.get(me);
+      const feeMe = chargeFor(ADMIN_FEE, meU?.money ?? 0);
       o.confirmed = true;
       if (!other.confirmed) {
         tell(other, `User yang bertrade dengan Anda sudah konfirmasi.\nAnda menerima: ${itemText(o)}\nAnda memberi: ${itemText(other)}\nKetik ${p} confirm untuk menyelesaikan.`);
-        return api.reply(`Konfirmasi tercatat.\n*Anda memberi:* ${itemText(o)}\n*Anda menerima:* ${itemText(other)}\nMenunggu #${o.toID} mengetik ${p} confirm.`);
+        return api.reply(`Konfirmasi tercatat.\n*Anda memberi:* ${itemText(o)}\n*Anda menerima:* ${itemText(other)}\n*Biaya admin Anda:* ${chargeText(feeMe)}\nMenunggu #${o.toID} mengetik ${p} confirm.`);
       }
+      const feeOt = chargeFor(ADMIN_FEE, otherUser?.money ?? 0);
       try {
-        await usersData.tradeSwap({ nomor: me, type: o.type, cardId: o.cardId }, { nomor: o.to, type: other.type, cardId: other.cardId });
+        await usersData.tradeSwap({ nomor: me, type: o.type, cardId: o.cardId }, { nomor: o.to, type: other.type, cardId: other.cardId }, { a: feeMe.total, b: feeOt.total });
       } catch (e) {
-        if (!["NOT_OWNED", "LOCKED", "BAD_TYPE"].includes(e.code)) throw e;
+        if (!["NOT_OWNED", "LOCKED", "BAD_TYPE", "INSUFFICIENT_FUNDS"].includes(e.code)) throw e;
+        await release(me); await release(o.to);
+        if (e.code === "INSUFFICIENT_FUNDS") {
+          const msg = `Trade gagal: saldo ${e.nomor === me ? "Anda" : `#${o.toID}`} tidak cukup untuk biaya admin. Trade dibatalkan.`;
+          tell(other, msg);
+          return api.reply(msg);
+        }
         const why = e.code === "LOCKED" ? "sedang terkunci" : "tidak lagi dimiliki";
         const who = e.nomor === me ? "Item Anda" : `Item #${o.toID}`;
-        await release(me); await release(o.to);
         const msg = `Trade gagal: ${who} ${why}. Trade dibatalkan.`;
         tell(other, msg);
         return api.reply(msg);
       }
       await release(me); await release(o.to);
-      const done = (give, get) => `*Trade berhasil*\n*Anda memberi:* ${itemText(give)}\n*Anda menerima:* ${itemText(get)}`;
-      tell(other, done(other, o));
-      return api.reply(done(o, other));
+      const done = (give, get, fee) => `*Trade berhasil*\n*Anda memberi:* ${itemText(give)}\n*Anda menerima:* ${itemText(get)}\n*Biaya admin:* ${chargeText(fee)}`;
+      tell(other, done(other, o, feeOt));
+      return api.reply(done(o, other, feeMe));
     }
 
     // trade <ID user> <jenis> <ID item>

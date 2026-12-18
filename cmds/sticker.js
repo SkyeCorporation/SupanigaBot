@@ -28,7 +28,7 @@ module.exports = {
  description: "Mengubah gambar, GIF, atau video pendek menjadi stiker WhatsApp",
  usage: "sticker [-crop] (kirim atau balas gambar, GIF, atau video)",
  category: "Media",
- price: 0,
+ price: 2,
  role: 0,
  },
  onStart: async function ({ api, event, args, prefix }) {

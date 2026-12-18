@@ -8,7 +8,7 @@ module.exports = {
     description: "Pasang achievement di kartu status",
     usage: "setach <ID|off>",
     category: "User",
-    price: 0,
+    price: 4,
     role: 0,
   },
   async onStart({ api, args, event, usersData, prefix }) {

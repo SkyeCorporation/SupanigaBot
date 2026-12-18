@@ -2,7 +2,10 @@ const { renderPull, renderGrid, money } = require("./lib/arknCards");
 
 const store = require("./lib/arknStore");
 
-const PULL_COST = Number(process.env.ARKN_PULL_COST) || 12;
+const PULL_COST = Number(process.env.ARKN_PULL_COST) || 12.8;
+// Cooldown per subcommand (detik), per user.
+const SUB_CD = { inv: 60, inventory: 60, bulk: 35 };
+const subCd = new Map();
 const MAX_BULK = 10;
 const PAGE_SIZE = 10;
 
@@ -44,7 +47,7 @@ module.exports = {
     cooldown: 5,
     description: "Gacha kartu Arknights: pull, bulk, inv, show, lock, unlock, sell, sellc, sells",
     usage: "arkn pull | bulk <1-10> | inv [hal] | show <ID> | lock <ID> | unlock <ID> | sell <ID> | sellc <ID, ID> | sells <bintang, bintang>",
-    category: "Game",
+    category: "Gacha",
     price: 0,
     role: 0,
   },
@@ -54,6 +57,12 @@ module.exports = {
     bot.reply = (m) => rawBot.reply(typeof m === "string" ? tidy(m) : m && m.caption ? { ...m, caption: tidy(m.caption) } : m);
     const nomor = event.senderNumber;
     const p = `${prefix}arkn`;
+    if (SUB_CD[sub]) {
+      const key = `${SUB_CD[sub] === 60 ? "inv" : sub}:${nomor}`;
+      const wait = (subCd.get(key) || 0) + SUB_CD[sub] * 1000 - Date.now();
+      if (wait > 0) return bot.reply(`Tunggu *${Math.ceil(wait / 1000)} detik* lagi untuk memakai *${p} ${sub}*.`);
+      subCd.set(key, Date.now());
+    }
     // Kirim kartu; kalau upload media ke WhatsApp gagal, ulangi dengan gambar lebih kecil (skala 1).
     const sendCard = async (build, caption, fallbackText) => {
       let image;

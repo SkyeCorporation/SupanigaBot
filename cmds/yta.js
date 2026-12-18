@@ -240,7 +240,7 @@ module.exports = {
  description: "Download audio YouTube",
  usage: "yta <judul | link>",
  category: "Media",
- price: 3,
+ price: 5,
  role: 0,
  task: "Pencarian YouTube Audio",
  },

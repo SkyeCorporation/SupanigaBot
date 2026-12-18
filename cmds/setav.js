@@ -74,7 +74,7 @@ module.exports = {
  description: "Atur foto profil kustom (ImgBB, permanen) untuk kartu status",
  usage: "setav [reset] — kirim/balas gambar",
  category: "User",
- price: 2,
+ price: 4,
  role: 0,
  task: "Set Avatar",
  },

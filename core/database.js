@@ -882,7 +882,7 @@ export const usersData = {
     return { user: await this.get(u.nomor), leveledUp };
   },
   /** Tukar dua item gacha antar dua user dalam satu transaksi. type: "arkn" | "gi". */
-  async tradeSwap(a, b) {
+  async tradeSwap(a, b, fees = {}) {
     const TBL = { arkn: "arkn_inv", gi: "gi_inv", ba: "ba_inv", gfl: "gfl_inv", gbf: "gbf_inv", csgo: "csgo_inv" };
     const database = getDb();
     const na = normalizeNumber(a.nomor), nb = normalizeNumber(b.nomor);
@@ -903,8 +903,15 @@ export const usersData = {
         ON CONFLICT(nomor, cardId) DO UPDATE SET qty = qty + 1, updatedAt=CURRENT_TIMESTAMP`).run(to, row.cardId, row.charId, row.name, row.star, row.type, row.price, row.image);
     };
     let out;
+    const pay = (nomor, fee) => {
+      const v = roundMoney(fee || 0);
+      if (v <= 0) return;
+      const r = database.prepare("UPDATE users SET money=ROUND(money - ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND ROUND(money, 2) >= ?").run(v, nomor, v);
+      if (!r.changes) throw Object.assign(new Error("Saldo tidak mencukupi."), { code: "INSUFFICIENT_FUNDS", nomor });
+    };
     database.transaction(() => {
       const ra = take(a, na), rb = take(b, nb);
+      pay(na, fees.a); pay(nb, fees.b);
       give(ra, na); give(rb, nb);
       receive(ra, nb); receive(rb, na);
       out = { a: ra.row, b: rb.row };

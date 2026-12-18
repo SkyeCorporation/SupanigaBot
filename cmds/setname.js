@@ -5,7 +5,7 @@ module.exports = {
  description: "Mengubah nama Anda di database bot",
  usage: "setname <nama>",
  category: "User",
- price: 0,
+ price: 4,
  role: 0,
  },
  onStart: async function ({ api, args, usersData, event, prefix }) {

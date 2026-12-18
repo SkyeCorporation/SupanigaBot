@@ -44,7 +44,7 @@ module.exports = {
     cooldown: 5,
     description: "Gacha kartu Granblue Fantasy: pull, bulk, inv, show, lock, unlock, sell, sellc, sells",
     usage: "gbf pull | bulk <1-10> | inv [hal] | show <ID> | lock <ID> | unlock <ID> | sell <ID> | sellc <ID, ID> | sells <bintang, bintang>",
-    category: "Game",
+    category: "Gacha",
     price: 0,
     role: 0,
   },

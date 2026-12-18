@@ -4,11 +4,11 @@ module.exports = {
  config: {
  name: "whois",
  aliases: [],
- cooldown: 10,
+ cooldown: 35,
  description: "Menampilkan kartu status user lain berdasarkan ID bot",
  usage: "whois <ID user | @tag | balas pesan>",
  category: "User",
- price: 0,
+ price: 5,
  role: 0,
  },
  onStart: async function ({ api, args, event, usersData, config, utils, prefix }) {

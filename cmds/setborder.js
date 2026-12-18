@@ -8,7 +8,7 @@ module.exports = {
     description: "Atur border kartu status",
     usage: "setborder <nama|auto>",
     category: "User",
-    price: 0,
+    price: 4,
     role: 0,
   },
   async onStart({ api, args, event, usersData, prefix }) {

@@ -4,7 +4,7 @@ module.exports = {
  config: {
  name: "status",
  aliases: ["profil"],
- cooldown: 10,
+ cooldown: 60,
  description: "Menampilkan kartu status Anda: foto profil, nama, ID, saldo, level, dan EXP",
  usage: "status",
  category: "User",
