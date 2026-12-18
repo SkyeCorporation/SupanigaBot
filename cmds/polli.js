@@ -26,7 +26,7 @@ module.exports = {
  description: "Generate gambar AI menggunakan Pollinations (gratis)",
  usage: "polli <prompt>\nContoh: polli a beautiful anime girl, detailed",
  category: "AI",
- price: 0,
+ price: 5,
  role: 0,
  },
 

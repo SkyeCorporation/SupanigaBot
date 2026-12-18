@@ -9,6 +9,7 @@ import { log } from "./logger.js";
 import { resolveNumber, numberToJid, normalizeNumber, maskNumber } from "./number.js";
 import { getRoleLevel, shouldRespond, hasPermission, ROLE_NAMES } from "./permissions.js";
 import { state, bus } from "./state.js";
+import { chargeFor, chargeText } from "./tax.js";
 import { EXP_PER_COMMAND, EXP_PER_MESSAGE, MESSAGE_EXP_COOLDOWN_MS, randomMessageMoney } from "./level.js";
 
 const cooldowns = new Map();
@@ -265,14 +266,16 @@ export async function handleMessage(sock, msg) {
 
   let charged = 0;
   if (cfg.price > 0) {
+    const before = await usersData.get(nomor);
+    const bill = chargeFor(cfg.price, before?.money ?? user.money ?? 0);
     try {
-      const updatedUser = await usersData.subtractMoney(nomor, cfg.price);
+      const updatedUser = await usersData.subtractMoney(nomor, bill.total);
       Object.assign(user, updatedUser);
-      charged = cfg.price;
+      charged = bill.total;
     } catch (error) {
       if (error.code !== "INSUFFICIENT_FUNDS") throw error;
       const current = await usersData.get(nomor);
-      await api.reply(` Saldo kamu kurang. Harga *${prefix}${cfg.name}*: ${cfg.price.toLocaleString("id-ID")} • Saldo: ${(current?.money ?? 0).toLocaleString("id-ID")}`);
+      await api.reply(` Saldo kamu kurang. Harga *${prefix}${cfg.name}*: ${chargeText(bill)} • Saldo: ${(current?.money ?? 0).toLocaleString("id-ID")}`);
       return;
     }
   }

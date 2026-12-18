@@ -94,7 +94,7 @@ module.exports = {
  description: "Mencari foto dari Pinterest dan menampilkannya dalam kolase bernomor",
  usage: "pin <kata kunci> [-halaman], lalu ketik nomor foto (contoh: 1 atau 1, 2, 3)",
  category: "Media",
- price: 0,
+ price: 5,
  role: 0,
  task: "Pencarian Pinterest",
  },

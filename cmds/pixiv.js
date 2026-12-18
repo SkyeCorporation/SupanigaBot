@@ -332,7 +332,7 @@ module.exports = {
  description: "Cari ilustrasi Pixiv, lalu pilih dengan ketik nomor",
  usage: "pixiv <kata kunci> [-halaman] [-populer] [-noai] [-r18] | pixiv <ID/link>",
  category: "Media",
- price: 0,
+ price: 5,
  role: 0,
  task: "Pencarian Pixiv",
  },

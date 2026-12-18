@@ -151,7 +151,7 @@ module.exports = {
  "imagen <prompt> [models:1-5]\n" +
  "1 flux-schnell · 2 lucid-origin · 3 phoenix · 4 sdxl-lightning · 5 sd-xl-base",
  category: "AI",
- price: 5.5,
+ price: 6,
  role: 0,
  task: "Generate Imagen",
  },

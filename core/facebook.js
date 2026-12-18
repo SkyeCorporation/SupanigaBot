@@ -14,6 +14,7 @@ import { log } from "./logger.js";
 import { maskNumber, normalizeNumber } from "./number.js";
 import { getRoleLevel, shouldRespond, hasPermission, ROLE_NAMES } from "./permissions.js";
 import { state, bus } from "./state.js";
+import { chargeFor, chargeText } from "./tax.js";
 import { EXP_PER_COMMAND, EXP_PER_MESSAGE, MESSAGE_EXP_COOLDOWN_MS, randomMessageMoney } from "./level.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -444,15 +445,17 @@ export async function handleFacebookMessage(api, event) {
 
     let charged = 0;
     if (cfg.price > 0) {
+      const before = await usersData.get(nomor);
+      const bill = chargeFor(cfg.price, before?.money ?? user.money ?? 0);
       try {
-        const updatedUser = await usersData.subtractMoney(nomor, cfg.price);
+        const updatedUser = await usersData.subtractMoney(nomor, bill.total);
         Object.assign(user, updatedUser);
-        charged = cfg.price;
+        charged = bill.total;
       } catch (error) {
         if (error.code !== "INSUFFICIENT_FUNDS") throw error;
         const current = await usersData.get(nomor);
         await botApi.reply(
-          ` Saldo kamu kurang. Harga *${prefix}${cfg.name}*: ${cfg.price.toLocaleString("id-ID")} • Saldo: ${(current?.money ?? 0).toLocaleString("id-ID")}`,
+          ` Saldo kamu kurang. Harga *${prefix}${cfg.name}*: ${chargeText(bill)} • Saldo: ${(current?.money ?? 0).toLocaleString("id-ID")}`,
         );
         return;
       }
