@@ -52,6 +52,8 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   if (!columns.has("equippedAch")) db.exec("ALTER TABLE users ADD COLUMN equippedAch TEXT");
   if (!columns.has("skCd")) db.exec("ALTER TABLE users ADD COLUMN skCd INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("gswCd")) db.exec("ALTER TABLE users ADD COLUMN gswCd INTEGER NOT NULL DEFAULT 0");
+  if (!columns.has("mrCd")) db.exec("ALTER TABLE users ADD COLUMN mrCd INTEGER NOT NULL DEFAULT 0");
+  if (!columns.has("gameGrp")) db.exec("ALTER TABLE users ADD COLUMN gameGrp TEXT");
   if (!columns.has("boost")) db.exec("ALTER TABLE users ADD COLUMN boost INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("cardBorder")) db.exec("ALTER TABLE users ADD COLUMN cardBorder TEXT");
   db.exec(`
@@ -945,6 +947,20 @@ export const usersData = {
   },
   async setSkCooldown(nomor, untilMs) {
     getDb().prepare("UPDATE users SET skCd=? WHERE nomor=?").run(Math.floor(untilMs) || 0, normalizeNumber(nomor));
+  },
+  /** Cooldown Math Random (ms epoch). */
+  async mrCooldown(nomor) {
+    return Number(getDb().prepare("SELECT mrCd FROM users WHERE nomor=?").get(normalizeNumber(nomor))?.mrCd) || 0;
+  },
+  async setMrCooldown(nomor, untilMs) {
+    getDb().prepare("UPDATE users SET mrCd=? WHERE nomor=?").run(Math.floor(untilMs) || 0, normalizeNumber(nomor));
+  },
+  /** Grup terakhir tempat user memakai game kata/matematika (tujuan hasil akhir). */
+  async gameGroup(nomor) {
+    return getDb().prepare("SELECT gameGrp FROM users WHERE nomor=?").get(normalizeNumber(nomor))?.gameGrp || null;
+  },
+  async setGameGroup(nomor, jid) {
+    getDb().prepare("UPDATE users SET gameGrp=? WHERE nomor=?").run(jid || null, normalizeNumber(nomor));
   },
   /** Atur flag boost user (true -> API gacha dipanggil dengan boost=true). */
   async setBoost(nomor, value) {

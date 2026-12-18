@@ -1,4 +1,5 @@
 const WORDS = require("./lib/gswWords"); // cadangan bila API kamus tidak bisa dihubungi
+const grp = require("./lib/gameGroup");
 
 const BASE = process.env.GSW_API_BASE || "https://supaniga-streams.lovable.app";
 const API = { id: "guestwordID", en: "guestwordEN" };
@@ -89,7 +90,7 @@ async function finish(s, usersData, reason) {
   if (reward > 0) await usersData.addMoney(s.nomor, reward);
   await usersData.setGswCooldown(s.nomor, Date.now() + COOLDOWN_MS);
   await usersData.clearTask(s.nomor);
-  return [
+  const text = [
     `*Guest Word ${LANG[s.lang]} selesai*`,
     reason,
     `*Benar:* ${s.correct} kata`,
@@ -97,6 +98,8 @@ async function finish(s, usersData, reason) {
     `*Reward:* ${money(RATE * s.total)} (${fmt(RATE)} x ${fmt(s.total)})`,
     "Main lagi setelah cooldown 15 menit.",
   ].join("\n");
+  await grp.announce(s.api, usersData, s.nomor, text);
+  return text;
 }
 
 function arm(s, usersData) {
@@ -167,6 +170,7 @@ module.exports = {
     const chatJid = event.isGroup ? dmJid : event.chatJid;
     const k = key(chatJid, nomor);
     const sub = String(args[0] || "").toLowerCase();
+    await grp.remember(usersData, event);
 
     if (sub === "stop") {
       const s = sessions.get(k);
