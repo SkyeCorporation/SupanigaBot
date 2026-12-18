@@ -45,7 +45,7 @@ module.exports = {
     cooldown: 4,
     description: "Trading saham dan crypto dengan harga live: buy, sell, pf, market, graph",
     usage: "stock buy <simbol> <jumlah> | sell <simbol> <jumlah|all> | pf | market [hal] | graph <simbol> [1h|1d|1w|1m|1y]",
-    category: "Game",
+    category: "Economy",
     price: 0,
     role: 0,
   },

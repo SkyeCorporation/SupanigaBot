@@ -121,7 +121,7 @@ module.exports = {
     cooldown: 0,
     description: "Soal matematika acak (chat pribadi) untuk menambah point. Level: easy, normal, hard, extreme, god",
     usage: "mathr <easy|normal|hard|extreme|god> | mathr stop",
-    category: "Game",
+    category: "Minigame",
     price: 0,
     role: 0,
   },

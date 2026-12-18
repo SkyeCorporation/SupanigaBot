@@ -32,7 +32,7 @@ module.exports = {
     cooldown: 3,
     description: "Tukar kode redeem dengan hadiah",
     usage: "redeem <kode>",
-    category: "User",
+    category: "Economy",
     price: 0,
     role: 0,
   },

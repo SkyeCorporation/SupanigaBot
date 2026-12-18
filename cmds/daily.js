@@ -20,7 +20,7 @@ module.exports = {
     cooldown: 3,
     description: "Klaim hadiah harian: Dollar atau Exp",
     usage: "daily",
-    category: "User",
+    category: "Economy",
     price: 0,
     role: 0,
     task: TASK,

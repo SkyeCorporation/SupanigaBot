@@ -123,7 +123,7 @@ module.exports = {
     cooldown: 0,
     description: "Tebak kata yang satu hurufnya disensor (chat pribadi). Bahasa: id / en",
     usage: "gsw <id|en> | gsw skip | gsw stop",
-    category: "Game",
+    category: "Minigame",
     price: 0,
     role: 0,
   },

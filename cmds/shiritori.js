@@ -101,7 +101,7 @@ module.exports = {
     cooldown: 0,
     description: "Sambung kata dengan bot (huruf akhir = huruf awal). Bahasa: id / en",
     usage: "shiritori <id|en> | shiritori stop",
-    category: "Game",
+    category: "Minigame",
     price: 0,
     role: 0,
   },

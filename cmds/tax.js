@@ -17,7 +17,7 @@ module.exports = {
     cooldown: 10,
     description: "Laporan pajak dan total aset: saldo, kartu gacha, saham",
     usage: "tax",
-    category: "User",
+    category: "Economy",
     price: 0,
     role: 0,
   },

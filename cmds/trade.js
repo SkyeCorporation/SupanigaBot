@@ -14,7 +14,7 @@ module.exports = {
     cooldown: 2,
     description: "Tukar item gacha (arkn / gi) dengan user lain, wajib konfirmasi kedua pihak",
     usage: "trade <ID user> <arkn|gi|ba|gfl|gbf|csgo> <ID item> | trade confirm | trade cancel",
-    category: "User",
+    category: "Economy",
     price: 0,
     role: 0,
     task: TASK,
