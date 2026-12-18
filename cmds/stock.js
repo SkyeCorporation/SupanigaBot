@@ -88,6 +88,7 @@ module.exports = {
         `*${p} pf* portofolio, untung dan rugi`,
         `*${p} market [halaman]* status dan daftar semua aset`,
         `*${p} graph <simbol> [1h|1d|1w|1m|1y]* grafik aset`,
+        `*${p} change candlestick* atau *${p} change graph* ganti tampilan grafik`,
         "Harga mengikuti pasar secara langsung.",
       ].join("\n"));
     const unavailable = (e) => bot.reply(`API pasar sedang tidak bisa dihubungi (${String(e?.message || e).slice(0, 80)}). Coba lagi sebentar lagi.`);
@@ -229,6 +230,17 @@ module.exports = {
       return sendCard((sc) => cards.renderMarket(items, meta, sc), text, text + "\n" + items.map((i) => `${i.symbol} ${i.price != null ? cards.fmtPrice(i.price) : "-"} ${cards.pct(i.changePct)}`).join("\n"));
     }
 
+    /* ---------- CHANGE (gaya grafik) ---------- */
+    if (["change", "ubah", "mode", "style", "ganti"].includes(sub)) {
+      const v = String(args[1] || "").toLowerCase();
+      const cur = (await usersData.stockStat(nomor)).style === "graph" ? "graph" : "candle";
+      if (!v) return bot.reply(`Tampilan grafik sekarang: *${cur === "graph" ? "graph (garis)" : "candlestick"}*\nGanti dengan *${p} change candlestick* atau *${p} change graph*`);
+      const next = /^(candle|candlestick|lilin|candles)$/.test(v) ? "candle" : /^(graph|grafik|line|garis|chart)$/.test(v) ? "graph" : null;
+      if (!next) return bot.reply(`Pilihan tidak dikenal. Gunakan *${p} change candlestick* atau *${p} change graph*`);
+      await usersData.stockSetStyle(nomor, next);
+      return bot.reply(`Tampilan grafik diganti ke *${next === "graph" ? "graph (garis)" : "candlestick"}*.\nCoba *${p} graph btc*`);
+    }
+
     /* ---------- GRAPH ---------- */
     if (["graph", "grafik", "chart", "g"].includes(sub)) {
       const sym = String(args[1] || "").toUpperCase();
@@ -238,12 +250,13 @@ module.exports = {
       let d;
       try { d = await live(sym, range); } catch (e) { return unavailable(e); }
       if (!d) return notFound(sym);
+      const style = (await usersData.stockStat(nomor)).style === "graph" ? "graph" : "candle";
       const text = [
         `*${d.symbol}*${d.name ? ` - ${d.name}` : ""}`,
         `Harga: *${cards.fmtPrice(d.price)}* (${pct(d.changePct)} / ${range})`,
         d.high != null && d.low != null ? `High ${cards.fmtPrice(d.high)} - Low ${cards.fmtPrice(d.low)}` : "",
       ].filter(Boolean).join("\n");
-      return sendCard((sc) => cards.renderGraph(d, range, API.RANGES, sc), text, text);
+      return sendCard((sc) => cards.renderGraph(d, range, API.RANGES, sc, style), text, text);
     }
 
     /* ---------- RAW (admin, bantu cek bentuk JSON API) ---------- */

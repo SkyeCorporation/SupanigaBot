@@ -159,6 +159,8 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   {
     const cols = new Set(db.prepare("PRAGMA table_info(arkn_inv)").all().map((c) => c.name));
     if (!cols.has("locked")) db.exec("ALTER TABLE arkn_inv ADD COLUMN locked INTEGER NOT NULL DEFAULT 0");
+    const scols = new Set(db.prepare("PRAGMA table_info(stock_stat)").all().map((c) => c.name));
+    if (!scols.has("style")) db.exec("ALTER TABLE stock_stat ADD COLUMN style TEXT NOT NULL DEFAULT 'candle'");
     const gcols = new Set(db.prepare("PRAGMA table_info(gi_inv)").all().map((c) => c.name));
     if (!gcols.has("locked")) db.exec("ALTER TABLE gi_inv ADD COLUMN locked INTEGER NOT NULL DEFAULT 0");
     for (const t of ["ba_inv", "gfl_inv", "gbf_inv", "csgo_inv"]) {
@@ -772,7 +774,14 @@ export const usersData = {
   },
   async stockStat(nomor) {
     const n = normalizeNumber(nomor);
-    return (n && getDb().prepare("SELECT * FROM stock_stat WHERE nomor=?").get(n)) || { nomor: n, realized: 0, trades: 0, wins: 0, losses: 0 };
+    return (n && getDb().prepare("SELECT * FROM stock_stat WHERE nomor=?").get(n)) || { nomor: n, realized: 0, trades: 0, wins: 0, losses: 0, style: "candle" };
+  },
+  /** Tampilan grafik pilihan user: "candle" (candlestick) atau "graph" (garis). */
+  async stockSetStyle(nomor, style) {
+    const n = normalizeNumber(nomor);
+    const st = style === "graph" ? "graph" : "candle";
+    getDb().prepare("INSERT INTO stock_stat (nomor, style) VALUES (?, ?) ON CONFLICT(nomor) DO UPDATE SET style=excluded.style").run(n, st);
+    return st;
   },
   async csgoBuy(nomor, cards, cost) {
     const u = await this.getOrCreate(nomor);

@@ -130,7 +130,19 @@ const spark = (id, vals, x, y, w, h, color) => {
 };
 
 /* ---------------- GRAFIK ---------------- */
-function buildGraph(d, range, ranges, scaleNote = "") {
+/** Susun candle dari deret titik bila API tidak menyediakan candle (maks 60 batang). */
+function synthCandles(pts) {
+  const v = (pts || []).filter((n) => Number.isFinite(n));
+  if (v.length < 4) return null;
+  const size = Math.max(1, Math.ceil(v.length / 60)), out = [];
+  for (let i = 0; i < v.length; i += size) {
+    const g = v.slice(Math.max(0, i - (i ? 1 : 0)), i + size);
+    out.push({ o: g[0], c: g[g.length - 1], h: Math.max(...g), l: Math.min(...g) });
+  }
+  return out.length >= 2 ? out : null;
+}
+
+function buildGraph(d, range, ranges, style = "candle", scaleNote = "") {
   const c = dir(d.changePct ?? d.change ?? 0);
   const cx = 44, cy = 250, cw = 1112, ch = 300;
   let chart = "";
@@ -143,7 +155,8 @@ function buildGraph(d, range, ranges, scaleNote = "") {
     return s;
   };
   const pw = cw - 90;
-  const candles = d.candles && d.candles.length >= 2 ? d.candles.slice(-80) : null;
+  const candles = style === "graph" ? null : (d.candles && d.candles.length >= 2 ? d.candles.slice(-80) : synthCandles(d.normalized ? [] : d.points));
+  if (style === "graph" && !(d.points && d.points.length >= 2) && d.candles && d.candles.length >= 2) d = { ...d, points: d.candles.map((k) => k.c) };
   if (candles) {
     const hi0 = Math.max(...candles.map((k) => k.h)), lo0 = Math.min(...candles.map((k) => k.l));
     const span = hi0 - lo0 || hi0 * 0.02 || 1, lo = lo0 - span * 0.08, hi = hi0 + span * 0.08;
@@ -172,7 +185,7 @@ function buildGraph(d, range, ranges, scaleNote = "") {
     return `${rect(x, 572, 262, 70, { r: 14 })}${rect(x + 14, 584, 4, 46, { r: 2, fill: col })}${lab(x + 32, 600, icon, label, col)}${T(x + 32, 629, val, { size: 24, weight: 700, fill: INK, font: FONTS.mono })}`;
   };
   const badge = d.symbol.replace(/\..*$/, "").slice(0, 4);
-  return svgWrap(`${base("g", "MARKET  /  GRAFIK", scaleNote)}
+  return svgWrap(`${base("g", "MARKET  /  GRAFIK", scaleNote || (style === "graph" ? "MODE GRAFIK" : "MODE CANDLESTICK"))}
 ${tabs}
 ${rect(44, 70, 92, 92, { r: 24, fill: c, op: 0.14, stroke: c })}${ic((d.type || "").match(/saham|stock/i) ? "bank" : "coin", 78, 80, 24, c, { sw: 1.8, op: 0.9 })}${T(90, 136, badge, { size: badge.length > 3 ? 20 : 24, weight: 800, fill: c, anchor: "middle", font: FONTS.display })}
 ${T(156, 98, clip(d.name || d.symbol, 560, 30), { size: 30, weight: 700, fill: INK })}
@@ -286,7 +299,7 @@ ${T(116, 108, `MARKET ${live ? "LIVE" : "OFFLINE"}`, { size: 22, weight: 700, fi
   return svgWrap(`${base("m", "MARKET  /  OVERVIEW", `HALAMAN ${meta.page}/${meta.pages}`)}${s}`);
 }
 
-const renderGraph = (d, range, ranges, maxScale = 3) => toImage(buildGraph(d, range, ranges), maxScale);
+const renderGraph = (d, range, ranges, maxScale = 3, style = "candle") => toImage(buildGraph(d, range, ranges, style), maxScale);
 const renderPortfolio = (data, maxScale = 3) => toImage(buildPortfolio(data), maxScale);
 const renderMarket = (items, meta, maxScale = 3) => toImage(buildMarket(items, meta), maxScale);
 
