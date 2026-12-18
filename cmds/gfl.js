@@ -2,7 +2,7 @@ const { renderPull, renderGrid, money } = require("./lib/gflCards");
 
 const store = require("./lib/gflStore");
 
-const PULL_COST = Number(process.env.GFL_PULL_COST) || 12;
+const PULL_COST = Number(process.env.GFL_PULL_COST) || 13.2;
 const MAX_BULK = 10;
 const PAGE_SIZE = 10;
 

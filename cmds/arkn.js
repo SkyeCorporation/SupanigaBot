@@ -2,7 +2,7 @@ const { renderPull, renderGrid, money } = require("./lib/arknCards");
 
 const store = require("./lib/arknStore");
 
-const PULL_COST = Number(process.env.ARKN_PULL_COST) || 12.8;
+const PULL_COST = Number(process.env.ARKN_PULL_COST) || 13.5;
 // Cooldown per subcommand (detik), per user.
 const SUB_CD = { inv: 60, inventory: 60, bulk: 35 };
 const subCd = new Map();

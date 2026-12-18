@@ -2,7 +2,7 @@ const { renderPull, renderGrid, money } = require("./lib/gbfCards");
 
 const store = require("./lib/gbfStore");
 
-const PULL_COST = Number(process.env.GBF_PULL_COST) || 12;
+const PULL_COST = Number(process.env.GBF_PULL_COST) || 12.5;
 const MAX_BULK = 10;
 const PAGE_SIZE = 10;
 

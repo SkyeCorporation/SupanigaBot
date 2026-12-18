@@ -2,7 +2,7 @@ const { renderPull, renderGrid, money } = require("./lib/csgoCards");
 
 const store = require("./lib/csgoStore");
 
-const PULL_COST = Number(process.env.CSGO_PULL_COST) || 12;
+const PULL_COST = Number(process.env.CSGO_PULL_COST) || 12.8;
 const MAX_BULK = 10;
 const PAGE_SIZE = 10;
 const TIER_NAMES = { 1: "Consumer Grade", 2: "Industrial Grade", 3: "Mil-Spec", 4: "Restricted", 5: "Classified", 6: "Covert", 7: "Extraordinary", 8: "Contraband" };

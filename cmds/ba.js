@@ -2,7 +2,7 @@ const { renderPull, renderGrid, money } = require("./lib/baCards");
 
 const store = require("./lib/baStore");
 
-const PULL_COST = Number(process.env.BA_PULL_COST) || 12;
+const PULL_COST = Number(process.env.BA_PULL_COST) || 12.5;
 const MAX_BULK = 10;
 const PAGE_SIZE = 10;
 
