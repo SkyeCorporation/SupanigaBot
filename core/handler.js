@@ -255,7 +255,7 @@ export async function handleMessage(sock, msg) {
   }
 
   const cdKey = `${cfg.name}:${nomor}`;
-  if (roleLevel < 3 && cfg.cooldown > 0) {
+  if (roleLevel < 2 && cfg.cooldown > 0) {
     const last = cooldowns.get(cdKey) || 0;
     const left = last + cfg.cooldown * 1000 - Date.now();
     if (left > 0) {

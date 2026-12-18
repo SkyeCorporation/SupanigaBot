@@ -66,7 +66,7 @@ async function finish(s, usersData, reason) {
   sessions.delete(s.nomor);
   const reward = r2(RATE * s.total);
   if (reward > 0) await usersData.addMoney(s.nomor, reward);
-  await usersData.setSkCooldown(s.nomor, Date.now() + COOLDOWN_MS);
+  if (!s.exempt) await usersData.setSkCooldown(s.nomor, Date.now() + COOLDOWN_MS);
   await usersData.clearTask(s.nomor);
   const text = [
     `*Shiritori ${LANG[s.lang]} selesai*`,
@@ -151,7 +151,7 @@ module.exports = {
     arm(s, usersData);
     return api.reply(`*Benar* +${fmt(POINT)} point\n\n${prompt(s)}`);
   },
-  async onStart({ api, args, event, usersData, prefix }) {
+  async onStart({ api, args, event, usersData, prefix, role }) {
     const nomor = event.senderNumber;
     const sub = String(args[0] || "").toLowerCase();
     await grp.remember(usersData, event);
@@ -169,7 +169,7 @@ module.exports = {
       if (event.isGroup) return api.reply("Permainan masih berjalan, lanjutkan di DM bot.");
       return api.reply(`Permainan masih berjalan.\n\n${prompt(sessions.get(nomor))}\n\nKetik ${prefix}shiritori stop untuk berhenti dan mengambil reward.`);
     }
-    const left = (await usersData.skCooldown(nomor)) - Date.now();
+    const left = (role >= 2 ? 0 : await usersData.skCooldown(nomor)) - Date.now();
     if (left > 0) {
       if (user?.task === TASK) await usersData.clearTask(nomor);
       return api.reply(`Cooldown Shiritori: tunggu ${Math.ceil(left / 60000)} menit lagi.`);
@@ -177,7 +177,7 @@ module.exports = {
 
     const dmJid = `${nomor}@s.whatsapp.net`;
     const botWord = await startWord(sub);
-    const s = { nomor, chatJid: event.isGroup ? dmJid : event.chatJid, api, lang: sub, wrong: 0, correct: 0, total: 0, botWord, used: new Set([botWord]) };
+    const s = { exempt: role >= 2, nomor, chatJid: event.isGroup ? dmJid : event.chatJid, api, lang: sub, wrong: 0, correct: 0, total: 0, botWord, used: new Set([botWord]) };
     sessions.set(nomor, s);
     await usersData.setTask(nomor, TASK);
     arm(s, usersData);

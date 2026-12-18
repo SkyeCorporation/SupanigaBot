@@ -57,7 +57,7 @@ module.exports = {
     bot.reply = (m) => rawBot.reply(typeof m === "string" ? tidy(m) : m && m.caption ? { ...m, caption: tidy(m.caption) } : m);
     const nomor = event.senderNumber;
     const p = `${prefix}arkn`;
-    if (SUB_CD[sub]) {
+    if (SUB_CD[sub] && !(role >= 2)) { // admin dan moderator bebas cooldown
       const key = `${SUB_CD[sub] === 60 ? "inv" : sub}:${nomor}`;
       const wait = (subCd.get(key) || 0) + SUB_CD[sub] * 1000 - Date.now();
       if (wait > 0) return bot.reply(`Tunggu *${Math.ceil(wait / 1000)} detik* lagi untuk memakai *${p} ${sub}*.`);

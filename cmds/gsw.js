@@ -88,7 +88,7 @@ async function finish(s, usersData, reason) {
   sessions.delete(s.k);
   const reward = r2(RATE * s.total);
   if (reward > 0) await usersData.addMoney(s.nomor, reward);
-  await usersData.setGswCooldown(s.nomor, Date.now() + COOLDOWN_MS);
+  if (!s.exempt) await usersData.setGswCooldown(s.nomor, Date.now() + COOLDOWN_MS);
   await usersData.clearTask(s.nomor);
   const text = [
     `*Guest Word ${LANG[s.lang]} selesai*`,
@@ -164,7 +164,7 @@ module.exports = {
     await api.reply(`*Salah*\n\n${prompt(s)}`);
     return true;
   },
-  async onStart({ api, args, event, usersData, prefix }) {
+  async onStart({ api, args, event, usersData, prefix, role }) {
     const nomor = event.senderNumber;
     const dmJid = `${nomor}@s.whatsapp.net`;
     const chatJid = event.isGroup ? dmJid : event.chatJid;
@@ -189,13 +189,13 @@ module.exports = {
     const user = await usersData.get(nomor);
     if (user?.task && user.task !== TASK) return api.reply(`Kamu masih dalam task: *${user.task}*.\nKetik ${prefix}cancel untuk membatalkan.`);
     if (sessions.has(k)) return api.reply(`Permainan masih berjalan.\n\n${prompt(sessions.get(k))}\n\nKetik ${prefix}gsw stop untuk berhenti dan mengambil reward.`);
-    const left = (await usersData.gswCooldown(nomor)) - Date.now();
+    const left = (role >= 2 ? 0 : await usersData.gswCooldown(nomor)) - Date.now();
     if (left > 0) {
       if (user?.task === TASK) await usersData.clearTask(nomor);
       return api.reply(`Cooldown Guest Word: tunggu ${Math.ceil(left / 60000)} menit lagi.`);
     }
 
-    const s = { k, nomor, chatJid, api, lang: sub, wrong: 0, qWrong: 0, skips: 0, total: 0, correct: 0, ...(await newWord(sub)) };
+    const s = { exempt: role >= 2, k, nomor, chatJid, api, lang: sub, wrong: 0, qWrong: 0, skips: 0, total: 0, correct: 0, ...(await newWord(sub)) };
     sessions.set(k, s);
     await usersData.setTask(nomor, TASK);
     arm(s, usersData);

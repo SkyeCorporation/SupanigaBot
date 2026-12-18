@@ -170,7 +170,7 @@ module.exports = {
  "models:5 sd-xl-base",
  "",
  `Contoh: ${prefix}imagen kucing bersayap models:1`,
- `Harga: 5,5 · Cooldown 35 dtk (admin bebas cooldown, tetap 1 task)`,
+ `Harga: 6 + pajak · Cooldown 35 dtk (admin dan moderator bebas cooldown, tetap 1 task)`,
  `Batalkan antrean: ${prefix}cancel`,
  ].join("\n"),
  );
