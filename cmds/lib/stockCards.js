@@ -97,7 +97,7 @@ const rect = (x, y, w, h, o = {}) => `<rect x="${x}" y="${y}" width="${w}" heigh
 const pill = (x, y, w, h, text, color, o = {}) =>
   `${rect(x, y, w, h, { r: h / 2, fill: color, op: 0.16, stroke: color, sw: 1 })}${T(x + w / 2, y + h / 2 + (o.size || 15) * 0.35, text, { size: o.size || 15, weight: 700, fill: color, anchor: "middle", font: FONTS.ui })}`;
 
-function base(id, title, sub, extra = "") {
+function base(id, title, sub, extra = "", W = 1200, H = 675) {
   return `<defs>
   <linearGradient id="bg${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1320"/><stop offset="1" stop-color="${BG}"/></linearGradient>
   <radialGradient id="gl${id}" cx="0.85" cy="0" r="0.9"><stop offset="0" stop-color="${GOLD}" stop-opacity="0.13"/><stop offset="1" stop-color="${GOLD}" stop-opacity="0"/></radialGradient>
@@ -108,7 +108,7 @@ ${rect(14, 14, W - 28, H - 28, { r: 22, fill: "none", stroke: EDGE })}
 ${ic("chart", 44, 36, 22, GOLD, { sw: 2 })}${T(76, 53, title, { size: 15, weight: 700, fill: GOLD, font: FONTS.display, ls: 3 })}
 ${sub ? T(W - 44, 52, sub, { size: 14, weight: 600, fill: MUTE, anchor: "end", ls: 1.5 }) : ""}`;
 }
-const svgWrap = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${inner}</svg>`;
+const svgWrap = (inner, W = 1200, H = 675) => `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${inner}</svg>`;
 
 /** Jalur garis dari deret nilai pada kotak (x,y,w,h). Mengembalikan {line, area, pts, min, max}. */
 function plot(vals, x, y, w, h, pad = 0.08) {
@@ -222,47 +222,49 @@ function buildPortfolio({ user, rows, stat, avatarBuf }) {
   if (cash > 0) parts.push({ v: cash, c: "#3a4658", s: "CASH" });
   const avatar = avatarCircle("avp", avatarBuf, 224, 156, 57);
   const winRate = stat.trades ? Math.round((stat.wins / stat.trades) * 100) : 0;
+  // kanvas portofolio lebih lebar dan tinggi
+  const PW = 1280, PH = 780, EX = PH - 675, WX = PW - 1200;
   // kartu profil (kiri)
-  const left = `${rect(44, 80, 360, 551, { r: 20 })}
+  const left = `${rect(44, 80, 360, 551 + EX, { r: 20 })}
 ${rect(44, 80, 360, 6, { r: 3, fill: GOLD })}
 <circle cx="224" cy="156" r="66" fill="${GOLD}" fill-opacity="0.12"/><circle cx="224" cy="156" r="60" fill="#0b1320" stroke="${GOLD}" stroke-width="3"/>${avatar || `${ic("user", 198, 130, 52, GOLD, { sw: 1.6 })}`}<circle cx="224" cy="156" r="60" fill="none" stroke="${GOLD}" stroke-width="3"/>${rect(186, 202, 76, 22, { r: 11, fill: GOLD })}${T(224, 218, `LV ${user.level ?? 1}`, { size: 13, weight: 800, fill: "#1a1203", anchor: "middle", ls: 1 })}
 ${T(224, 254, clip(user.name || "Trader", 320, 26), { size: 26, weight: 700, fill: INK, anchor: "middle" })}
 ${ic("shield", 150, 262, 16, MUTE)}${T(172, 275, "VERIFIED TRADER", { size: 12, weight: 600, fill: MUTE, ls: 2 })}
-<path d="M70 292H378" stroke="${EDGE}"/>
+<path d="M70 292H378" stroke="${EDGE}"/><g transform="translate(0 ${Math.round(EX * 0.4)})">
 ${lab(70, 322, "wallet", "TOTAL EQUITY")}${T(70, 358, money(equity), { size: 34, weight: 700, fill: INK, font: FONTS.mono })}
 ${lab(70, 392, "up", "UNREALIZED P/L")}${T(70, 424, signed(unreal), { size: 26, weight: 700, fill: c, font: FONTS.mono })}${pill(300, 402, 78, 30, pct(unrealPct), c, { size: 14 })}
 ${lab(70, 458, "trophy", "REALIZED P/L")}${T(70, 488, signed(stat.realized || 0), { size: 22, weight: 700, fill: dir(stat.realized || 0), font: FONTS.mono })}
-<path d="M70 508H378" stroke="${EDGE}"/>
+</g><g transform="translate(0 ${EX})"><path d="M70 508H378" stroke="${EDGE}"/>
 ${lab(70, 540, "coin", "CASH")}${T(70, 566, money(cash), { size: 20, weight: 700, fill: INK, font: FONTS.mono })}
 ${lab(218, 540, "pie", "INVESTED")}${T(218, 566, money(invested), { size: 20, weight: 700, fill: INK, font: FONTS.mono })}
 ${lab(70, 598, "swap", "TRADES")}${T(70, 620, `${stat.trades || 0}`, { size: 18, weight: 700, fill: INK, font: FONTS.mono })}
-${lab(218, 598, "pulse", "WIN RATE")}${T(218, 620, `${winRate}% (${stat.wins || 0}W ${stat.losses || 0}L)`, { size: 18, weight: 700, fill: INK, font: FONTS.mono })}`;
+${lab(218, 598, "pulse", "WIN RATE")}${T(218, 620, `${winRate}% (${stat.wins || 0}W ${stat.losses || 0}L)`, { size: 18, weight: 700, fill: INK, font: FONTS.mono })}</g>`;
   // tabel + donut (kanan)
-  const tx = 428, tw = 728;
-  let right = `${rect(tx, 80, tw, 551, { r: 20 })}${ic("list", tx + 26, 98, 20, GOLD, { sw: 2 })}${T(tx + 56, 116, "HOLDINGS", { size: 14, weight: 700, fill: INK, ls: 2 })}${ic("pie", tx + tw - 44, 98, 20, MUTE)}`;
+  const tx = 428, tw = 728 + WX;
+  let right = `${rect(tx, 80, tw, 551 + EX, { r: 20 })}${ic("list", tx + 26, 98, 20, GOLD, { sw: 2 })}${T(tx + 56, 116, "HOLDINGS", { size: 14, weight: 700, fill: INK, ls: 2 })}${ic("pie", tx + tw - 44, 98, 20, MUTE)}`;
   if (!rows.length) {
-    right += `${donut(tx + tw / 2, 330, 90, 60, parts)}${T(tx + tw / 2, 460, "Belum ada posisi", { size: 24, weight: 700, fill: INK, anchor: "middle" })}${T(tx + tw / 2, 492, "Mulai dengan: stock buy btc 0.01", { size: 16, fill: MUTE, anchor: "middle", font: FONTS.mono })}`;
+    right += `${donut(tx + tw / 2, 330 + EX / 2, 90, 60, parts)}${T(tx + tw / 2, 460 + EX / 2, "Belum ada posisi", { size: 24, weight: 700, fill: INK, anchor: "middle" })}${T(tx + tw / 2, 492 + EX / 2, "Mulai dengan: stock buy btc 0.01", { size: 16, fill: MUTE, anchor: "middle", font: FONTS.mono })}`;
   } else {
-    const cols = [tx + 26, tx + 190, tx + 330, tx + 468, tx + 704];
+    const cols = [tx + 26, tx + 210, tx + 380, tx + 560, tx + tw - 24];
     const heads = ["ASSET", "QTY", "AVG", "VALUE", "P/L"];
     right += heads.map((h, i) => T(cols[i], 150, h, { size: 12, weight: 600, fill: MUTE, ls: 2, anchor: i === 4 ? "end" : undefined })).join("") + `<path d="M${tx + 26} 160H${tx + tw - 24}" stroke="${EDGE}"/>`;
-    const shown = [...rows].sort((a, b) => b.value - a.value).slice(0, 7);
+    const shown = [...rows].sort((a, b) => b.value - a.value).slice(0, 8);
     shown.forEach((r, i) => {
-      const y = 196 + i * 44, col = dir(r.pl), pc = PALETTE[Math.min(i, 7)];
+      const y = 200 + i * 54, col = dir(r.pl), pc = PALETTE[Math.min(i, 7)];
       right += `<circle cx="${cols[0] + 6}" cy="${y - 6}" r="6" fill="${pc}"/>${T(cols[0] + 22, y, clip(r.symbol, 120, 18), { size: 18, weight: 700, fill: INK })}${T(cols[1], y, fmtQty(r.qty), { size: 16, fill: INK, font: FONTS.mono })}${T(cols[2], y, fmtPrice(r.cost / r.qty), { size: 16, fill: MUTE, font: FONTS.mono })}${T(cols[3], y, money(r.value), { size: 16, weight: 600, fill: INK, font: FONTS.mono })}${T(cols[4], y - 6, `${signed(r.pl)}`, { size: 15, weight: 700, fill: col, anchor: "end", font: FONTS.mono })}${T(cols[4], y + 12, pct(r.plPct), { size: 12, weight: 600, fill: col, anchor: "end", font: FONTS.mono })}`;
     });
-    if (rows.length > 7) right += T(cols[0], 196 + 7 * 44 - 8, `+${rows.length - 7} aset lainnya`, { size: 13, fill: MUTE });
+    if (rows.length > 8) right += T(cols[0], 200 + 8 * 54 - 12, `+${rows.length - 8} aset lainnya`, { size: 13, fill: MUTE });
     // legenda alokasi
-    const dx = tx + 26, dy = 520;
+    const dx = tx + 26, dy = 520 + EX;
     const total = parts.reduce((a, b) => a + b.v, 0) || 1;
-    let lx = tx + 190;
-    right += `<path d="M${tx + 26} 500H${tx + tw - 24}" stroke="${EDGE}"/>${donut(dx + 52, dy + 42, 50, 32, parts)}${T(dx + 52, dy + 47, `${rows.length}`, { size: 18, weight: 800, fill: INK, anchor: "middle", font: FONTS.display })}`;
+    let lx = tx + 200;
+    right += `<path d="M${tx + 26} ${500 + EX}H${tx + tw - 24}" stroke="${EDGE}"/>${donut(dx + 52, dy + 42, 50, 32, parts)}${T(dx + 52, dy + 47, `${rows.length}`, { size: 18, weight: 800, fill: INK, anchor: "middle", font: FONTS.display })}`;
     parts.slice(0, 6).forEach((p, i) => {
-      const x = lx + (i % 3) * 170, y = 548 + Math.floor(i / 3) * 40;
+      const x = lx + (i % 3) * (190 + WX / 3), y = 548 + EX + Math.floor(i / 3) * 40;
       right += `<rect x="${x}" y="${y - 12}" width="12" height="12" rx="3" fill="${p.c}"/>${T(x + 20, y, `${clip(p.s, 80, 14)} ${((p.v / total) * 100).toFixed(1)}%`, { size: 14, weight: 600, fill: INK, font: FONTS.mono })}`;
     });
   }
-  return svgWrap(`${base("p", "MARKET  /  PORTFOLIO", "PAPER TRADING")}${left}${right}`);
+  return svgWrap(`${base("p", "MARKET  /  PORTFOLIO", "PAPER TRADING", "", PW, PH)}${left}${right}`, PW, PH);
 }
 
 /* ---------------- MARKET ---------------- */
