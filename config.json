@@ -15,7 +15,8 @@
     "61596933914431"
   ],
   "facebook": {
-    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "userAgent": "Mozilla/5.0 (Android 16; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0",
+    "proxy": "http://103.53.184.186:8080",
     "startDelaySec": [
       20,
       60

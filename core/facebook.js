@@ -15,6 +15,7 @@ import { maskNumber, normalizeNumber } from "./number.js";
 import { getRoleLevel, shouldRespond, hasPermission, ROLE_NAMES } from "./permissions.js";
 import { state, bus } from "./state.js";
 import { chargeFor, chargeText } from "./tax.js";
+import { fbPayload } from "./fbFormat.js";
 import { EXP_PER_COMMAND, EXP_PER_MESSAGE, MESSAGE_EXP_COOLDOWN_MS, randomMessageMoney } from "./level.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -120,9 +121,12 @@ async function pumpFbSend() {
 }
 
 /** Opsi sesi FCA yang aman (jangan online/mark-read agresif). */
-/** Proxy dari env FB_PROXY (http://user:pass@host:port atau host:port[:user:pass]); null bila kosong. */
+/**
+ * Proxy khusus koneksi Facebook (WhatsApp tidak memakainya). Sumber: env FB_PROXY, lalu config.json facebook.proxy.
+ * Format: http://user:pass@host:port atau host:port[:user:pass]; null bila kosong.
+ */
 function fbProxyUrl() {
-  const raw = String(process.env.FB_PROXY || "").trim();
+  const raw = String(process.env.FB_PROXY || config.facebook?.proxy || "").trim();
   if (!raw) return null;
   if (/^[a-z]+:\/\//i.test(raw)) return raw;
   const [host, port, user, pass] = raw.split(":");
@@ -192,6 +196,7 @@ async function grantMessageExp(api, nomor) {
 
 /** API mirip createApi WA agar cmds tetap kompatibel. */
 async function sendFbPayload(api, payload, threadID, messageID) {
+  payload = fbPayload(payload); // *tebal* dan _miring_ gaya WhatsApp -> huruf Unicode
   return enqueueFbSend(() => {
     // ws3-fca / fca: sendMessage(msg, threadID, messageID?)
     if (messageID) return Promise.resolve(api.sendMessage(payload, threadID, messageID));
@@ -724,6 +729,10 @@ export async function startFacebook() {
       // fca-unofficial: sama
       const creds = { appState: normalized };
       const opts = safeFbOptions();
+      try {
+        const px = opts.proxy ? new URL(opts.proxy) : null;
+        log.info(`[FB] User-Agent: ${opts.userAgent || "(bawaan paket)"} | Proxy: ${px ? `${px.hostname}:${px.port}` : "tanpa proxy"} (hanya untuk Facebook)`);
+      } catch { /* proxy tidak valid dicatat oleh paket FCA */ }
       if (loginFn.length >= 3) {
         loginFn(creds, opts, onLogin);
       } else {
