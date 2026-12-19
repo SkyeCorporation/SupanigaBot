@@ -33,7 +33,7 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxSc
   const show = mode === "show";
   const W = 800, H = 1440;
   const st = sOf(card.star);
-  const n = Math.min(5, Math.max(2, Number(card.star) || 2));
+  const n = Math.min(6, Math.max(2, Number(card.star) || 2));
   const uri = await loadArt(card, maxScale && maxScale < 2 ? 1000 : 1400);
   const ax = 50, ay = 150, aw = 700, ah = 760;
   const nameSize = card.name.length > 20 ? 46 : card.name.length > 12 ? 60 : 74;
@@ -65,7 +65,7 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxSc
   <rect x="${ax + 24}" y="${ay + 24}" width="${st.label.length * 14 + 40}" height="40" fill="#000" fill-opacity="0.65" stroke="${st.c}"/>
   ${T(ax + 44, ay + 52, st.label, { size: 18, weight: 700, font: FONTS.code, fill: st.c, ls: 2 })}
   ${T(ax + aw - 24, ay + ah - nameSize - 44, String(card.type || "").toUpperCase(), { size: 18, font: FONTS.code, anchor: "end", fill: OR, ls: 3 })}
-  ${pips(ax + 32, ay + ah - nameSize - 58, card.star >= 6 ? 5 : n, st.c, 16, 26)}
+  ${pips(ax + 32, ay + ah - nameSize - 58, n, st.c, 16, 26)}
   ${T(ax + 24, ay + ah - 10, clip(card.name, aw - 48, nameSize, 0.6).toUpperCase(), { size: nameSize, weight: 700, fill: "#fff" })}
   <path d="${cut(50, 940, 700, 168, 24)}" fill="#000" fill-opacity="0.4" stroke="${OLIVE}" stroke-opacity="0.6"/>
   ${cell(50, 233, "id", "UNIT ID", String(card.id), OR)}
@@ -96,7 +96,7 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
   const tiles = cards.map((c, i) => {
     const st = sOf(c.star);
     const x = MX + (i % cols) * (TW + GAP), y = top + Math.floor(i / cols) * (TH + GAP);
-    const n = Math.min(5, Math.max(2, Number(c.star) || 2)), artH = 206;
+    const n = Math.min(6, Math.max(2, Number(c.star) || 2)), artH = 206;
     return `<clipPath id="c${i}"><path d="${cut(x, y, TW, TH, 16)}"/></clipPath>
     <g clip-path="url(#c${i})">
       <rect x="${x}" y="${y}" width="${TW}" height="${TH}" fill="#0b0d0f"/>
