@@ -25,19 +25,22 @@ const COOKIE_PATH = path.join(ROOT, "cookieFB.json");
  * Tujuan: mengurangi pola bot (cepat, rutin, volume tinggi) yang memicu
  * peringatan Facebook "perilaku otomatis".
  * Env opsional:
- *   FB_SAFE_MODE=strict|normal (default strict)
+ *   FB_SAFE_MODE=fast|normal|strict (default fast = secepat WhatsApp)
  *   FB_PROXY=http://user:pass@host:port atau host:port:user:pass (opsional)
  * User-agent, jeda start, dan simpan cookie diatur di config.json -> "facebook".
  *   FB_MIN_GAP_MS=4000
  * Tidak ada batas jumlah chat/jam — biar user ramai tetap dilayani.
  */
-const SAFE_MODE = String(process.env.FB_SAFE_MODE || "strict").toLowerCase() !== "normal";
-const FB_MIN_GAP_MS = Number(process.env.FB_MIN_GAP_MS) || (SAFE_MODE ? 6000 : 3500);
-const FB_JITTER_MS = SAFE_MODE ? 4500 : 2500;
-const FB_THINK_MIN_MS = SAFE_MODE ? 1500 : 800;
-const FB_THINK_JITTER_MS = SAFE_MODE ? 2500 : 1500;
+// FB_SAFE_MODE: fast (bawaan, secepat WhatsApp) | normal | strict (paling pelan, paling hati-hati)
+const MODE = ["fast", "normal", "strict"].includes(String(process.env.FB_SAFE_MODE || "").toLowerCase()) ? String(process.env.FB_SAFE_MODE).toLowerCase() : "fast";
+const SAFE_MODE = MODE === "strict";
+const FAST = MODE === "fast";
+const FB_MIN_GAP_MS = Number(process.env.FB_MIN_GAP_MS) || (FAST ? 250 : SAFE_MODE ? 6000 : 3500);
+const FB_JITTER_MS = FAST ? 250 : SAFE_MODE ? 4500 : 2500;
+const FB_THINK_MIN_MS = FAST ? 0 : SAFE_MODE ? 1500 : 800;
+const FB_THINK_JITTER_MS = FAST ? 0 : SAFE_MODE ? 2500 : 1500;
 const FB_MAX_QUEUE = SAFE_MODE ? 40 : 80; // antrean besar, bukan hard-limit chat
-const FB_THREAD_COOLDOWN_MS = SAFE_MODE ? 5000 : 2500;
+const FB_THREAD_COOLDOWN_MS = FAST ? 0 : SAFE_MODE ? 5000 : 2500;
 
 const fbSendQueue = [];
 let fbSending = false;
@@ -56,6 +59,7 @@ function rand(min, max) {
 /** Jeda "membaca + berpikir" sebelum proses command (manusiawi). */
 async function humanThinkDelay(text = "") {
   const len = String(text || "").length;
+  if (FAST) return;
   const readMs = Math.min(4000, Math.floor(len * (SAFE_MODE ? 35 : 22)));
   const think = FB_THINK_MIN_MS + rand(0, FB_THINK_JITTER_MS) + readMs;
   await sleep(think);
@@ -80,6 +84,7 @@ function threadReady(threadID) {
 }
 
 function markThreadBusy(threadID) {
+  if (FB_THREAD_COOLDOWN_MS <= 0) return;
   const gap = FB_THREAD_COOLDOWN_MS + rand(0, 4000);
   fbThreadBusyUntil.set(String(threadID), Date.now() + gap);
 }
@@ -104,7 +109,7 @@ async function pumpFbSend() {
     if (wait) await sleep(wait);
 
     // jeda ketik ringan (bukan hard limit volume)
-    await sleep(rand(400, SAFE_MODE ? 1800 : 1000));
+    if (!FAST) await sleep(rand(400, SAFE_MODE ? 1800 : 1000));
 
     const job = fbSendQueue.shift();
     try {
@@ -115,7 +120,7 @@ async function pumpFbSend() {
       lastFbSendAt = Date.now();
       job.reject(error);
     }
-    await sleep(rand(300, SAFE_MODE ? 1200 : 700));
+    if (!FAST) await sleep(rand(300, SAFE_MODE ? 1200 : 700));
   }
   fbSending = false;
 }
