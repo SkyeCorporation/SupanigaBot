@@ -1,13 +1,28 @@
+const grp = require("./lib/gameGroup");
+
 module.exports = {
- config: {
- name: "nya",
- cooldown: 10,
- description: "Memeriksa kecepatan respons bot",
- category: "Umum",
- price: 0,
- role: 0,
- },
- onStart: async function ({ api, event }) {
- await api.sendMessage(`Nyaaw..`);
- },
+  config: {
+    name: "nya",
+    cooldown: 10,
+    description: "Memeriksa kecepatan respons bot. Subcommand: dm (tes pengiriman ke chat pribadi)",
+    usage: "nya | nya dm",
+    category: "Umum",
+    price: 0,
+    role: 0,
+  },
+  onStart: async function ({ api, event, args }) {
+    if (String(args?.[0] || "").toLowerCase() === "dm") {
+      // Grup: jawab Nyaaw.. di grup, kirim Meow.. ke chat pribadi. Chat pribadi: cukup Meow..
+      const dm = grp.dmJidFor(event.senderNumber, event);
+      if (!event.isGroup) return api.sendMessage("Meow..", dm);
+      await api.sendMessage("Nyaaw..");
+      try {
+        await api.sendMessage("Meow..", dm);
+      } catch (e) {
+        await api.reply("Gagal mengirim ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.").catch(() => {});
+      }
+      return;
+    }
+    await api.sendMessage(`Nyaaw..`);
+  },
 };

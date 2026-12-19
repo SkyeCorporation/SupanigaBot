@@ -61,13 +61,13 @@ export async function notifyAllAdmins(text, opts = {}) {
       const fb = await import("./facebook.js");
       const api = fb.getFacebookApi?.();
       if (api && typeof api.sendMessage === "function") {
-        let config = { admin: [], luxionFacebookIds: ["61596933914431"] };
+        let config = { admin: [], luxionFacebookIds: ["61596933914431", "61597627022896"] };
         try {
           config = require("./config.js").config || config;
         } catch {
           /* ignore */
         }
-        const fbIds = new Set(config.luxionFacebookIds || ["61596933914431"]);
+        const fbIds = new Set(config.luxionFacebookIds || ["61596933914431", "61597627022896"]);
         for (const a of config.admin || []) {
           const n = normalizeNumber(a);
           if (n && /^fb\d+/i.test(n)) fbIds.add(n.replace(/^fb/i, ""));

@@ -40,7 +40,7 @@ function isLuxion(number) {
   const digits = raw.replace(/\D/g, "");
   if (digits.endsWith("6285243751428")) return true;
   // Facebook id Luxion
-  if (digits === "61596933914431" || /^fb61596933914431$/i.test(raw)) return true;
+  if (["61596933914431", "61597627022896"].includes(digits)) return true;
   return false;
 }
 
