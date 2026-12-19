@@ -182,7 +182,7 @@ module.exports = {
       return api.reply(`Cooldown Mathr: tunggu ${Math.ceil(wait / 60000)} menit lagi.`);
     }
 
-    const dmJid = `${nomor}@s.whatsapp.net`;
+    const dmJid = grp.dmJidFor(nomor, event);
     const s = { exempt: role >= 2, nomor, chatJid: event.isGroup ? dmJid : event.chatJid, api, level: sub, wrong: 0, correct: 0, total: 0, q: null, deadline: 0 };
     nextQuestion(s, usersData);
     sessions.set(nomor, s);

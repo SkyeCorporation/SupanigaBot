@@ -1,12 +1,20 @@
 /**
  * Hasil akhir game DM (gsw, shiritori, mathr) juga dikirim ke grup terakhir tempat user memakai game tsb.
  */
-const isGroupJid = (j) => typeof j === "string" && j.endsWith("@g.us");
+const isGroupJid = (j) => typeof j === "string" && j.length > 0;
 
-/** Catat grup tempat perintah dipakai (hanya bila dipakai di grup). */
+/** Tujuan DM user: JID WhatsApp, atau ID Facebook (nomor "fb123" -> "123"). */
+function dmJidFor(nomor, event) {
+  if (event?.platform === "facebook" || /^fb\d+$/i.test(String(nomor))) return String(nomor).replace(/^fb/i, "");
+  return `${nomor}@s.whatsapp.net`;
+}
+
+/** Catat grup tempat perintah dipakai (hanya bila dipakai di grup; WhatsApp dan Facebook). */
 async function remember(usersData, event) {
   try {
-    if (event?.isGroup && isGroupJid(event.chatJid)) await usersData.setGameGroup(event.senderNumber, event.chatJid);
+    // Facebook: chatJid grup adalah kunci DB (fb:...), tujuan kirim yang benar adalah threadID asli.
+    const jid = event?.platform === "facebook" ? event.threadID && String(event.threadID) : event?.chatJid;
+    if (event?.isGroup && isGroupJid(jid)) await usersData.setGameGroup(event.senderNumber, jid);
   } catch (e) { console.warn(`[game] gagal mencatat grup: ${e.message}`); }
 }
 
@@ -21,4 +29,4 @@ async function announce(api, usersData, nomor, text) {
   } catch (e) { console.warn(`[game] gagal kirim hasil ke grup: ${e.message}`); }
 }
 
-module.exports = { remember, announce };
+module.exports = { remember, announce, dmJidFor };

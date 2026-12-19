@@ -175,7 +175,7 @@ module.exports = {
       return api.reply(`Cooldown Shiritori: tunggu ${Math.ceil(left / 60000)} menit lagi.`);
     }
 
-    const dmJid = `${nomor}@s.whatsapp.net`;
+    const dmJid = grp.dmJidFor(nomor, event);
     const botWord = await startWord(sub);
     const s = { exempt: role >= 2, nomor, chatJid: event.isGroup ? dmJid : event.chatJid, api, lang: sub, wrong: 0, correct: 0, total: 0, botWord, used: new Set([botWord]) };
     sessions.set(nomor, s);

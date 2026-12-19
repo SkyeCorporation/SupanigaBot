@@ -166,7 +166,7 @@ module.exports = {
   },
   async onStart({ api, args, event, usersData, prefix, role }) {
     const nomor = event.senderNumber;
-    const dmJid = `${nomor}@s.whatsapp.net`;
+    const dmJid = grp.dmJidFor(nomor, event);
     const chatJid = event.isGroup ? dmJid : event.chatJid;
     const k = key(chatJid, nomor);
     const sub = String(args[0] || "").toLowerCase();

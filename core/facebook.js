@@ -232,8 +232,10 @@ function createFbApi(api, threadID, messageID) {
     platform: "facebook",
     async sendMessage(content, to = threadID) {
       const target = to || threadID;
+      // balasan-kutip hanya untuk thread asal; pesan ke thread lain (mis. DM dari grup) dikirim biasa
+      const quoteId = String(target) === String(threadID) ? messageID : undefined;
       if (typeof content === "string") {
-        return sendFbPayload(api, content, target, messageID);
+        return sendFbPayload(api, content, target, quoteId);
       }
       if (content && typeof content === "object") {
         // Gambar ekspresi / media: kirim sebagai attachment (bukan stiker WA)
@@ -251,9 +253,9 @@ function createFbApi(api, threadID, messageID) {
           }
         }
         const text = content.text || content.caption || "";
-        if (text) return sendFbPayload(api, String(text), target, messageID);
+        if (text) return sendFbPayload(api, String(text), target, quoteId);
       }
-      return sendFbPayload(api, String(content || ""), target, messageID);
+      return sendFbPayload(api, String(content || ""), target, quoteId);
     },
     async reply(content) {
       return this.sendMessage(content, threadID);
@@ -395,7 +397,7 @@ export async function handleFacebookMessage(api, event) {
         if (!replyCommand.hasPendingSelection) continue;
         let pending = false;
         try {
-          pending = hasPending.call(replyCommand, chatJid, nomor, msgEvent.quotedMessageId, text);
+          pending = hasPending.call(replyCommand, chatJid, nomor, msgEvent.quotedMessageId, text, msgEvent);
         } catch (error) {
           log.error(`[FB] Cek pending ${replyCommand.config?.name}: ${errorText(error)}`);
         }
