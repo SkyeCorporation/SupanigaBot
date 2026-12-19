@@ -2,10 +2,20 @@
  * .rein — reinkarnasi ras (task).
  * User masuk task, harus ketik YES / YA di GRUP agar roll jalan, lalu task selesai.
  */
-const { rollRace, raceLabel } = require("./lib/race");
+const { rollRace } = require("./lib/race");
 const { evaluateAchievements, renderAchievementCard } = require("./lib/achievements");
 
 const PENDING_TTL = 2 * 60 * 1000;
+const REQ_LEVEL = 5; // level minimal
+const COST = 5; // biaya reinkarnasi ($)
+
+/** Pesan bila syarat belum terpenuhi, atau null bila boleh reinkarnasi. */
+function unmet(user) {
+ const levelOk = (Number(user.level) || 0) >= REQ_LEVEL;
+ const moneyOk = (Number(user.money) || 0) + 1e-9 >= COST;
+ if (levelOk && moneyOk) return null;
+ return `Anda belum memenuhi syarat melakukan reinkarnasi, anda harus berlevel *${REQ_LEVEL}* dan memiliki *${COST}$*`;
+}
 /** key: chatJid:senderNumber -> { expiresAt } */
 const pending = new Map();
 
@@ -23,6 +33,14 @@ function isYes(text) {
 
 async function doReincarnate({ api, event, usersData }) {
  const user = await usersData.getOrCreate(event.senderNumber, event.senderName || "Unknown");
+ const lack = unmet(user);
+ if (lack) return api.reply(lack);
+ try {
+ await usersData.subtractMoney(event.senderNumber, COST);
+ } catch (e) {
+ if (e.code === "INSUFFICIENT_FUNDS") return api.reply(unmet({ level: user.level, money: 0 }));
+ throw e;
+ }
  const rolled = rollRace();
  const history = Array.isArray(user.raceHistory) && user.raceHistory.length
  ? [...user.raceHistory]
@@ -30,12 +48,8 @@ async function doReincarnate({ api, event, usersData }) {
  history.push(rolled.id);
  await usersData.setRace(event.senderNumber, rolled.id, history);
 
- const histLabel = history.map(raceLabel).join(" -> ");
- await api.reply(
- `*Reinkarnasi selesai*\n` +
- `Ras baru: *${rolled.name}* (${rolled.chance}%)\n` +
- `Riwayat: ${histLabel}`,
- );
+ // riwayat tetap tersimpan (untuk achievement) tetapi tidak ditampilkan ke user
+ await api.reply(`*${user.nama || event.senderName || "User"}* Berhasil melakukan Reinkarnasi menjadi *${rolled.name}* *${parseFloat(Number(rolled.chance).toFixed(2))}%*`);
 
  try {
  const fresh = await usersData.get(event.senderNumber);
@@ -68,12 +82,20 @@ module.exports = {
  return api.reply("Reinkarnasi hanya bisa dimulai dan dikonfirmasi di dalam *grup*.");
  }
 
+ const me = await usersData.getOrCreate(event.senderNumber, event.senderName || "Unknown");
+ const lack = unmet(me);
+ if (lack) {
+ await usersData.clearTask(event.senderNumber).catch(() => {});
+ return api.reply(lack);
+ }
+
  pending.set(key(event.chatJid, event.senderNumber), {
  expiresAt: Date.now() + PENDING_TTL,
  });
 
  return api.reply(
  `*Task Reinkarnasi aktif*\n` +
+ `Biaya: *${COST}$*, syarat level *${REQ_LEVEL}*.\n` +
  `Ketik *YES* atau *YA* di grup ini untuk menjalankan reinkarnasi.\n` +
  `Batal: *${prefix}cancel*\n` +
  `Berlaku 2 menit.`,
