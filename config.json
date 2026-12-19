@@ -16,7 +16,7 @@
   ],
   "facebook": {
     "userAgent": "Mozilla/5.0 (Android 16; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0",
-    "proxy": "http://103.53.184.186:8080",
+    "proxy": "",
     "startDelaySec": [
       20,
       60
