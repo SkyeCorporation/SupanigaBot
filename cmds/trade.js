@@ -6,8 +6,9 @@ const offers = new Map(); // nomor -> { to, toID, type, cardId, name, star, chat
 const TYPES = { arkn: "arkn", ak: "arkn", arknights: "arkn", gi: "gi", genshin: "gi", ba: "ba", bluearchive: "ba", gfl: "gfl", girlsfrontline: "gfl", gbf: "gbf", granblue: "gbf", granbluefantasy: "gbf", csgo: "csgo", cs: "csgo", cs2: "csgo", skin: "csgo" };
 const LABEL = { arkn: "Arknights", gi: "Genshin Impact", ba: "Blue Archive", gfl: "Girls Frontline", gbf: "Granblue Fantasy", csgo: "CS:GO" };
 const fresh = (o) => o && Date.now() - o.at < TTL;
-const stars = (n) => (Number(n) > 0 && Number(n) <= 10 ? "★".repeat(Number(n)) : String(n));
-const itemText = (o) => `${String(o.name).replace(/\s+/g, " ")} (${LABEL[o.type]}, ID ${o.cardId}, ${o.type === "csgo" ? "tier " + o.star : o.star + " bintang"})`;
+const rar = require("./lib/rarity");
+const stars = (n, type, kind) => rar.stars(type, kind, n);
+const itemText = (o) => `${String(o.name).replace(/\s+/g, " ")} (${LABEL[o.type]}, ID ${o.cardId}, ${rar.plain(o.type, o.kind, o.star)})`;
 
 module.exports = {
   config: {
@@ -117,13 +118,13 @@ module.exports = {
     if (!row) return bail(`Item ${cardId} tidak ada di inventory ${LABEL[type]} Anda.`);
     if (row.locked) return bail(`Item ${row.name} (ID ${row.cardId}) sedang terkunci. Buka dengan ${prefix}${type} unlock ${row.cardId}`);
     const wasOther = offers.get(target.nomor);
-    offers.set(me, { to: target.nomor, toID: target.userID, type, cardId: row.cardId, name: row.name, star: row.star, chatJid: event.chatJid, sender: me, confirmed: false, at: Date.now() });
+    offers.set(me, { to: target.nomor, toID: target.userID, type, cardId: row.cardId, name: row.name, star: row.star, kind: row.type, chatJid: event.chatJid, sender: me, confirmed: false, at: Date.now() });
     const counter = fresh(wasOther) && wasOther.to === me ? wasOther : null;
     if (counter) counter.confirmed = false; // penawaran berubah, konfirmasi lama tidak berlaku
     const o = offers.get(me);
-    const line = `${o.cardId}: ${String(o.name).replace(/\s+/g, " ")} (${stars(o.star)})`;
+    const line = `${o.cardId}: ${String(o.name).replace(/\s+/g, " ")} (${stars(o.star, o.type, o.kind)})`;
     if (!counter) {
-      notify(target.nomor, `Permintaan trade dari *${user?.userID}*. item *${o.cardId}*: *${String(o.name).replace(/\s+/g, " ")}* (${stars(o.star)})`, null);
+      notify(target.nomor, `Permintaan trade dari *${user?.userID}*. item *${o.cardId}*: *${String(o.name).replace(/\s+/g, " ")}* (${stars(o.star, o.type, o.kind)})`, null);
     } else {
       notify(target.nomor, `Permintaan trade dibalas oleh *${myName}* *(${user?.userID})*. Item: ${line}. silahkan melakukan *${p} confirm*\n\nBerhasil memproses trade.. silahkan tunggu konfirmasi kedua pihak`, counter.chatJid);
     }

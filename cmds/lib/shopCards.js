@@ -59,6 +59,7 @@ async function loadImg(l, maxSide) {
   catch (e) { console.warn(`[shop] gambar gagal ${l.id}: ${e.message}`); return null; }
 }
 
+const rar = require("./rarity");
 const pips = (n, x, y, size, color) => {
   const count = Math.max(0, Math.min(Number(n) || 0, 10));
   let out = "";
@@ -83,7 +84,9 @@ function buildList(d) {
     body += coverRect(`ci${i}`, l.img, x + 10, y + 12, CW - 20, 176, 12, c);
     body += `${rect(x + 18, y + 20, 92, 26, { r: 13, fill: "#070b12", op: 0.78 })}${ic("hash", x + 26, y + 25, 15, GOLD, { sw: 2 })}${T(x + 46, y + 38, l.id, { size: 15, weight: 800, fill: GOLD, font: FONTS.mono, ls: 1 })}`;
     body += `${rect(x + CW - 148, y + 20, 130, 26, { r: 13, fill: "#070b12", op: 0.78 })}${T(x + CW - 83, y + 38, LABEL[l.itemType] || l.itemType.toUpperCase(), { size: 11, weight: 700, fill: c, anchor: "middle", ls: 1.5 })}`;
-    body += `${rect(x + 18, y + 158, 170, 24, { r: 12, fill: "#070b12", op: 0.72 })}${pips(l.star, x + 26, y + 162, 15, GOLD)}`;
+    body += l.itemType === "gbf"
+      ? `${rect(x + 18, y + 158, 64, 24, { r: 12, fill: "#070b12", op: 0.72 })}${T(x + 50, y + 175, rar.gbfTier(l.kind, l.star), { size: 15, weight: 800, fill: GOLD, anchor: "middle", ls: 1 })}`
+      : `${rect(x + 18, y + 158, 170, 24, { r: 12, fill: "#070b12", op: 0.72 })}${pips(l.star, x + 26, y + 162, 15, GOLD)}`;
     body += T(x + 20, y + 218, clip(l.name, CW - 40, 21), { size: 21, weight: 700, fill: INK });
     body += `${ic("seller", x + 20, y + 232, 16, MUTE, { sw: 2 })}${T(x + 42, y + 245, `${clip(l.sellerName, 190, 14)}  #${l.sellerID}`, { size: 14, fill: MUTE })}`;
     body += `${ic("coinS", x + 20, y + 268, 26, GOLD, { sw: 1.8 })}${T(x + 54, y + 290, `${fmt(l.askPrice)}`, { size: 28, weight: 800, fill: GOLD, font: FONTS.mono })}`;
@@ -94,25 +97,26 @@ function buildList(d) {
   return { svg: svgWrap(inner, W, H) };
 }
 
-/** data: { l: listing, sellerName, sellerID, img, bids } */
+/** Detail listing PORTRAIT 900x1400. data: { l: listing, sellerName, sellerID, img, bids } */
 function buildDetail(d) {
-  const W = 1200, H = 675, l = d.l, c = GCOL[l.itemType] || GOLD;
-  const rx = 560;
-  let b = coverRect("dti", d.img, 44, 84, 480, 540, 20, c);
-  b += rect(44, 84, 480, 540, { r: 20, fill: "none", stroke: c });
-  b += `${rect(64, 104, 110, 30, { r: 15, fill: "#070b12", op: 0.8 })}${ic("hash", 74, 110, 17, GOLD, { sw: 2 })}${T(97, 125, l.id, { size: 17, weight: 800, fill: GOLD, font: FONTS.mono, ls: 1 })}`;
-  b += `${pill(rx, 92, 190, 30, LABEL[l.itemType] || l.itemType, c, { size: 13 })}`;
-  b += T(rx, 176, clip(l.name, 600, 42), { size: 42, weight: 800, fill: INK });
-  b += `${pips(l.star, rx, 198, 26, GOLD)}${T(rx + (Math.min(l.star, 10)) * 29 + 8, 220, l.itemType === "csgo" ? `Tier ${l.star}` : `${l.star} bintang`, { size: 16, fill: MUTE })}`;
-  const row = (y, icon, label, value, col = INK) => `${rect(rx, y, 596, 62, { r: 14 })}${ic(icon, rx + 18, y + 19, 24, GOLD, { sw: 1.8 })}${T(rx + 58, y + 26, label, { size: 12, weight: 600, fill: MUTE, ls: 2 })}${T(rx + 58, y + 50, value, { size: 20, weight: 700, fill: col })}`;
-  b += row(246, "seller", "PENJUAL", `${clip(d.sellerName, 420, 20)}  (ID ${d.sellerID})`);
-  b += row(318, "tag", "ID ITEM", `${l.cardId}`, INK);
-  b += row(390, "clock", "DIPASANG", `${dateText(l.createdAt)}  -  ${d.bids} penawaran masuk`);
-  b += `${rect(rx, 470, 596, 120, { r: 16, stroke: GOLD, fill: "#0e1520" })}${ic("coinS", rx + 22, 488, 30, GOLD, { sw: 1.8 })}${T(rx + 64, 510, "HARGA", { size: 12, weight: 600, fill: MUTE, ls: 2 })}${T(rx + 64, 560, `${fmt(l.askPrice)}`, { size: 52, weight: 800, fill: GOLD, font: FONTS.mono })}`;
-  b += T(rx + 574, 520, "Pembeli membayar harga + pajak + biaya admin 20%", { size: 13, fill: MUTE, anchor: "end" });
-  b += T(rx + 574, 548, `Beli: .shop bid ${l.id}`, { size: 18, weight: 700, fill: UP, anchor: "end", font: FONTS.mono });
-  const status = l.status === "open" ? null : l.status.toUpperCase();
-  if (status) b += pill(rx + 410, 92, 186, 30, status, "#ef5d6c", { size: 13 });
+  const W = 900, H = 1400, l = d.l, c = GCOL[l.itemType] || GOLD, X = 40, CW = W - 80;
+  let b = coverRect("dti", d.img, X, 90, CW, 720, 22, c);
+  b += rect(X, 90, CW, 720, { r: 22, fill: "none", stroke: c, sw: 2 });
+  b += `${rect(X + 22, 112, 150, 38, { r: 19, fill: "#070b12", op: 0.8 })}${ic("hash", X + 34, 120, 22, GOLD, { sw: 2 })}${T(X + 64, 139, l.id, { size: 22, weight: 800, fill: GOLD, font: FONTS.mono, ls: 1.5 })}`;
+  b += `${rect(W - X - 240, 112, 218, 38, { r: 19, fill: "#070b12", op: 0.85 })}${pill(W - X - 240, 112, 218, 38, LABEL[l.itemType] || l.itemType, c, { size: 15 })}`;
+  if (l.status !== "open") b += pill(W - X - 240, 160, 218, 38, l.status.toUpperCase(), "#ef5d6c", { size: 15 });
+  b += T(X, 880, clip(l.name, CW, 46), { size: 46, weight: 800, fill: INK });
+  b += l.itemType === "gbf"
+    ? `${pill(X, 904, 110, 40, rar.gbfTier(l.kind, l.star), GOLD, { size: 22 })}${T(X + 126, 932, "TIER", { size: 15, weight: 600, fill: MUTE, ls: 3 })}`
+    : `${pips(l.star, X, 906, 34, GOLD)}${T(X + Math.min(l.star, 10) * 37 + 10, 934, l.itemType === "csgo" ? `Tier ${l.star}` : `${l.star} bintang`, { size: 20, fill: MUTE })}`;
+  const row = (y, icon, label, value) => `${rect(X, y, CW, 74, { r: 16 })}${ic(icon, X + 22, y + 22, 30, GOLD, { sw: 1.8 })}${T(X + 70, y + 30, label, { size: 13, weight: 600, fill: MUTE, ls: 2.5 })}${T(X + 70, y + 58, value, { size: 24, weight: 700, fill: INK })}`;
+  b += row(972, "seller", "PENJUAL", `${clip(d.sellerName, 560, 24)}  (ID ${d.sellerID})`);
+  b += row(1056, "tag", "ID ITEM", `${l.cardId}  -  ${LABEL[l.itemType] || l.itemType}`);
+  b += `${rect(X, 1142, CW, 150, { r: 20, stroke: GOLD, fill: "#0e1520" })}${ic("coinS", X + 26, 1164, 38, GOLD, { sw: 1.8 })}${T(X + 78, 1190, "HARGA", { size: 14, weight: 600, fill: MUTE, ls: 3 })}${T(X + 78, 1262, fmt(l.askPrice), { size: 64, weight: 800, fill: GOLD, font: FONTS.mono })}`;
+  b += T(W - X - 24, 1196, `${d.bids || 0} penawaran masuk`, { size: 15, fill: MUTE, anchor: "end" });
+  b += T(W - X - 24, 1236, "Harga + pajak + biaya admin 20%", { size: 14, fill: MUTE, anchor: "end" });
+  b += T(W - X - 24, 1270, `.shop bid ${l.id}`, { size: 24, weight: 800, fill: UP, anchor: "end", font: FONTS.mono });
+  b += T(W / 2, 1346, `Dipasang ${dateText(l.createdAt)}  -  SupanigaMX Market Shop`, { size: 14, fill: MUTE, anchor: "middle", ls: 1 });
   return { svg: svgWrap(`${hdr(base("sd", "MARKET SHOP", `LISTING ${l.id}`, "", W, H))}${b}`, W, H) };
 }
 

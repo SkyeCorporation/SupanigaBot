@@ -1,4 +1,6 @@
 const sellAll = require("./lib/sellAll");
+const rar = require("./lib/rarity");
+const rt = (c) => rar.plain("gbf", c.type, c.star);
 const { renderPull, renderGrid, money } = require("./lib/gbfCards");
 
 const store = require("./lib/gbfStore");
@@ -46,7 +48,7 @@ module.exports = {
     aliases: ["granblue", "granbluefantasy", "gbfgacha"],
     cooldown: 5,
     description: "Gacha kartu Granblue Fantasy: pull, bulk, inv, show, lock, unlock, sell, sellc, sells, sellall",
-    usage: "gbf pull | bulk <1-10> | inv [hal] | show <ID> | lock <ID> | unlock <ID> | sell <ID> | sellc <ID, ID> | sells <bintang, bintang> | sellall",
+    usage: "gbf pull | bulk <1-10> | inv [hal] | show <ID> | lock <ID> | unlock <ID> | sell <ID> | sellc <ID, ID> | sells <R, SR, SSR> | sellall",
     category: "Gacha",
     price: 0,
     role: 0,
@@ -90,7 +92,7 @@ module.exports = {
           `*${p} sell <ID>* jual 1 kartu`,
           `*${p} sellc <ID, ID, ID>* jual banyak kartu`,
           `*${p} sellall* jual semua kartu yang tidak terkunci (konfirmasi Yes/Ya)`,
-          `*${p} sells <bintang, bintang>* jual semua kartu dengan jumlah bintang tertentu`,
+          `*${p} sells <R, SR, SSR>* jual semua kartu dengan tier tertentu`,
         ].join("\n"),
       );
     if (!sub) return help();
@@ -111,7 +113,7 @@ module.exports = {
         throw e;
       }
       return sendCard((maxScale) => renderPull(card, { balance: after.money, cost: PULL_COST, owner: after.nama || event.pushName || "User", maxScale }), null,
-        `*Hasil Pull*\n*Kartu:* ${card.name} (ID ${card.id})\n*Bintang:* ${card.star}\n*Nilai jual:* ${money(card.price)}\n*Sisa saldo:* ${money(after.money)}`);
+        `*Hasil Pull*\n*Kartu:* ${card.name} (ID ${card.id})\n*Tier:* ${rar.gbfTier(card.type, card.star)}\n*Nilai jual:* ${money(card.price)}\n*Sisa saldo:* ${money(after.money)}`);
     }
 
     if (sub === "bulk") {
@@ -147,7 +149,7 @@ module.exports = {
         `*Jumlah kartu:* ${cards.length}`,
         `*Total biaya:* ${money(paid)}`,
         `*Nilai jual:* ${money(value)}`,
-        `*Kartu tertinggi:* ${best.name} (${best.star} bintang, ID ${best.id})`,
+        `*Kartu tertinggi:* ${best.name} (${rt(best)}, ID ${best.id})`,
         `*Sisa saldo:* ${money(after.money)}`,
         `Seluruh kartu tersimpan di inventory. Gunakan ${p} inv untuk melihat koleksi.`,
       ].join("\n");
@@ -174,7 +176,7 @@ module.exports = {
           footLeft: items.length ? `Jual: ${p} sell <ID> / Kunci: ${p} lock <ID>${pages > 1 ? ` / Halaman: ${p} inv <n>` : ""}` : "",
         },
       );
-      return sendCard(build, null, [`*Inventory*`, `*Total kartu:* ${total}`, `*Jenis:* ${items.length}`, `*Nilai:* ${money(value)}`, ...slice.map((c) => `- ${c.name} (ID ${c.cardId}, ${c.star} bintang) x${c.qty}${c.locked ? " [terkunci]" : ""}`)].join("\n"));
+      return sendCard(build, null, [`*Inventory*`, `*Total kartu:* ${total}`, `*Jenis:* ${items.length}`, `*Nilai:* ${money(value)}`, ...slice.map((c) => `- ${c.name} (ID ${c.cardId}, ${rt(c)}) x${c.qty}${c.locked ? " [terkunci]" : ""}`)].join("\n"));
     }
 
     if (sub === "show") {
@@ -217,7 +219,7 @@ module.exports = {
         return bot.reply(
           [
             "*Penjualan berhasil*",
-            `*Kartu:* ${card.name} (ID ${card.cardId}, ${card.star} bintang)`,
+            `*Kartu:* ${card.name} (ID ${card.cardId}, ${rt(card)})`,
             `*Harga jual:* ${money(card.price)}`,
             `*Sisa kartu:* ${left}`,
             `*Saldo Anda:* ${money(user.money)}`,
@@ -235,7 +237,7 @@ module.exports = {
       if (r.sold.length) {
         const cnt = r.sold.reduce((sum, c) => sum + c.took, 0);
         lines.push(`*Terjual:* ${plural(cnt, "kartu")} dari ${r.sold.length} jenis`);
-        for (const c of r.sold.slice(0, 15)) lines.push(`- ${c.name} (ID ${c.cardId}, ${c.star} bintang) x${c.took}: ${money(c.gain)}`);
+        for (const c of r.sold.slice(0, 15)) lines.push(`- ${c.name} (ID ${c.cardId}, ${rt(c)}) x${c.took}: ${money(c.gain)}`);
         if (r.sold.length > 15) lines.push(`- dan ${r.sold.length - 15} jenis lainnya`);
         lines.push(`*Total diterima:* ${money(r.total)}`);
         lines.push(`*Saldo Anda:* ${money(r.user.money)}`);
@@ -256,10 +258,10 @@ module.exports = {
     }
 
     if (sub === "sells") {
-      const stars = [...new Set(ids(args.slice(1)).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 6))];
-      if (!stars.length) return bot.reply(`Gunakan: ${p} sells <bintang, bintang>\nContoh: ${p} sells 3\n${p} sells 3, 2, 1`);
+      const stars = [...new Set(ids(args.slice(1)).map(rar.gbfTierToStar).filter((n) => n != null))];
+      if (!stars.length) return bot.reply(`Gunakan: ${p} sells <R, SR, SSR>\nContoh: ${p} sells R\n${p} sells SSR, SR`);
       const r = await usersData.gbfSellByStars(nomor, stars);
-      return bot.reply(report(`Jual semua kartu bintang ${stars.join(", ")}`, { ...r, missing: [] }));
+      return bot.reply(report(`Jual semua kartu tier ${stars.map((n) => ["", "R", "SR", "SSR"][n]).join(", ")}`, { ...r, missing: [] }));
     }
     return help();
   },

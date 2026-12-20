@@ -4,10 +4,11 @@ const FEE_PCT = Number(process.env.SHOP_FEE_PCT) || 20; // biaya admin dari harg
 const PAGE = 6;
 const TYPES = { arkn: "arkn", ak: "arkn", arknights: "arkn", gi: "gi", genshin: "gi", ba: "ba", bluearchive: "ba", gfl: "gfl", girlsfrontline: "gfl", gbf: "gbf", granblue: "gbf", granbluefantasy: "gbf", csgo: "csgo", cs: "csgo", cs2: "csgo", skin: "csgo" };
 const LABEL = { arkn: "Arknights", gi: "Genshin Impact", ba: "Blue Archive", gfl: "Girls Frontline", gbf: "Granblue Fantasy", csgo: "CS:GO" };
-const stars = (n) => (Number(n) > 0 && Number(n) <= 10 ? "★".repeat(Number(n)) : String(n));
+const rar = require("./lib/rarity");
+const stars = (l) => rar.stars(l.itemType, l.kind, l.star);
 const fmt = (n) => Number(n || 0).toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const clean = (t) => String(t || "").replace(/\s+/g, " ").trim();
-const itemLine = (l) => `${l.id} *${l.cardId}: ${clean(l.name)} (${stars(l.star)})*`;
+const itemLine = (l) => `${l.id} *${l.cardId}: ${clean(l.name)} (${stars(l)})*`;
 
 module.exports = {
   config: {
@@ -20,7 +21,7 @@ module.exports = {
     price: 0,
     role: 0,
   },
-  async onStart({ api, args, event, usersData, prefix, user }) {
+  async onStart({ api, args, event, usersData, prefix, user, config }) {
     const me = event.senderNumber;
     const p = `${prefix}shop`;
     const sub = String(args[0] || "").toLowerCase();
@@ -40,6 +41,12 @@ module.exports = {
     const sendCard = async (render, caption) => {
       try { return await api.reply({ image: await render(), caption }); }
       catch (e) { console.warn(`[shop] kartu gagal: ${e.message}`); return api.reply(caption); }
+    };
+    // Info penjualan juga dikirim ke grup Shop (hanya WhatsApp; bila perintah dipakai di grup itu sendiri tidak diulang)
+    const shopGroup = process.env.SHOP_GROUP_JID || config?.shopGroupJid || "120363414932850132@g.us";
+    const announce = async (content) => {
+      if (!shopGroup || event.platform === "facebook" || event.chatJid === shopGroup) return;
+      try { await api.sendMessage(content, shopGroup); } catch (e) { console.warn(`[shop] gagal kirim ke grup shop: ${e.message}`); }
     };
     const withSeller = async (l) => { const s = await who(l.seller); return { ...l, sellerName: s.name, sellerID: s.id }; };
 
@@ -75,13 +82,18 @@ module.exports = {
       }
       const cardsMod = require("./lib/shopCards");
       const sl = await withSeller(l);
-      return sendCard(() => cardsMod.renderDetail({ l: sl, sellerName: sl.sellerName, sellerID: sl.sellerID, bids: 0 }), [
+      const sellCaption = [
         "*Item masuk ke Market Shop*",
         `*ID link penjualan:* ${l.id}`,
-        `*Item:* ${l.cardId}: ${clean(l.name)} (${stars(l.star)})`,
+        `*Item:* ${l.cardId}: ${clean(l.name)} (${stars(l)})`,
         `*Harga:* ${fmt(l.askPrice)}`,
         `Tarik kembali dengan ${p} cancel ${l.id}`,
-      ].join("\n"));
+      ].join("\n");
+      let png = null;
+      try { png = await cardsMod.renderDetail({ l: sl, sellerName: sl.sellerName, sellerID: sl.sellerID, bids: 0 }); } catch (e) { console.warn(`[shop] kartu gagal: ${e.message}`); }
+      const info = `*Penjualan baru di Market Shop*\n*ID link:* ${l.id}\n*Item:* ${l.cardId}: ${clean(l.name)} (${stars(l)})\n*Penjual:* ${clean(sl.sellerName)} (ID ${sl.sellerID})\n*Harga:* ${fmt(l.askPrice)}\nBeli dengan ${p} bid ${l.id}`;
+      await announce(png ? { image: png, caption: info } : info);
+      return api.reply(png ? { image: png, caption: sellCaption } : sellCaption);
     }
 
     if (sub === "list" || /^\d+$/.test(sub)) {
@@ -95,7 +107,8 @@ module.exports = {
         `Detail: ${p} cek <ID link>. Beli: ${p} bid <ID link>`,
       ].join("\n");
       const cardsMod = require("./lib/shopCards");
-      return sendCard(() => cardsMod.renderList({ rows, page: pg.page, pages: pg.pages, total: pg.total }), caption);
+      try { return await api.reply({ image: await cardsMod.renderList({ rows, page: pg.page, pages: pg.pages, total: pg.total }) }); } // hanya gambar
+      catch (e) { console.warn(`[shop] kartu gagal: ${e.message}`); return api.reply(caption); }
     }
 
     if (["cek", "check", "show"].includes(sub)) {
@@ -106,7 +119,7 @@ module.exports = {
       const cardsMod = require("./lib/shopCards");
       return sendCard(() => cardsMod.renderDetail({ l: sl, sellerName: sl.sellerName, sellerID: sl.sellerID, bids }), [
         `*Listing ${l.id}*${l.status === "open" ? "" : ` (${l.status})`}`,
-        `*Item:* ${l.cardId}: ${clean(l.name)} (${stars(l.star)})`,
+        `*Item:* ${l.cardId}: ${clean(l.name)} (${stars(l)})`,
         `*Game:* ${LABEL[l.itemType]}`,
         `*Penjual:* ${clean(sl.sellerName)} (ID ${sl.sellerID})`,
         `*Harga:* ${fmt(l.askPrice)}`,
@@ -213,6 +226,7 @@ module.exports = {
             role === "buyer" ? "Transaksi berhasil, item sudah masuk ke inventory Anda." : `Transaksi berhasil, ${fmt(done.bid.price)} sudah masuk ke saldo Anda.`,
           ].join("\n");
           await notify(l.seller, text("seller"));
+          await announce(`*Market Shop: terjual*\n*ID link:* ${l.id}\n*Item:* ${l.cardId}: ${clean(l.name)} (${stars(l)})\n*Penjual:* ${clean(seller.name)} (ID ${seller.id})\n*Pembeli:* ${clean(buyer.name)} (ID ${buyer.id})\n*Harga:* ${fmt(done.bid.price)}`);
           return api.reply(text("buyer"));
         } catch (e) {
           if (e.code === "INSUFFICIENT_FUNDS") {
