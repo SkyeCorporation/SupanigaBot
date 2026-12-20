@@ -597,6 +597,19 @@ function stripVoiceRefusal(text) {
  * Env: openroter
  */
 async function synthesizeVoiceOgg(text) {
+ const voiceLib = require("./lib/esdeathVoice");
+ const { provider, geminiVoice } = voiceLib.getVoiceConfig();
+ if (provider === "gemini") {
+ try {
+ return await voiceLib.geminiSpeechOgg(text, { keys: geminiKeys(), voice: geminiVoice });
+ } catch (error) {
+ console.warn(`[esdeath] Gemini TTS gagal, pakai suara OpenRouter: ${errorDetail(error)}`);
+ }
+ }
+ return synthesizeOpenRouterOgg(text);
+}
+
+async function synthesizeOpenRouterOgg(text) {
  const apiKey = String(
  process.env.openroter
  || process.env.OPENROTER

@@ -314,7 +314,7 @@ module.exports = {
  aliases: ["cardinal"],
  cooldown: 3,
  description: "Cardinal: registrasi grup, info grup/user (gambar), moderasi, cmdload",
- usage: "c gr/ugr/gi [GID] | ui <ID user> | ban/unban | gban/ungban | cmdload | cboost | custach | udbr | dbr",
+ usage: "c gr/ugr/gi [GID] | ui <ID user> | ban/unban | gban/ungban | cmdload | cboost | custach | caivoice <nvidia|gemini> | udbr | dbr",
  category: "Admin",
  price: 0,
  role: 2,
@@ -360,6 +360,30 @@ module.exports = {
  if (!(role >= 2)) return api.reply("Command Cardinal khusus Moderator Bot dan Admin Bot.");
  const [rawAction, target, ...rest] = args;
  const action = rawAction?.toLowerCase();
+
+ if (action === "caivoice") {
+ if (!(role >= 3)) return api.reply("Pengaturan suara Esdeath khusus Admin Bot.");
+ const V = require("./lib/esdeathVoice");
+ const choice = String(target || "").toLowerCase();
+ const label = (c) => (c.provider === "gemini" ? `Gemini (voice ${c.geminiVoice})` : "OpenRouter HeyGen (voice Noelle)");
+ if (!choice) {
+ return api.reply([
+ "*Suara Esdeath (TTS)*",
+ `*Aktif:* ${label(V.getVoiceConfig())}`,
+ `Ganti: *${prefix}c caivoice nvidia* (suara bawaan) atau *${prefix}c caivoice gemini [nama voice]*`,
+ ].join("\n"));
+ }
+ let cfg;
+ if (["gemini", "google"].includes(choice)) {
+ const voice = rest[0] ? rest[0].replace(/[^A-Za-z]/g, "").slice(0, 30) : V.getVoiceConfig().geminiVoice;
+ cfg = V.setVoiceConfig({ provider: "gemini", geminiVoice: (voice || V.DEFAULT_GEMINI_VOICE).replace(/^./, (ch) => ch.toUpperCase()) });
+ } else if (["nvidia", "nvdia", "default", "bawaan", "openrouter", "heygen"].includes(choice)) {
+ cfg = V.setVoiceConfig({ provider: "openrouter" });
+ } else {
+ return api.reply(`Pilihan tidak dikenal. Gunakan: ${prefix}c caivoice nvidia atau ${prefix}c caivoice gemini`);
+ }
+ return api.reply(`Suara Esdeath sekarang: *${label(cfg)}*`);
+ }
 
  if (action === "custach") {
  if (!(role >= 3)) return api.reply("Custom achievement khusus Admin Bot.");
