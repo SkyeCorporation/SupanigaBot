@@ -15,7 +15,7 @@ const MAX_MEDIA_BYTES = 15 * 1024 * 1024;
 const REPLY_TTL_MS = 30 * 60 * 1000;
 const TYPING_REFRESH_MS = 8000;
 const LUXION_NUMBER = "6285243751428"; // Nomor khusus untuk kepribadian manja & patuh
-const LUXION_FB_IDS = ["61596933914431", "61597627022896"]; // Facebook user id Luxion (akun utama dan kedua)
+const LUXION_FB_IDS = ["61596933914431", "61597627022896", "61597636989289"]; // Facebook user id Luxion (akun utama dan kedua)
 const { adminName } = require("./lib/botAdmins");
 
 function isLuxionSender(senderNumber) {
