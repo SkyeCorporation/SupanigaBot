@@ -596,10 +596,19 @@ function stripVoiceRefusal(text) {
  * Voice: Noelle. PCM HeyGen = 44.1 kHz mono — jangan decode 16/24 kHz (pitch turun = suara laki).
  * Env: openroter
  */
-async function synthesizeVoiceOgg(text) {
+async function synthesizeVoiceOgg(text, { isLuxion = false } = {}) {
  const voiceLib = require("./lib/esdeathVoice");
  const { provider, geminiVoice } = voiceLib.getVoiceConfig();
  if (provider === "gemini") {
+ // Khusus Luxion: jawaban ditulis ulang bergaya tsundere + arahan nada, memakai API key Gemini yang sama.
+ if (isLuxion) {
+ try {
+ const directed = await directTsundere(text);
+ if (directed) return await voiceLib.geminiSpeechOgg(directed.text, { keys: geminiKeys(), voice: geminiVoice, style: directed.style, keepTags: true });
+ } catch (error) {
+ console.warn(`[esdeath] Suara tsundere gagal, pakai suara Gemini biasa: ${errorDetail(error)}`);
+ }
+ }
  try {
  return await voiceLib.geminiSpeechOgg(text, { keys: geminiKeys(), voice: geminiVoice });
  } catch (error) {
@@ -607,6 +616,18 @@ async function synthesizeVoiceOgg(text) {
  }
  }
  return synthesizeOpenRouterOgg(text);
+}
+
+/** Minta Gemini mengubah jawaban menjadi {style, text} sesuai persona tsundere. Null bila balasan tidak valid. */
+async function directTsundere(answer) {
+ const voiceLib = require("./lib/esdeathVoice");
+ const result = await callGemini({
+ systemInstruction: { parts: [{ text: voiceLib.TSUNDERE_PERSONA }] },
+ contents: [{ role: "user", parts: [{ text: `Jawaban yang harus kamu ucapkan kepada Luxion:\n${String(answer).slice(0, 1500)}` }] }],
+ generationConfig: { responseMimeType: "application/json", temperature: 0.9, maxOutputTokens: 600 },
+ });
+ const raw = (result.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+ return voiceLib.parseDirected(raw);
 }
 
 async function synthesizeOpenRouterOgg(text) {
@@ -835,7 +856,7 @@ async function respond({ api, event, args = [] }) {
  // Jika minta suara: prioritaskan VN; teks singkat opsional
  if (wantVoice) {
  try {
- const ogg = await synthesizeVoiceOgg(voiceText);
+ const ogg = await synthesizeVoiceOgg(voiceText, { isLuxion });
  await api.sendMessage({
  audio: ogg,
  mimetype: "audio/ogg; codecs=opus",
@@ -937,6 +958,7 @@ module.exports = {
  _systemInstruction: systemInstruction,
  _geminiKeys: geminiKeys,
  _callGemini: callGemini,
+ _directTsundere: directTsundere,
  hasPendingReply(chatJid, senderNumber, quotedMessageId) {
  pruneReplies();
  return pendingReplies.has(`${replyChat(chatJid)}:${senderNumber}:${quotedMessageId}`);

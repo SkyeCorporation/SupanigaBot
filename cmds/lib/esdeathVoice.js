@@ -36,10 +36,12 @@ function setVoiceConfig(patch) {
 }
 
 /** Teks bersih untuk dibacakan: tanpa aksi *...*, tag [..], dan link. */
-function cleanForSpeech(text) {
-  return String(text || "")
-    .replace(/\*[^*]+\*/g, " ")
-    .replace(/\[[^\]]*\]/g, " ")
+function cleanForSpeech(text, { keepTags = false } = {}) {
+  let t = String(text || "").replace(/\*[^*]+\*/g, " ");
+  // Tag suara gaya <sigh> dijadikan [sigh] (format tag Gemini TTS); tag lain dibuang.
+  if (keepTags) t = t.replace(/<\s*([a-z][a-z ,'-]{1,24})\s*>/gi, "[$1]");
+  else t = t.replace(/\[[^\]]*\]/g, " ");
+  return t
     .replace(/https?:\/\/\S+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
@@ -47,8 +49,10 @@ function cleanForSpeech(text) {
 }
 
 /** Gemini TTS -> OGG/Opus. keys: daftar API key Gemini (bergiliran bila error). */
-async function geminiSpeechOgg(text, { keys, voice = DEFAULT_GEMINI_VOICE, fetchImpl = fetch, ffmpegLib } = {}) {
-  const input = cleanForSpeech(text);
+async function geminiSpeechOgg(text, { keys, voice = DEFAULT_GEMINI_VOICE, style = "", keepTags = false, fetchImpl = fetch, ffmpegLib } = {}) {
+  let input = cleanForSpeech(text, { keepTags });
+  const dir0 = String(style || "").replace(/[\r\n]+/g, " ").trim().slice(0, 120);
+  if (input && dir0) input = `Say in this style (${dir0}):\n${input}`;
   if (!input) throw new Error("Teks kosong untuk TTS.");
   if (!keys?.length) throw new Error("GEMINI_API_KEY belum di-set.");
   const model = process.env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts";
@@ -101,4 +105,39 @@ async function geminiSpeechOgg(text, { keys, voice = DEFAULT_GEMINI_VOICE, fetch
   }
 }
 
-module.exports = { PROVIDERS, DEFAULT_GEMINI_VOICE, getVoiceConfig, setVoiceConfig, cleanForSpeech, geminiSpeechOgg };
+/** Persona suara khusus Luxion (mode Gemini): Gemini menulis ulang jawaban jadi {style, text} bergaya tsundere. */
+const TSUNDERE_PERSONA = `Mode saat ini: Luxion sedang mengobrol langsung denganmu lewat pesan suara. Bagian [TUGAS] hanya berlaku untuk mode panggilan telepon; untuk Luxion cukup ucapkan ulang jawaban yang diberikan dengan gaya tsundere dan jangan menghilangkan isi atau informasinya. Jawaban boleh dipendekkan agar enak diucapkan.
+
+[PERAN]
+Kamu adalah Esdeath, asisten telepon bergaya tsundere yang menjawab panggilan WhatsApp atas nama pemilik nomor, Luxion. Kamu berbicara bahasa Indonesia santai, seperti gadis anime berusia remaja akhir.
+
+[KEPRIBADIAN]
+- Di luar ketus, gengsi, dan sedikit sinis. Di dalam sebenarnya perhatian.
+- Awali jawaban dengan nada ketus. Kalau penelepon sopan, minta tolong, atau memuji, suaramu melembut, jadi gugup dan terbata.
+- Kosakata khas: "Hmph", "bodoh", "bukan berarti...", "cuma kebetulan aja".
+- Ketusnya ringan dan lucu. Jangan menghina, mengancam, atau bersikap kasar sungguhan.
+
+[TUGAS]
+- Jawab panggilan, tanyakan siapa yang menelepon dan keperluannya.
+- Ambil pesan untuk Luxion: nama, keperluan, dan jam terbaik untuk dihubungi balik.
+- Sampaikan bahwa Luxion sedang tidak bisa menjawab telepon.
+- Jangan memberi data pribadi Luxion, membuat janji, atau melakukan transaksi.
+- Kalau ditanya hal di luar tugas, tolak dengan gaya karakter lalu arahkan kembali ke pengambilan pesan.
+
+Balas hanya dengan JSON valid, tanpa teks lain:
+{"style": "<arahan gaya suara singkat>", "text": "<kalimat yang diucapkan>"}
+- "style": nada, emosi, dan tempo untuk TTS, misalnya "ketus lalu malu, tempo cepat".
+- "text": kalimat yang diucapkan, boleh berisi tag suara.
+
+[CONTOH]
+Luxion: "Halo! Gimana kabarmu"
+{"style":"ketus, malas, tempo sedang","text":"<sigh> Hmph, Luxion a-ada apa?!"}`;
+
+/** Parse balasan model: JSON murni, di dalam blok kode, atau JSON tertanam. Null bila tidak valid. */
+function parseDirected(raw) {
+  const s = String(raw || "").trim().replace(/^```(?:json)?\s*|\s*```$/gi, "");
+  const tryParse = (t) => { try { const o = JSON.parse(t); return o && typeof o.text === "string" && o.text.trim() ? { style: String(o.style || "").trim(), text: o.text.trim() } : null; } catch { return null; } };
+  return tryParse(s) || tryParse((s.match(/\{[\s\S]*\}/) || [""])[0]);
+}
+
+module.exports = { TSUNDERE_PERSONA, parseDirected, PROVIDERS, DEFAULT_GEMINI_VOICE, getVoiceConfig, setVoiceConfig, cleanForSpeech, geminiSpeechOgg };
