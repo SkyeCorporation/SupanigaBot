@@ -1,0 +1,186 @@
+const grp = require("./lib/gameGroup");
+
+const TASK = "Chess";
+const API = (process.env.CHESS_API_BASE || "https://replay-rated-chess-arena.lovable.app").replace(/\/+$/, "") + "/api";
+const LEVELS = { easy: "Easy (Elo 800)", normal: "Normal (Elo 1600)", hard: "Hard (Elo 2100)", champion: "Champion (Elo 3200)" };
+const IDLE_MS = 6 * 60 * 60 * 1000; // sesi dibuang bila tidak ada aktivitas
+const MOVE_RE = /^([a-h][1-8])\s*[-,>]?\s*([a-h][1-8])\s*([qrbn])?$/i;
+
+const sessions = new Map(); // nomor -> { room, nomor, chatJid, groupJid, at }
+
+/** Panggil API catur (GET + query). Mengembalikan { ok, status, data }. */
+async function call(path, params) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v != null && v !== "") q.set(k, String(v));
+  const res = await fetch(`${API}/${path}?${q}`, { signal: AbortSignal.timeout(25000), headers: { accept: "application/json" } });
+  let data = null;
+  try { data = await res.json(); } catch { /* bukan JSON */ }
+  return { ok: !!data?.success, status: res.status, data };
+}
+
+/** Ambil gambar papan (PNG) dari alamat "gambar" di balasan API; null bila gagal. Tidak pernah mengirim link. */
+async function boardImage(d) {
+  if (!d?.gambar) return null;
+  try {
+    const res = await fetch(d.gambar, { signal: AbortSignal.timeout(25000) });
+    if (!res.ok || !/image\//i.test(res.headers.get("content-type") || "")) return null;
+    return Buffer.from(await res.arrayBuffer());
+  } catch (e) {
+    console.warn(`[chess] gambar gagal: ${e.message}`);
+    return null;
+  }
+}
+
+async function sendBoard(send, d, extra = "") {
+  const caption = [d.message, extra].filter(Boolean).join("\n\n");
+  const img = await boardImage(d);
+  return send(img ? { image: img, caption } : caption);
+}
+
+function drop(s) {
+  sessions.delete(s.nomor);
+}
+
+async function finish(s, d, usersData, api) {
+  drop(s);
+  await usersData.clearTask(s.nomor).catch(() => {});
+  const res = d?.hasil?.pesan || d?.message || "Pertandingan selesai.";
+  if (s.groupJid) {
+    const name = (await usersData.get(s.nomor).catch(() => null))?.nama || "User";
+    await grp.announce(api, usersData, s.nomor, `*Hasil Catur*\n*Pemain:* ${name}\n*Lawan:* Esdeath AI (${s.levelName})\n${res}`).catch(() => {});
+  }
+}
+
+module.exports = {
+  config: {
+    name: "chess",
+    aliases: ["catur"],
+    cooldown: 0,
+    description: "Main catur melawan Esdeath AI di chat pribadi. Level: easy, normal, hard, champion",
+    usage: "chess <easy|normal|hard|champion> [menit] | chess resign",
+    category: "Minigame",
+    price: 0,
+    role: 0,
+    groupOnly: true,
+    dmSubs: ["resign", "stop", "menyerah", "board", "papan"],
+  },
+
+  // Langkah hanya dibaca di chat pribadi, saat ada sesi aktif, contoh: A2 A4
+  hasPendingSelection(chatJid, nomor, quotedId, text, event) {
+    if (event?.isGroup) return false;
+    const s = sessions.get(String(nomor));
+    if (s && Date.now() - s.at > IDLE_MS) { drop(s); return false; }
+    return !!s && MOVE_RE.test(String(text || "").trim());
+  },
+
+  async onReply({ api, event, text, usersData }) {
+    const s = sessions.get(String(event.senderNumber));
+    if (!s) return false;
+    const u = await usersData.get(s.nomor);
+    if (u?.task !== TASK) { drop(s); return false; } // sudah dibatalkan
+    const m = String(text).trim().match(MOVE_RE);
+    if (!m) return false;
+    s.at = Date.now();
+    const params = { room: s.room, petak: m[1].toUpperCase(), ke: m[2].toUpperCase(), promosi: (m[3] || "").toLowerCase() };
+    let r;
+    try {
+      r = await call("vsai/move", params);
+      if (r.status === 409 && /berubah/i.test(r.data?.error || "")) r = await call("vsai/move", params); // posisi baru berubah: ulang sekali
+    } catch (e) {
+      console.warn(`[chess] move gagal: ${e.message}`);
+      await api.reply("Server catur tidak merespons. Coba kirim langkahnya lagi.");
+      return true;
+    }
+    const d = r.data;
+    if (!r.ok) {
+      const err = String(d?.error || "");
+      if (/sudah berakhir/i.test(err)) { await finish(s, d, usersData, api); await api.reply(err); return true; }
+      if (/room .*tidak ditemukan/i.test(err)) { drop(s); await usersData.clearTask(s.nomor).catch(() => {}); await api.reply("Sesi catur sudah tidak ada. Mulai lagi dengan perintah chess."); return true; }
+      if (r.status === 400 || /tidak sah|tidak dikenali/i.test(err)) { await api.reply("Gerakan tidak valid."); return true; }
+      await api.reply(err || "Gerakan tidak valid.");
+      return true;
+    }
+    await sendBoard((c) => api.reply(c), d);
+    if (d.selesai) await finish(s, d, usersData, api);
+    return true;
+  },
+
+  async onStart({ api, args, event, usersData, prefix }) {
+    const nomor = event.senderNumber;
+    const sub = String(args[0] || "").toLowerCase();
+    await grp.remember(usersData, event);
+
+    if (["resign", "stop", "menyerah"].includes(sub)) {
+      const s = sessions.get(nomor);
+      if (!s) return api.reply("Tidak ada permainan catur yang sedang berjalan.");
+      try {
+        const r = await call("vsai/resign", { room: s.room });
+        await finish(s, r.data, usersData, api);
+        return sendBoard((c) => api.reply(c), r.data || { message: "Anda menyerah." });
+      } catch {
+        await finish(s, null, usersData, api);
+        return api.reply("Anda menyerah. Permainan dihentikan.");
+      }
+    }
+
+    if (["board", "papan"].includes(sub)) {
+      const s = sessions.get(nomor);
+      if (!s) return api.reply("Tidak ada permainan catur yang sedang berjalan.");
+      try {
+        const r = await call("getSession", { room: s.room, format: "json" });
+        if (!r.ok) return api.reply(r.data?.error || "Gagal mengambil papan.");
+        return sendBoard((c) => api.reply(c), r.data);
+      } catch { return api.reply("Server catur tidak merespons."); }
+    }
+
+    if (!LEVELS[sub]) {
+      return api.reply([
+        "*Chess - lawan Esdeath AI*",
+        `Gunakan: *${prefix}chess <level> [menit]*`,
+        Object.entries(LEVELS).map(([k, v]) => `*${k}* ${v}`).join("\n"),
+        "Menit opsional (bawaan 5, boleh desimal, maksimal 180, atau none tanpa batas waktu).",
+        `Contoh: ${prefix}chess normal 3`,
+        "Papan dikirim ke chat pribadi. Langkah ditulis seperti *E2 E4*. Menyerah: " + `${prefix}chess resign`,
+      ].join("\n"));
+    }
+
+    let times = null;
+    if (args[1] != null) {
+      const t = String(args[1]).toLowerCase().replace(",", ".");
+      if (t === "none" || t === "tanpa") times = "none";
+      else if (Number.isFinite(Number(t)) && Number(t) > 0 && Number(t) <= 180) times = t;
+      else return api.reply("Waktu harus angka menit (misal 3, 5, 10; maksimal 180) atau none.");
+    }
+
+    const user = await usersData.get(nomor);
+    if (user?.task && user.task !== TASK) return api.reply(`Kamu masih dalam task: *${user.task}*.\nKetik ${prefix}cancel untuk membatalkan.`);
+    if (sessions.has(nomor)) {
+      return api.reply(event.isGroup ? "Permainan catur masih berjalan, lanjutkan di DM bot." : `Permainan catur masih berjalan. Ketik ${prefix}chess board untuk melihat papan atau ${prefix}chess resign untuk menyerah.`);
+    }
+
+    let r;
+    try {
+      r = await call("vsai/createGame", { mode: sub, times, name: String(user?.nama || event.senderName || "Kamu").replace(/\s+/g, " ").trim().slice(0, 20) || "Kamu" });
+    } catch (e) {
+      console.warn(`[chess] create gagal: ${e.message}`);
+      return api.reply("Server catur tidak merespons. Coba lagi nanti.");
+    }
+    if (!r.ok) return api.reply(r.data?.error || "Gagal membuat permainan catur.");
+
+    const d = r.data;
+    const dmJid = grp.dmJidFor(nomor, event);
+    const s = { room: d.room, nomor, chatJid: event.isGroup ? dmJid : event.chatJid, groupJid: event.isGroup ? event.chatJid : null, levelName: LEVELS[sub], at: Date.now() };
+    sessions.set(nomor, s);
+    await usersData.setTask(nomor, TASK);
+    const help = "Kirim langkah seperti *E2 E4*. Menyerah: " + `${prefix}chess resign`;
+    try {
+      if (event.isGroup) await sendBoard((c) => api.sendMessage(c, dmJid), d, help);
+      else await sendBoard((c) => api.reply(c), d, help);
+    } catch (e) {
+      drop(s);
+      await usersData.clearTask(nomor).catch(() => {});
+      return api.reply("Gagal mengirim papan ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.");
+    }
+    if (event.isGroup) return api.reply(`Permainan catur melawan Esdeath AI (${LEVELS[sub]}) sudah dimulai, silahkan periksa DM bot anda.`);
+  },
+};
