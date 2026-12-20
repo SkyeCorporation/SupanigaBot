@@ -1,3 +1,4 @@
+const grp = require("./lib/gameGroup");
 const TASK = "Trade";
 const TTL = 10 * 60 * 1000;
 const ADMIN_FEE = 2.5; // biaya admin per pihak, ditambah pajak masing-masing
@@ -5,6 +6,7 @@ const offers = new Map(); // nomor -> { to, toID, type, cardId, name, star, chat
 const TYPES = { arkn: "arkn", ak: "arkn", arknights: "arkn", gi: "gi", genshin: "gi", ba: "ba", bluearchive: "ba", gfl: "gfl", girlsfrontline: "gfl", gbf: "gbf", granblue: "gbf", granbluefantasy: "gbf", csgo: "csgo", cs: "csgo", cs2: "csgo", skin: "csgo" };
 const LABEL = { arkn: "Arknights", gi: "Genshin Impact", ba: "Blue Archive", gfl: "Girls Frontline", gbf: "Granblue Fantasy", csgo: "CS:GO" };
 const fresh = (o) => o && Date.now() - o.at < TTL;
+const stars = (n) => (Number(n) > 0 && Number(n) <= 10 ? "★".repeat(Number(n)) : String(n));
 const itemText = (o) => `${String(o.name).replace(/\s+/g, " ")} (${LABEL[o.type]}, ID ${o.cardId}, ${o.type === "csgo" ? "tier " + o.star : o.star + " bintang"})`;
 
 module.exports = {
@@ -25,7 +27,13 @@ module.exports = {
     const mine = () => (fresh(offers.get(me)) ? offers.get(me) : null);
     const release = async (n) => { offers.delete(n); await usersData.clearTask(n).catch(() => {}); };
     const bail = async (text) => { if (!mine()) await usersData.clearTask(me).catch(() => {}); return api.reply(text); };
-    const tell = (o, text) => o?.chatJid && api.sendMessage(text, o.chatJid).catch(() => {});
+    // Notifikasi ke user lain: DM lebih dulu, bila gagal ke chat tempat dia terakhir membuat penawaran
+    const notify = async (nomor, text, fallbackChat) => {
+      try { return await api.sendMessage(text, grp.dmJidFor(nomor, { platform: /^fb\d+$/i.test(String(nomor)) ? "facebook" : event.platform })); }
+      catch { if (fallbackChat) return api.sendMessage(text, fallbackChat).catch(() => {}); }
+    };
+    const tell = (o, text) => o && notify(o.sender, text, o.chatJid);
+    const myName = user?.nama || event.senderName || "User";
     const sub = String(args[0] || "").toLowerCase();
 
     if (!sub || sub === "help" || sub === "status") {
@@ -71,7 +79,7 @@ module.exports = {
       const feeMe = chargeFor(ADMIN_FEE, meU?.money ?? 0);
       o.confirmed = true;
       if (!other.confirmed) {
-        tell(other, `User yang bertrade dengan Anda sudah konfirmasi.\nAnda menerima: ${itemText(o)}\nAnda memberi: ${itemText(other)}\nKetik ${p} confirm untuk menyelesaikan.`);
+        tell(other, `*${myName}* Mengonfirmasi trade`);
         return api.reply(`Konfirmasi tercatat.\n*Anda memberi:* ${itemText(o)}\n*Anda menerima:* ${itemText(other)}\n*Biaya admin Anda:* ${chargeText(feeMe)}\nMenunggu #${o.toID} mengetik ${p} confirm.`);
       }
       const feeOt = chargeFor(ADMIN_FEE, otherUser?.money ?? 0);
@@ -92,7 +100,7 @@ module.exports = {
         return api.reply(msg);
       }
       await release(me); await release(o.to);
-      const done = (give, get, fee) => `*Trade berhasil*\n*Anda memberi:* ${itemText(give)}\n*Anda menerima:* ${itemText(get)}\n*Biaya admin:* ${chargeText(fee)}`;
+      const done = (give, get, fee) => `Trade berhasil dilakukan!`+`\n\n*Anda memberi:* ${itemText(give)}\n*Anda menerima:* ${itemText(get)}\n*Biaya admin:* ${chargeText(fee)}`;
       tell(other, done(other, o, feeOt));
       return api.reply(done(o, other, feeMe));
     }
@@ -109,13 +117,18 @@ module.exports = {
     if (!row) return bail(`Item ${cardId} tidak ada di inventory ${LABEL[type]} Anda.`);
     if (row.locked) return bail(`Item ${row.name} (ID ${row.cardId}) sedang terkunci. Buka dengan ${prefix}${type} unlock ${row.cardId}`);
     const wasOther = offers.get(target.nomor);
-    offers.set(me, { to: target.nomor, toID: target.userID, type, cardId: row.cardId, name: row.name, star: row.star, chatJid: event.chatJid, confirmed: false, at: Date.now() });
+    offers.set(me, { to: target.nomor, toID: target.userID, type, cardId: row.cardId, name: row.name, star: row.star, chatJid: event.chatJid, sender: me, confirmed: false, at: Date.now() });
     const counter = fresh(wasOther) && wasOther.to === me ? wasOther : null;
     if (counter) counter.confirmed = false; // penawaran berubah, konfirmasi lama tidak berlaku
     const o = offers.get(me);
-    if (counter) tell(counter, `User yang bertrade dengan Anda mengirim atau mengubah penawaran: ${itemText(o)}\nKetik ${p} confirm bila setuju.`);
+    const line = `${o.cardId}: ${String(o.name).replace(/\s+/g, " ")} (${stars(o.star)})`;
+    if (!counter) {
+      notify(target.nomor, `Permintaan trade dari *${user?.userID}*. item *${o.cardId}*: *${String(o.name).replace(/\s+/g, " ")}* (${stars(o.star)})`, null);
+    } else {
+      notify(target.nomor, `Permintaan trade dibalas oleh *${myName}* *(${user?.userID})*. Item: ${line}. silahkan melakukan *${p} confirm*\n\nBerhasil memproses trade.. silahkan tunggu konfirmasi kedua pihak`, counter.chatJid);
+    }
     return api.reply([
-      "*Penawaran trade dibuat*",
+      counter ? "Berhasil memproses trade.. silahkan tunggu konfirmasi kedua pihak" : "*Penawaran trade dibuat*",
       `*Anda memberi:* ${itemText(o)}`,
       counter ? `*Anda menerima:* ${itemText(counter)}` : `Menunggu #${target.userID} mengirim penawaran balasan: ${p} <ID Anda> <arkn|gi|ba|gfl|gbf|csgo> <ID item>`,
       counter ? `Kedua pihak wajib mengetik ${p} confirm. Ketik ${p} cancel untuk batal.` : `Setelah keduanya mengirim penawaran, kedua pihak wajib mengetik ${p} confirm.`,

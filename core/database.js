@@ -70,6 +70,37 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
       updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (nomor, cardId)
     );
+    CREATE TABLE IF NOT EXISTS shop_listings (
+      id        TEXT PRIMARY KEY,
+      seller    TEXT NOT NULL,
+      itemType  TEXT NOT NULL,
+      cardId    TEXT NOT NULL,
+      charId    TEXT,
+      name      TEXT NOT NULL,
+      star      INTEGER NOT NULL DEFAULT 1,
+      kind      TEXT,
+      worth     REAL NOT NULL DEFAULT 0,
+      image     TEXT,
+      askPrice  REAL NOT NULL DEFAULT 0,
+      status    TEXT NOT NULL DEFAULT 'open',
+      buyer     TEXT,
+      createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      soldAt    TEXT
+    );
+    CREATE TABLE IF NOT EXISTS shop_bids (
+      id        TEXT PRIMARY KEY,
+      listingId TEXT NOT NULL,
+      buyer     TEXT NOT NULL,
+      price     REAL NOT NULL DEFAULT 0,
+      pct       REAL NOT NULL DEFAULT 0,
+      tax       REAL NOT NULL DEFAULT 0,
+      fee       REAL NOT NULL DEFAULT 0,
+      total     REAL NOT NULL DEFAULT 0,
+      sellerOk  INTEGER NOT NULL DEFAULT 0,
+      buyerOk   INTEGER NOT NULL DEFAULT 0,
+      status    TEXT NOT NULL DEFAULT 'pending',
+      createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE IF NOT EXISTS redeem_claims (
       code      TEXT NOT NULL,
       nomor     TEXT NOT NULL,
@@ -228,7 +259,7 @@ function toGroup(row) {
 
 /* ---------- usersData ---------- */
 
-const INV_TABLES = ["arkn_inv", "gi_inv", "ba_inv", "gfl_inv", "gbf_inv", "csgo_inv", "stock_pos", "stock_stat"];
+const INV_TABLES = ["arkn_inv", "gi_inv", "ba_inv", "gfl_inv", "gbf_inv", "csgo_inv", "stock_pos", "stock_stat", "shop_listings", "shop_bids"];
 const tableExists = (name) => !!getDb().prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
 
 export const usersData = {
@@ -919,6 +950,129 @@ export const usersData = {
     return out;
   },
 
+  /* ---------- Shop (market antar user) ---------- */
+  _shopId(table) {
+    const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const database = getDb();
+    for (let i = 0; i < 50; i++) {
+      let id = "";
+      for (let k = 0; k < 5; k++) id += A[Math.floor(Math.random() * A.length)];
+      if (!database.prepare(`SELECT 1 FROM ${table} WHERE id=?`).get(id)) return id;
+    }
+    throw new Error("Gagal membuat ID unik.");
+  },
+  /** Pasang item untuk dijual: 1 lembar diambil dari inventory (escrow) dan disimpan di listing. */
+  async shopCreate(nomor, type, cardId, askPrice, maxActive = 15) {
+    const TBL = { arkn: "arkn_inv", gi: "gi_inv", ba: "ba_inv", gfl: "gfl_inv", gbf: "gbf_inv", csgo: "csgo_inv" };
+    const t = TBL[type];
+    if (!t) throw Object.assign(new Error("Jenis item tidak valid."), { code: "BAD_TYPE" });
+    const n = normalizeNumber(nomor);
+    const database = getDb();
+    let id;
+    database.transaction(() => {
+      const active = database.prepare("SELECT COUNT(*) AS c FROM shop_listings WHERE seller=? AND status='open'").get(n).c;
+      if (active >= maxActive) throw Object.assign(new Error("Batas listing tercapai."), { code: "LIMIT", max: maxActive });
+      const row = database.prepare(`SELECT * FROM ${t} WHERE nomor=? AND UPPER(cardId)=UPPER(?) AND qty>0`).get(n, String(cardId));
+      if (!row) throw Object.assign(new Error("Item tidak dimiliki."), { code: "NOT_OWNED" });
+      if (row.locked) throw Object.assign(new Error("Item terkunci."), { code: "LOCKED", row });
+      if (row.qty > 1) database.prepare(`UPDATE ${t} SET qty=qty-1, updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND cardId=?`).run(n, row.cardId);
+      else database.prepare(`DELETE FROM ${t} WHERE nomor=? AND cardId=?`).run(n, row.cardId);
+      id = this._shopId("shop_listings");
+      const ask = roundMoney(askPrice != null && askPrice > 0 ? askPrice : row.price);
+      database.prepare("INSERT INTO shop_listings (id, seller, itemType, cardId, charId, name, star, kind, worth, image, askPrice) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+        .run(id, n, type, row.cardId, row.charId, row.name, row.star, row.type, row.price, row.image, ask);
+    })();
+    return this.shopGet(id);
+  },
+  async shopGet(id) {
+    return getDb().prepare("SELECT * FROM shop_listings WHERE UPPER(id)=UPPER(?)").get(String(id || "")) || null;
+  },
+  async shopPage(page = 1, size = 6) {
+    const database = getDb();
+    const total = database.prepare("SELECT COUNT(*) AS c FROM shop_listings WHERE status='open'").get().c;
+    const pages = Math.max(1, Math.ceil(total / size));
+    const pg = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+    const rows = database.prepare("SELECT * FROM shop_listings WHERE status='open' ORDER BY createdAt DESC, rowid DESC LIMIT ? OFFSET ?").all(size, (pg - 1) * size);
+    return { rows, total, pages, page: pg };
+  },
+  /** Item kembali ke penjual; semua penawaran terbuka dibatalkan. */
+  async shopCancel(id, nomor, { force = false } = {}) {
+    const TBL = { arkn: "arkn_inv", gi: "gi_inv", ba: "ba_inv", gfl: "gfl_inv", gbf: "gbf_inv", csgo: "csgo_inv" };
+    const database = getDb();
+    const n = normalizeNumber(nomor);
+    let listing;
+    database.transaction(() => {
+      listing = database.prepare("SELECT * FROM shop_listings WHERE UPPER(id)=UPPER(?)").get(String(id));
+      if (!listing || listing.status !== "open") throw Object.assign(new Error("Listing tidak aktif."), { code: "NOT_FOUND" });
+      if (listing.seller !== n && !force) throw Object.assign(new Error("Bukan penjual."), { code: "NOT_SELLER" });
+      const t = TBL[listing.itemType];
+      database.prepare(`INSERT INTO ${t} (nomor, cardId, charId, name, star, type, price, image, qty, locked) VALUES (?,?,?,?,?,?,?,?,1,0)
+        ON CONFLICT(nomor, cardId) DO UPDATE SET qty = qty + 1, updatedAt=CURRENT_TIMESTAMP`).run(listing.seller, listing.cardId, listing.charId, listing.name, listing.star, listing.kind, listing.worth, listing.image);
+      database.prepare("UPDATE shop_listings SET status='cancelled' WHERE id=?").run(listing.id);
+      database.prepare("UPDATE shop_bids SET status='cancelled' WHERE listingId=? AND status='pending'").run(listing.id);
+    })();
+    return listing;
+  },
+  async shopBidCreate(listingId, buyer, quote) {
+    const database = getDb();
+    const b = normalizeNumber(buyer);
+    let id, dup = null;
+    database.transaction(() => {
+      const l = database.prepare("SELECT * FROM shop_listings WHERE UPPER(id)=UPPER(?)").get(String(listingId));
+      if (!l || l.status !== "open") throw Object.assign(new Error("Listing tidak aktif."), { code: "NOT_FOUND" });
+      if (l.seller === b) throw Object.assign(new Error("Tidak bisa membeli barang sendiri."), { code: "SELF" });
+      dup = database.prepare("SELECT * FROM shop_bids WHERE listingId=? AND buyer=? AND status='pending'").get(l.id, b);
+      if (dup) return;
+      id = this._shopId("shop_bids");
+      database.prepare("INSERT INTO shop_bids (id, listingId, buyer, price, pct, tax, fee, total) VALUES (?,?,?,?,?,?,?,?)")
+        .run(id, l.id, b, l.askPrice, quote.pct, quote.tax, quote.fee, quote.total);
+    })();
+    if (dup) throw Object.assign(new Error("Penawaran sudah ada."), { code: "DUP", bid: dup });
+    return this.shopBid(id);
+  },
+  async shopBid(id) {
+    return getDb().prepare("SELECT * FROM shop_bids WHERE UPPER(id)=UPPER(?)").get(String(id || "")) || null;
+  },
+  async shopBidsFor(listingId) {
+    return getDb().prepare("SELECT * FROM shop_bids WHERE listingId=? AND status='pending' ORDER BY createdAt ASC").all(listingId);
+  },
+  /** Hitung ulang total (pajak mengikuti saldo pembeli saat penjual setuju) dan tandai persetujuan penjual. */
+  async shopBidSellerOk(id, quote) {
+    getDb().prepare("UPDATE shop_bids SET sellerOk=1, pct=?, tax=?, fee=?, total=? WHERE UPPER(id)=UPPER(?) AND status='pending'").run(quote.pct, quote.tax, quote.fee, quote.total, String(id));
+    return this.shopBid(id);
+  },
+  async shopBidBuyerOk(id) {
+    getDb().prepare("UPDATE shop_bids SET buyerOk=1 WHERE UPPER(id)=UPPER(?) AND status='pending'").run(String(id));
+    return this.shopBid(id);
+  },
+  async shopBidReject(id) {
+    getDb().prepare("UPDATE shop_bids SET status='rejected' WHERE UPPER(id)=UPPER(?) AND status='pending'").run(String(id));
+  },
+  /** Eksekusi transaksi setelah kedua pihak konfirmasi: potong pembeli (harga+pajak+biaya admin), bayar penjual, pindah item. */
+  async shopExecute(bidId) {
+    const TBL = { arkn: "arkn_inv", gi: "gi_inv", ba: "ba_inv", gfl: "gfl_inv", gbf: "gbf_inv", csgo: "csgo_inv" };
+    const database = getDb();
+    let out;
+    database.transaction(() => {
+      const bid = database.prepare("SELECT * FROM shop_bids WHERE UPPER(id)=UPPER(?)").get(String(bidId));
+      if (!bid || bid.status !== "pending" || !bid.sellerOk || !bid.buyerOk) throw Object.assign(new Error("Transaksi belum siap."), { code: "NOT_READY" });
+      const l = database.prepare("SELECT * FROM shop_listings WHERE id=?").get(bid.listingId);
+      if (!l || l.status !== "open") throw Object.assign(new Error("Listing tidak aktif."), { code: "NOT_FOUND" });
+      const total = roundMoney(bid.total);
+      const r = database.prepare("UPDATE users SET money=ROUND(money - ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND ROUND(money, 2) >= ?").run(total, bid.buyer, total);
+      if (!r.changes) throw Object.assign(new Error("Saldo tidak mencukupi."), { code: "INSUFFICIENT_FUNDS" });
+      database.prepare("UPDATE users SET money=ROUND(money + ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(roundMoney(bid.price), l.seller);
+      const t = TBL[l.itemType];
+      database.prepare(`INSERT INTO ${t} (nomor, cardId, charId, name, star, type, price, image, qty, locked) VALUES (?,?,?,?,?,?,?,?,1,0)
+        ON CONFLICT(nomor, cardId) DO UPDATE SET qty = qty + 1, updatedAt=CURRENT_TIMESTAMP`).run(bid.buyer, l.cardId, l.charId, l.name, l.star, l.kind, l.worth, l.image);
+      database.prepare("UPDATE shop_listings SET status='sold', buyer=?, soldAt=CURRENT_TIMESTAMP WHERE id=?").run(bid.buyer, l.id);
+      database.prepare("UPDATE shop_bids SET status='done' WHERE id=?").run(bid.id);
+      database.prepare("UPDATE shop_bids SET status='cancelled' WHERE listingId=? AND status='pending'").run(l.id);
+      out = { bid: { ...bid, status: "done" }, listing: { ...l, status: "sold", buyer: bid.buyer } };
+    })();
+    return out;
+  },
+
   /** Klaim kode redeem atomik. Hasil: { status: "ok"|"used"|"full", user?, leveledUp?, claimed } */
   async redeemClaim(code, nomor, { limit = 0, money = 0, exp = 0 } = {}) {
     const database = getDb();
@@ -1036,7 +1190,8 @@ export const usersData = {
    * Transfer uang antar user secara atomik.
    * Error (properti `code`): INVALID_AMOUNT, SELF_TRANSFER, SENDER_NOT_FOUND, TARGET_NOT_FOUND, INSUFFICIENT_FUNDS.
    */
-  async transfer(fromNomor, toNomor, amount) {
+  async transfer(fromNomor, toNomor, amount, fee = 0) {
+    const feeValue = roundMoney(Math.max(0, Number(fee) || 0));
     const value = Number(amount);
     const fail = (code, message) => Object.assign(new Error(message), { code });
     if (!Number.isSafeInteger(value) || value <= 0) throw fail("INVALID_AMOUNT", "Jumlah harus bilangan bulat lebih dari 0.");
@@ -1051,8 +1206,8 @@ export const usersData = {
       const target = database.prepare("SELECT * FROM users WHERE nomor = ?").get(to);
       if (!sender) throw fail("SENDER_NOT_FOUND", "Pengirim tidak ditemukan.");
       if (!target) throw fail("TARGET_NOT_FOUND", "Penerima tidak ditemukan.");
-      if (sender.money < value) throw fail("INSUFFICIENT_FUNDS", "Saldo tidak mencukupi.");
-      database.prepare("UPDATE users SET money = ROUND(money - ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor = ?").run(value, from);
+      if (roundMoney(sender.money) < roundMoney(value + feeValue)) throw fail("INSUFFICIENT_FUNDS", "Saldo tidak mencukupi.");
+      database.prepare("UPDATE users SET money = ROUND(money - ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor = ?").run(roundMoney(value + feeValue), from);
       database.prepare("UPDATE users SET money = ROUND(money + ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor = ?").run(value, to);
     });
     run();

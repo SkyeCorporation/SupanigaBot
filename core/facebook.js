@@ -435,6 +435,11 @@ export async function handleFacebookMessage(api, event) {
       await botApi.reply(` Command ini khusus *${ROLE_NAMES[cfg.role] || "role " + cfg.role}* (role ${cfg.role}).`);
       return;
     }
+    // Perintah khusus grup (gacha, memulai minigame); subcommand di dmSubs boleh di chat pribadi
+    if (cfg.groupOnly && !msgEvent.isGroup && !(cfg.dmSubs || []).includes(String(args[0] || "").toLowerCase())) {
+      await botApi.reply("Perintah ini tidak dapat dilakukan dalam private chat");
+      return;
+    }
     if (cfg.task) {
       const fresh = await usersData.get(nomor);
       if (fresh?.task && fresh.task !== cfg.task) {

@@ -104,6 +104,8 @@ module.exports = {
     category: "Minigame",
     price: 0,
     role: 0,
+    groupOnly: true,
+    dmSubs: ["stop", "skip"],
   },
   hasPendingSelection(chatJid, nomor, quotedId, text, event) {
     if (event?.isGroup) return false;

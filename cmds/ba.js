@@ -1,3 +1,4 @@
+const sellAll = require("./lib/sellAll");
 const { renderPull, renderGrid, money } = require("./lib/baCards");
 
 const store = require("./lib/baStore");
@@ -38,15 +39,18 @@ const plural = (n, w) => `${n} ${w}`;
 const ids = (args) => args.join(" ").split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
 
 module.exports = {
+  hasPendingSelection: sellAll.hasPending,
+  onReply: sellAll.onReply,
   config: {
     name: "ba",
     aliases: ["bluearchive", "schale"],
     cooldown: 5,
-    description: "Gacha kartu Blue Archive: pull, bulk, inv, show, lock, unlock, sell, sellc, sells",
-    usage: "ba pull | bulk <1-10> | inv [hal] | show <ID> | lock <ID> | unlock <ID> | sell <ID> | sellc <ID, ID> | sells <bintang, bintang>",
+    description: "Gacha kartu Blue Archive: pull, bulk, inv, show, lock, unlock, sell, sellc, sells, sellall",
+    usage: "ba pull | bulk <1-10> | inv [hal] | show <ID> | lock <ID> | unlock <ID> | sell <ID> | sellc <ID, ID> | sells <bintang, bintang> | sellall",
     category: "Gacha",
     price: 0,
     role: 0,
+    groupOnly: true,
   },
   async onStart({ api: rawBot, args, event, usersData, prefix, role }) {
     const sub = String(args[0] || "").toLowerCase();
@@ -85,6 +89,7 @@ module.exports = {
           `*${p} unlock <ID>* buka kunci kartu`,
           `*${p} sell <ID>* jual 1 kartu`,
           `*${p} sellc <ID, ID, ID>* jual banyak kartu`,
+          `*${p} sellall* jual semua kartu yang tidak terkunci (konfirmasi Yes/Ya)`,
           `*${p} sells <bintang, bintang>* jual semua kartu dengan jumlah bintang tertentu`,
         ].join("\n"),
       );
@@ -201,6 +206,8 @@ module.exports = {
       if (missing.length) lines.push(`*Tidak ditemukan:* ${missing.join(", ")}`);
       return bot.reply(lines.join("\n"));
     }
+
+    if (sub === "sellall") return sellAll.start({ type: "ba", usersData, event, reply: (m) => bot.reply(m), prefix });
 
     if (sub === "sell") {
       const id = String(args[1] || "").trim();

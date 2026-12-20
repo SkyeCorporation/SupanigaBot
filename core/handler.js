@@ -243,6 +243,11 @@ export async function handleMessage(sock, msg) {
     await api.reply(` Command ini khusus *${ROLE_NAMES[cfg.role]}* (role ${cfg.role}).`);
     return;
   }
+  // Perintah khusus grup (gacha, memulai minigame); subcommand di dmSubs boleh di chat pribadi
+  if (cfg.groupOnly && !isGroup && !(cfg.dmSubs || []).includes(String(args[0] || "").toLowerCase())) {
+    await api.reply("Perintah ini tidak dapat dilakukan dalam private chat");
+    return;
+  }
   // Task: user yang sedang dalam task tidak boleh memulai task command lain
   if (cfg.task) {
     const fresh = await usersData.get(nomor);

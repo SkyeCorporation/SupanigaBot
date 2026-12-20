@@ -1,3 +1,4 @@
+const sellAll = require("./lib/sellAll");
 const { renderPull, renderGrid, money } = require("./lib/csgoCards");
 
 const store = require("./lib/csgoStore");
@@ -40,15 +41,18 @@ const plural = (n, w) => `${n} ${w}`;
 const ids = (args) => args.join(" ").split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
 
 module.exports = {
+  hasPendingSelection: sellAll.hasPending,
+  onReply: sellAll.onReply,
   config: {
     name: "csgo",
     aliases: ["cs","cs2","counterstrike","skin"],
     cooldown: 5,
-    description: "Gacha kartu CS:GO: pull, bulk, inv, show, lock, unlock, sell, sellc, sells",
+    description: "Gacha kartu CS:GO: pull, bulk, inv, show, lock, unlock, sell, sellc, sells, sellall",
     usage: "csgo pull | bulk <1-10> | inv [hal] | show <ID> | lock <ID> | unlock <ID> | sell <ID> | sellc <ID, ID> | sells <tier, tier>",
     category: "Gacha",
     price: 0,
     role: 0,
+    groupOnly: true,
   },
   async onStart({ api: rawBot, args, event, usersData, prefix, role }) {
     const sub = String(args[0] || "").toLowerCase();
@@ -203,6 +207,8 @@ module.exports = {
       if (missing.length) lines.push(`*Tidak ditemukan:* ${missing.join(", ")}`);
       return bot.reply(lines.join("\n"));
     }
+
+    if (sub === "sellall") return sellAll.start({ type: "csgo", usersData, event, reply: (m) => bot.reply(m), prefix });
 
     if (sub === "sell") {
       const id = String(args[1] || "").trim();
