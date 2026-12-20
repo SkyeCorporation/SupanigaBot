@@ -210,19 +210,82 @@ async function sendFbPayload(api, payload, threadID, messageID) {
 }
 
 /** Buffer → stream file sementara untuk attachment Messenger. */
-async function bufferToAttachment(buffer, ext = "png") {
+async function bufferToAttachment(buffer, ext = "png", name = null) {
   const fs = await import("node:fs");
   const fsp = await import("node:fs/promises");
   const os = await import("node:os");
   const pathMod = await import("node:path");
   const dir = await fsp.mkdtemp(pathMod.join(os.tmpdir(), "fb-media-"));
-  const file = pathMod.join(dir, `file.${ext}`);
+  const safe = name ? String(name).replace(/[^\w.\- ]+/g, "_").slice(0, 80) : "";
+  const file = pathMod.join(dir, safe || `file.${ext}`);
   await fsp.writeFile(file, buffer);
   const stream = fs.createReadStream(file);
   stream.on("end", () => {
     fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
   });
   return stream;
+}
+
+/** Sumber media WhatsApp-style (Buffer, {url}, path, data) menjadi Buffer. */
+async function mediaToBuffer(src) {
+  if (!src) return null;
+  if (Buffer.isBuffer(src)) return src;
+  if (src instanceof Uint8Array) return Buffer.from(src);
+  if (src?.data) return Buffer.from(src.data);
+  const url = typeof src === "string" ? src : src?.url;
+  if (!url) return null;
+  if (/^https?:\/\//i.test(url)) {
+    const res = await fetch(url, { signal: AbortSignal.timeout(60000) });
+    if (!res.ok) throw new Error(`Unduh media gagal (HTTP ${res.status})`);
+    return Buffer.from(await res.arrayBuffer());
+  }
+  const fsp = await import("node:fs/promises");
+  return fsp.readFile(url);
+}
+
+const extOf = (mime = "", fallback = "bin", file = "") => {
+  const m = String(mime).toLowerCase();
+  if (/jpe?g/.test(m)) return "jpg";
+  if (/png/.test(m)) return "png";
+  if (/gif/.test(m)) return "gif";
+  if (/webp/.test(m)) return "webp";
+  if (/mp4/.test(m)) return "mp4";
+  if (/mpeg|mp3/.test(m)) return "mp3";
+  if (/ogg|opus/.test(m)) return "ogg";
+  if (/m4a|aac|mp4a/.test(m)) return "m4a";
+  if (/wav/.test(m)) return "wav";
+  if (/pdf/.test(m)) return "pdf";
+  const f = String(file).match(/\.([a-z0-9]{2,5})$/i);
+  return f ? f[1].toLowerCase() : fallback;
+};
+
+/** WebP (stiker WhatsApp) tidak tampil di Messenger: ubah ke PNG bila sharp tersedia. */
+async function webpToPng(buf) {
+  if (!(buf?.length > 12 && buf.slice(0, 4).toString() === "RIFF" && buf.slice(8, 12).toString() === "WEBP")) return { buf, ext: null };
+  try {
+    const sharp = (await import("sharp")).default;
+    return { buf: await sharp(buf).png().toBuffer(), ext: "png" };
+  } catch {
+    return { buf, ext: "webp" };
+  }
+}
+
+const FB_MEDIA_TYPES = { photo: "imageMessage", animated_image: "imageMessage", sticker: "imageMessage", image: "imageMessage", video: "videoMessage", audio: "audioMessage", file: "documentMessage" };
+
+/** Lampiran FCA -> envelope bergaya Baileys supaya cmds (sticker, setav, imgup, esdeath) bisa membacanya. */
+function fbMediaEnvelope(attachments, messageID) {
+  for (const att of attachments || []) {
+    const type = FB_MEDIA_TYPES[att?.type];
+    const url = att?.url || att?.largePreviewUrl || att?.previewUrl || att?.hiResUrl || att?.playableUrl;
+    if (!type || !url) continue;
+    const name = att.filename || att.name || "";
+    const mimetype = type === "imageMessage" ? (/\.png(\?|$)/i.test(url) ? "image/png" : /\.gif(\?|$)/i.test(url) ? "image/gif" : "image/jpeg")
+      : type === "videoMessage" ? "video/mp4"
+      : type === "audioMessage" ? "audio/mpeg"
+      : att.mimeType || "application/octet-stream";
+    return { key: { id: messageID }, fbUrl: url, message: { [type]: { url, fbUrl: url, mimetype, fileName: name || undefined, seconds: att.duration ? Math.round(att.duration / 1000) : undefined } } };
+  }
+  return null;
 }
 
 function createFbApi(api, threadID, messageID) {
@@ -238,32 +301,46 @@ function createFbApi(api, threadID, messageID) {
         return sendFbPayload(api, content, target, quoteId);
       }
       if (content && typeof content === "object") {
-        // Gambar ekspresi / media: kirim sebagai attachment (bukan stiker WA)
-        if (content.image || content.sticker) {
-          const buf = Buffer.isBuffer(content.image) ? content.image
-            : Buffer.isBuffer(content.sticker) ? content.sticker
-            : content.image?.data ? Buffer.from(content.image.data)
-            : null;
-          const caption = content.caption || content.text || "";
-          if (buf?.length) {
-            const ext = content.mimetype?.includes("jpeg") || content.mimetype?.includes("jpg") ? "jpg"
-              : content.mimetype?.includes("webp") ? "png" : "png";
-            const attachment = await bufferToAttachment(buf, ext === "jpg" ? "jpg" : "png");
-            return sendFbPayload(api, { body: caption || "", attachment }, target, undefined);
+        const caption = content.caption || content.text || "";
+        let att = null;
+        try {
+          if (content.image || content.sticker) {
+            let buf = await mediaToBuffer(content.image || content.sticker);
+            let ext = extOf(content.mimetype, "png");
+            const conv = await webpToPng(buf);
+            if (conv.ext) { buf = conv.buf; ext = conv.ext; }
+            if (buf?.length) att = await bufferToAttachment(buf, ext === "webp" ? "png" : ext);
+          } else if (content.video) {
+            const buf = await mediaToBuffer(content.video);
+            if (buf?.length) att = await bufferToAttachment(buf, extOf(content.mimetype, "mp4"));
+          } else if (content.audio) {
+            const buf = await mediaToBuffer(content.audio);
+            const srcName = typeof content.audio === "string" ? content.audio : content.audio?.url || "";
+            if (buf?.length) att = await bufferToAttachment(buf, extOf(content.mimetype, "mp3", srcName));
+          } else if (content.document) {
+            const buf = await mediaToBuffer(content.document);
+            if (buf?.length) att = await bufferToAttachment(buf, extOf(content.mimetype, "bin", content.fileName), content.fileName);
           }
+        } catch (error) {
+          log.warn(`[FB] Siapkan media gagal: ${errorText(error)}`);
+          if (!caption) throw error;
         }
-        const text = content.text || content.caption || "";
-        if (text) return sendFbPayload(api, String(text), target, quoteId);
+        if (att) return sendFbPayload(api, { body: caption || "", attachment: att }, target, undefined);
+        if (caption) return sendFbPayload(api, String(caption), target, quoteId);
       }
       return sendFbPayload(api, String(content || ""), target, quoteId);
     },
     async reply(content) {
       return this.sendMessage(content, threadID);
     },
-    async downloadMedia() {
-      return null;
+    async downloadMedia(envelope) {
+      const url = envelope?.fbUrl;
+      if (!url) throw new Error("Lampiran Facebook tidak tersedia untuk diunduh.");
+      return mediaToBuffer(url);
     },
-    async react() {},
+    async react(emoji) {
+      try { await new Promise((ok) => api.setMessageReaction?.(emoji, messageID, () => ok(), true) ?? ok()); } catch { /* opsional */ }
+    },
     async typing() {},
     async profilePictureUrl() {
       return null;
@@ -384,13 +461,21 @@ export async function handleFacebookMessage(api, event) {
       groupMeta: group ? { id: dbGroupId, subject: group.groupName } : null,
       quotedMessageId: event.messageReply?.messageID || null,
       replyToBot: false,
-      mediaMessage: null,
-      quotedMediaMessage: null,
+      mediaMessage: fbMediaEnvelope(event.attachments, event.messageID),
+      quotedMediaMessage: fbMediaEnvelope(event.messageReply?.attachments, event.messageReply?.messageID),
       platform: "facebook",
     };
+    {
+      // Mention dan balasan -> target (sama seperti WhatsApp)
+      const mentions = Object.keys(event.mentions || {}).map((id) => fbIdentity(id)).filter(Boolean);
+      const quoted = event.messageReply?.senderID ? fbIdentity(event.messageReply.senderID) : null;
+      msgEvent.mentionNumbers = mentions;
+      msgEvent.quotedNumber = quoted;
+      msgEvent.targetNumber = mentions[0] || quoted || null;
+    }
 
     // Sama seperti WA: ketik "1" / "1, 3, 5" tanpa prefix untuk lanjut task Pin/Pixiv/YTA
-    if (!isCommand && text) {
+    if (!isCommand && (text || msgEvent.mediaMessage)) {
       for (const replyCommand of commandList) {
         const hasPending = replyCommand.hasPendingSelection || replyCommand.hasPendingReply;
         if (typeof hasPending !== "function") continue;
@@ -410,8 +495,8 @@ export async function handleFacebookMessage(api, event) {
               usersData, groupsData, prefix, commandName: replyCommand.config.name,
             });
             if (handled !== false) {
-              // Selesai pilih nomor → hapus task DB
-              try { await usersData.clearTask(nomor); } catch { /* ignore */ }
+              // Sama seperti WhatsApp: task hanya dihapus untuk command bertask (game memegang task sendiri)
+              if (replyCommand.config?.task) await usersData.clearTask(nomor).catch(() => {});
               return;
             }
           }

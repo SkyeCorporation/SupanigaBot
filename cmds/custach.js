@@ -8,10 +8,10 @@ const MAX_STARS = Math.max(...Object.keys(STAR_STYLES).map(Number));
 module.exports = {
   config: {
     name: "custach",
-    aliases: ["c"],
+    aliases: [],
     cooldown: 0,
     description: "Buat achievement kustom dan berikan ke user (admin)",
-    usage: "custach <bintang> <ID user> <ID ach> <nama ach>",
+    usage: "c custach <bintang> <ID user> <ID ach> <nama ach>",
     category: "Admin",
     price: 0,
     role: 3,
@@ -20,7 +20,7 @@ module.exports = {
     const a = [...args];
     if (String(a[0] || "").toLowerCase() === "custach") a.shift(); // dukung ".c custach ..."
     if (a.length < 4) {
-      return api.reply(`Gunakan: *${prefix}custach <bintang 1-${MAX_STARS}> <ID user> <ID ach> <nama ach>*\nContoh: ${prefix}custach 3 12 0007 Pahlawan Grup`);
+      return api.reply(`Gunakan: *${prefix}c custach <bintang 1-${MAX_STARS}> <ID user> <ID ach> <nama ach>*\nContoh: ${prefix}c custach 3 12 0007 Pahlawan Grup`);
     }
     const stars = Number(a[0]);
     if (!Number.isInteger(stars) || stars < 1) return api.reply("Jumlah bintang harus angka bulat minimal 1.");

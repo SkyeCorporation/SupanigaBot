@@ -314,7 +314,7 @@ module.exports = {
  aliases: ["cardinal"],
  cooldown: 3,
  description: "Cardinal: registrasi grup, info grup/user (gambar), moderasi, cmdload",
- usage: "c gr/ugr/gi [GID] | ui <ID user> | ban/unban | gban/ungban | cmdload | cboost | udbr | dbr",
+ usage: "c gr/ugr/gi [GID] | ui <ID user> | ban/unban | gban/ungban | cmdload | cboost | custach | udbr | dbr",
  category: "Admin",
  price: 0,
  role: 2,
@@ -360,6 +360,11 @@ module.exports = {
  if (!(role >= 2)) return api.reply("Command Cardinal khusus Moderator Bot dan Admin Bot.");
  const [rawAction, target, ...rest] = args;
  const action = rawAction?.toLowerCase();
+
+ if (action === "custach") {
+ if (!(role >= 3)) return api.reply("Custom achievement khusus Admin Bot.");
+ return require("./custach").onStart({ ...context, args: args.slice(1) });
+ }
 
  if (action === "udbr" || action === "dbr") {
  if (!(role >= 3)) return api.reply("Reset database khusus Admin Bot.");
