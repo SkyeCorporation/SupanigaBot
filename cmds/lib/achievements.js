@@ -88,6 +88,11 @@ async function evaluateAchievements(user, usersData) {
   await tryGrant("0005", reinCount >= 1 && String(user.race || "") === "human");
   await tryGrant("0006", Number(user.userID) === 1);
 
+  // Achievement kustom (dibuat admin lewat .custach): otomatis diberikan saat pemiliknya aktif di grup.
+  for (const [id, def] of Object.entries(loadAchievements())) {
+    if (def.grantUserID != null && Number(def.grantUserID) === Number(user.userID)) await tryGrant(id, true);
+  }
+
   return unlocked.filter(Boolean);
 }
 
