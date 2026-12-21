@@ -154,7 +154,7 @@ async function summarizeWithActiveBrain(entries) {
     /* optional */
   }
 
-  const keys = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2, process.env.GEMINI_API_KEY_3]
+  const keys = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2, process.env.GEMINI_API_KEY_3, process.env.GEMINI_API_KEY_4, process.env.GEMINI_API_KEY_5]
     .map((k) => String(k || "").trim())
     .filter(Boolean);
   const key = keys[0] || "__supaniga_provider_bridge__";

@@ -33,7 +33,7 @@ log.system("Fullstack Developer: Demian (Luxion)");
 loadConfig();
 if (envLoadResult.loaded.length) log.info(`Environment: ${envLoadResult.applied} variabel dibaca dari ${envLoadResult.loaded.join(", ")}`);
 {
-  const geminiKeys = ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3"].filter((k) => process.env[k]);
+  const geminiKeys = ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4", "GEMINI_API_KEY_5"].filter((k) => process.env[k]);
   if (geminiKeys.length) log.info(`Gemini API key terbaca: ${geminiKeys.length} (${geminiKeys.join(", ")})`);
   else log.warn("GEMINI_API_KEY tidak ditemukan. Isi di panel Startup/Variables hosting atau file .env di folder bot, lalu restart.");
 }

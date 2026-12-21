@@ -51,9 +51,9 @@ const MAX_AGENT_ROUNDS = 18;
 const MAX_LIVE_REPLIES = 6; // balasan langsung ke Luxion di tengah loop, per permintaan
 const MAX_LIVE_REPLY_CHARS = 1500;
 
-/** API key Gemini: utama, lalu cadangan ke-2 dan ke-3 (dipakai bergiliran saat error). */
+/** API key Gemini: utama, lalu cadangan ke-2 sampai ke-5 (dipakai bergiliran saat error). */
 function geminiKeys(env = process.env) {
- const keys = [env.GEMINI_API_KEY, env.GEMINI_API_KEY_2, env.GEMINI_API_KEY_3].map((key) => String(key || "").trim());
+ const keys = [env.GEMINI_API_KEY, env.GEMINI_API_KEY_2, env.GEMINI_API_KEY_3, env.GEMINI_API_KEY_4, env.GEMINI_API_KEY_5].map((key) => String(key || "").trim());
  return keys.filter((key, index) => key && keys.indexOf(key) === index);
 }
 

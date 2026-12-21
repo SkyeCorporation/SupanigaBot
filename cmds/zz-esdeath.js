@@ -42,7 +42,7 @@ function ready(api) {
  api.reply("NVIDIA API belum dikonfigurasi. Admin perlu mengatur NVIDIA_API_KEY di environment hosting.").catch(() => {});
  return false;
  }
- if (id === 1 && ![process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2, process.env.GEMINI_API_KEY_3].some((key) => String(key || "").trim())) {
+ if (id === 1 && ![process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2, process.env.GEMINI_API_KEY_3, process.env.GEMINI_API_KEY_4, process.env.GEMINI_API_KEY_5].some((key) => String(key || "").trim())) {
  api.reply("Esdeath belum dikonfigurasi. Admin perlu mengisi GEMINI_API_KEY di environment hosting.").catch(() => {});
  return false;
  }

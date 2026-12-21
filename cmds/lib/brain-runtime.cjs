@@ -206,7 +206,7 @@ if (!globalThis.__supanigaBrainFetchInstalled) {
   };
 }
 
-if (![process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2, process.env.GEMINI_API_KEY_3].some((key) => String(key || "").trim())) {
+if (![process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2, process.env.GEMINI_API_KEY_3, process.env.GEMINI_API_KEY_4, process.env.GEMINI_API_KEY_5].some((key) => String(key || "").trim())) {
   process.env.GEMINI_API_KEY = "__supaniga_provider_bridge__";
 }
 
