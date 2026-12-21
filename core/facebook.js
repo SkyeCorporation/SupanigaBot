@@ -200,14 +200,52 @@ async function grantMessageExp(api, nomor) {
 }
 
 /** API mirip createApi WA agar cmds tetap kompatibel. */
+/**
+ * Satu panggilan api.sendMessage dengan argumen tertentu. Menangani dua gaya library (promise dan callback),
+ * mencegah unhandled rejection, dan memberi batas waktu.
+ */
+function callFca(api, args) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const finish = (err, info) => { if (done) return; done = true; clearTimeout(timer); err ? reject(err instanceof Error ? err : new Error(err?.error || err?.message || String(err))) : resolve(info); };
+    const timer = setTimeout(() => finish(new Error("sendMessage timeout (30 detik)")), 30000);
+    const full = args.map((a) => (a === "__cb__" ? (err, info) => finish(err, info) : a));
+    try {
+      const ret = api.sendMessage(...full);
+      if (ret && typeof ret.then === "function") ret.then((info) => finish(null, info), (err) => finish(err));
+      else if (!args.includes("__cb__")) finish(null, ret);
+    } catch (err) { finish(err); }
+  });
+}
+
+// Bentuk argumen yang berhasil diingat supaya pesan berikutnya langsung memakainya.
+// Target (DM user) yang hanya berhasil bila dikirim sebagai chat satu orang.
+const fbSingleTargets = new Set();
+const fbWinningForm = { plain: null, single: null };
+
 async function sendFbPayload(api, payload, threadID, messageID, single = false) {
   payload = fbPayload(payload); // *tebal* dan _miring_ gaya WhatsApp -> huruf Unicode
-  return enqueueFbSend(() => {
-    // Percobaan ulang untuk DM baru: kirim eksplisit sebagai chat satu orang (isSingleUser)
-    if (single) return new Promise((resolve, reject) => api.sendMessage(payload, threadID, (err, info) => (err ? reject(err) : resolve(info)), undefined, true));
-    // ws3-fca / fca: sendMessage(msg, threadID, messageID?)
-    if (messageID) return Promise.resolve(api.sendMessage(payload, threadID, messageID));
-    return Promise.resolve(api.sendMessage(payload, threadID));
+  return enqueueFbSend(async () => {
+    // Balasan terkutip: bentuk yang sudah terbukti: sendMessage(msg, threadID, messageID)
+    if (messageID) return callFca(api, [payload, threadID, messageID]);
+    // Tanpa kutipan. Parameter ke-5 library adalah isGroup (false = chat satu orang).
+    const D = undefined;
+    const forms = single
+      ? [[payload, threadID, "__cb__", D, false], [payload, threadID, D, D, false], [payload, threadID], [payload, threadID, "__cb__"]]
+      : [[payload, threadID], [payload, threadID, "__cb__"]];
+    const key = single ? "single" : "plain";
+    const order = fbWinningForm[key] != null ? [fbWinningForm[key], ...forms.map((_, i) => i).filter((i) => i !== fbWinningForm[key])] : forms.map((_, i) => i);
+    const errors = [];
+    for (const idx of order) {
+      try {
+        const info = await callFca(api, forms[idx]);
+        fbWinningForm[key] = idx;
+        return info;
+      } catch (err) {
+        errors.push(`#${idx}: ${errorText(err)}`);
+      }
+    }
+    throw new Error(errors.join(" | "));
   });
 }
 
@@ -299,10 +337,14 @@ function createFbApi(api, threadID, messageID) {
       const target = to || threadID;
       if (String(target) !== String(threadID)) {
         // Pesan ke thread lain (mis. DM dari grup): bila gagal, coba lagi sebagai chat satu orang
+        const key = String(target);
+        if (fbSingleTargets.has(key)) {
+          try { return await this._send(content, target, true); } catch { fbSingleTargets.delete(key); }
+        }
         try { return await this._send(content, target, false); }
         catch (first) {
           log.warn(`[FB] Kirim ke ${target} gagal (${errorText(first)}), mencoba sebagai chat pribadi...`);
-          try { return await this._send(content, target, true); }
+          try { const r = await this._send(content, target, true); fbSingleTargets.add(key); return r; }
           catch (second) { throw new Error(`${errorText(first)} / ${errorText(second)}`); }
         }
       }
