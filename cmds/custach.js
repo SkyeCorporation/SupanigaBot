@@ -20,7 +20,7 @@ module.exports = {
     const a = [...args];
     if (String(a[0] || "").toLowerCase() === "custach") a.shift(); // dukung ".c custach ..."
     if (a.length < 4) {
-      return api.reply(`Gunakan: *${prefix}c custach <bintang 1-${MAX_STARS}> <ID user> <ID ach> <nama ach>*\nContoh: ${prefix}c custach 3 12 0007 Pahlawan Grup`);
+      return api.reply("Opsi tidak valid.");
     }
     const stars = Number(a[0]);
     if (!Number.isInteger(stars) || stars < 1) return api.reply("Jumlah bintang harus angka bulat minimal 1.");

@@ -55,6 +55,8 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   if (!columns.has("mrCd")) db.exec("ALTER TABLE users ADD COLUMN mrCd INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("gameGrp")) db.exec("ALTER TABLE users ADD COLUMN gameGrp TEXT");
   if (!columns.has("dmThread")) db.exec("ALTER TABLE users ADD COLUMN dmThread TEXT");
+  if (!columns.has("warns")) db.exec("ALTER TABLE users ADD COLUMN warns INTEGER NOT NULL DEFAULT 0");
+  if (!columns.has("warnLog")) db.exec("ALTER TABLE users ADD COLUMN warnLog TEXT NOT NULL DEFAULT '[]'");
   if (!columns.has("boost")) db.exec("ALTER TABLE users ADD COLUMN boost INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("cardBorder")) db.exec("ALTER TABLE users ADD COLUMN cardBorder TEXT");
   db.exec(`
@@ -223,6 +225,8 @@ function toUser(row) {
     exp: row.exp ?? 0,
     expToNext: expToNext(row.level ?? 1),
     status: { banned: !!row.banned, bannedReason: row.bannedReason || null },
+    warns: Number(row.warns) || 0,
+    warnLog: safeJsonArray(row.warnLog, []),
     task: row.task || null,
     totalChat: Number(row.totalChat) || 0,
     totalCommand: Number(row.totalCommand) || 0,
@@ -1225,7 +1229,39 @@ export const usersData = {
     return this.set(nomor, { status: { banned: true, bannedReason: reason } });
   },
   async unban(nomor) {
-    return this.set(nomor, { status: { banned: false, bannedReason: null } });
+    const n = normalizeNumber(nomor);
+    await this.getOrCreate(n);
+    getDb().prepare("UPDATE users SET warns=0, warnLog='[]' WHERE nomor=?").run(n);
+    return this.set(n, { status: { banned: false, bannedReason: null } });
+  },
+  /** Tambah 1 warn. Pada warn ke-`limit` user otomatis dibanned. Hasil: { user, warns, banned, limit } */
+  async warn(nomor, reason, by = null, limit = 3) {
+    const n = normalizeNumber(nomor);
+    if (!n) throw new Error("Nomor tidak valid");
+    await this.getOrCreate(n);
+    const database = getDb();
+    const row = database.prepare("SELECT warns, warnLog FROM users WHERE nomor=?").get(n);
+    const log = safeJsonArray(row?.warnLog, []);
+    log.push({ reason: String(reason || "").slice(0, 200), by: by || null, at: new Date().toISOString() });
+    const warns = (Number(row?.warns) || 0) + 1;
+    database.prepare("UPDATE users SET warns=?, warnLog=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(warns, JSON.stringify(log.slice(-10)), n);
+    let banned = false;
+    if (warns >= limit) {
+      await this.ban(n, `Mencapai ${limit} warn. Warn terakhir: ${String(reason || "-").slice(0, 120)}`);
+      banned = true;
+    }
+    return { user: await this.get(n), warns, banned, limit };
+  },
+  /** Kurangi 1 warn (min 0). */
+  async unwarn(nomor) {
+    const n = normalizeNumber(nomor);
+    await this.getOrCreate(n);
+    const database = getDb();
+    const row = database.prepare("SELECT warns, warnLog FROM users WHERE nomor=?").get(n);
+    const log = safeJsonArray(row?.warnLog, []);
+    log.pop();
+    database.prepare("UPDATE users SET warns=?, warnLog=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(Math.max(0, (Number(row?.warns) || 0) - 1), JSON.stringify(log), n);
+    return this.get(n);
   },
   async getAll() {
     return getDb().prepare("SELECT * FROM users ORDER BY userID").all().map(toUser);

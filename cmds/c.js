@@ -8,7 +8,7 @@ async function findGroup({ api, event, groupsData, prefix }, action, value) {
  if (value !== undefined) {
  const id = botID(value);
  if (!id) {
- await api.reply(`Gunakan: ${prefix}c ${action} <ID bot grup>`);
+ await api.reply("Opsi tidak valid.");
  return null;
  }
  const group = await groupsData.getByGid(id);
@@ -16,7 +16,7 @@ async function findGroup({ api, event, groupsData, prefix }, action, value) {
  return group;
  }
  if (!event.isGroup) {
- await api.reply(`Di chat pribadi, sertakan ID bot grup: ${prefix}c ${action} <ID>`);
+ await api.reply("Opsi tidak valid.");
  return null;
  }
  return groupsData.get(event.chatJid);
@@ -313,8 +313,8 @@ module.exports = {
  name: "c",
  aliases: ["cardinal"],
  cooldown: 3,
- description: "Cardinal: registrasi grup, info grup/user (gambar), moderasi, cmdload",
- usage: "c gr/ugr/gi [GID] | ui <ID user> | ban/unban | gban/ungban | cmdload | cboost | custach | caivoice <nvidia|gemini> | udbr | dbr",
+ description: "Cardinal: registrasi grup, info grup/user (gambar), warn, moderasi. Ketik c help",
+ usage: "c help | gr/ugr/gi [GID] | ui <ID user> | warn <ID user> <alasan> | ban/unban | gban/ungban | cmdload | cboost | custach | caivoice | udbr | dbr",
  category: "Admin",
  price: 0,
  role: 2,
@@ -380,7 +380,7 @@ module.exports = {
  } else if (["nvidia", "nvdia", "default", "bawaan", "openrouter", "heygen"].includes(choice)) {
  cfg = V.setVoiceConfig({ provider: "openrouter" });
  } else {
- return api.reply(`Pilihan tidak dikenal. Gunakan: ${prefix}c caivoice nvidia atau ${prefix}c caivoice gemini`);
+ return api.reply("Opsi tidak valid.");
  }
  return api.reply(`Suara Esdeath sekarang: *${label(cfg)}*`);
  }
@@ -441,7 +441,7 @@ module.exports = {
 
  if (action === "ui") {
  const id = botID(target);
- if (!id) return api.reply(`Gunakan: ${prefix}c ui <ID user bot>\nContoh: ${prefix}c ui 12`);
+ if (!id) return api.reply("Opsi tidak valid.");
  const targetUser = await usersData.getByID(id);
  if (!targetUser) return api.reply(`User ID ${id} tidak ditemukan.`);
  const roleLabel = (() => {
@@ -463,7 +463,7 @@ module.exports = {
  if (action === "cboost") {
  if (!(role >= 3)) return api.reply("Boost khusus Admin Bot.");
  const id = botID(target);
- if (!id) return api.reply(`Gunakan: ${prefix}c cboost <ID bot user> [on|off]\nTanpa on/off, status boost dibalik (toggle).`);
+ if (!id) return api.reply("Opsi tidak valid.");
  const targetUser = await usersData.getByID(id);
  if (!targetUser) return api.reply(`User dengan ID ${id} tidak ditemukan.`);
  const mode = String(rest[0] || "").toLowerCase();
@@ -472,9 +472,86 @@ module.exports = {
  return api.reply(`Boost user #${updated.userID} (${updated.nama}): *${updated.boost ? "true" : "false"}*\nPull dan bulk gacha ${updated.boost ? "memakai" : "tidak memakai"} ?boost=true.`);
  }
 
+ if (action === "warn" || action === "unwarn") {
+ const id = botID(target);
+ const reason = rest.join(" ").trim();
+ if (!id || (action === "warn" && !reason)) return api.reply("Opsi tidak valid.");
+ const targetUser = await usersData.getByID(id);
+ if (!targetUser) return api.reply(`User dengan ID ${id} tidak ditemukan.`);
+ if (targetUser.nomor === event.senderNumber) return api.reply("Anda tidak dapat memberi warn kepada diri sendiri.");
+ const { getRoleLevel } = await import("../core/permissions.js");
+ const targetRole = getRoleLevel({ number: targetUser.nomor, isGroupAdmin: false, config });
+ if (targetRole >= 3 && role < 3) return api.reply("Moderator Bot tidak dapat memberi warn kepada Admin Bot.");
+ if (action === "unwarn") {
+ const after = await usersData.unwarn(targetUser.nomor);
+ return api.reply(`Warn user #${after.userID} (${after.nama}) dikurangi. Sekarang *${after.warns}/3*.`);
+ }
+ const result = await usersData.warn(targetUser.nomor, reason, user?.userID ? `#${user.userID}` : event.senderNumber, 3);
+ const t = result.user;
+ const lines = [
+ `*Warn diberikan*`,
+ `*User:* #${t.userID} (${t.nama})`,
+ `*Warn:* ${result.warns}/${result.limit}`,
+ `*Alasan:* ${reason}`,
+ `*Oleh:* ${user?.nama || event.senderName || "—"}`,
+ ];
+ if (result.banned) lines.push("", `User mencapai ${result.limit} warn dan *otomatis dibanned*. Buka blokir dengan ${prefix}c unban ${t.userID}.`);
+ await api.reply(lines.join("\n"));
+ if (result.banned) {
+ try {
+ const { notifyAllAdmins } = await import("../core/adminNotify.js");
+ await notifyAllAdmins([
+ "*Auto-ban (3 warn)*",
+ `*User:* #${t.userID} (${t.nama}) — ${t.nomor}`,
+ `*Role:* ${targetRole >= 3 ? "Admin Bot" : targetRole >= 2 ? "Moderator Bot" : "User"}`,
+ `*Warn terakhir:* ${reason}`,
+ `*Oleh:* ${user?.nama || event.senderName || "—"}`,
+ ].join("\n"));
+ } catch (error) {
+ console.warn("[c] notify auto-ban:", error?.message || error);
+ }
+ }
+ return;
+ }
+
+ if (action === "help") {
+ const p = prefix;
+ const out = [
+ "*CARDINAL — Daftar Opsi*",
+ "",
+ "*Grup*",
+ `• ${p}c gr [GID] — registrasi grup`,
+ `• ${p}c ugr [GID] — cabut registrasi`,
+ `• ${p}c gi [GID] — info grup (gambar)`,
+ `• ${p}c gban [alasan] — blokir grup ini`,
+ `• ${p}c ungban — buka blokir grup ini`,
+ "",
+ "*User*",
+ `• ${p}c ui <ID user> — intel user (gambar)`,
+ `• ${p}c warn <ID user> <alasan> — beri warn (3 warn = banned)`,
+ `• ${p}c unwarn <ID user> — kurangi 1 warn`,
+ `• ${p}c ban <ID user> [alasan] — banned user`,
+ `• ${p}c unban <ID user> — buka banned dan reset warn`,
+ ];
+ if (role >= 3) {
+ out.push(
+ "",
+ "*Khusus Admin Bot*",
+ `• ${p}c cmdload [nama] — muat ulang command`,
+ `• ${p}c cboost <ID user> [on|off] — boost user`,
+ `• ${p}c custach <bintang> <ID user> <ID ach> <nama> — achievement kustom`,
+ `• ${p}c caivoice [nvidia|gemini] — suara Esdeath`,
+ `• ${p}c udbr — reset database user`,
+ `• ${p}c dbr — reset database user dan grup`,
+ );
+ }
+ out.push("", "Opsi lain tidak dikenali dan akan dibalas: Opsi tidak valid.");
+ return api.reply(out.join("\n"));
+ }
+
  if (action === "ban" || action === "unban") {
  const id = botID(target);
- if (!id) return api.reply(`Gunakan: ${prefix}c ${action} <ID bot user>${action === "ban" ? " [alasan]" : ""}`);
+ if (!id) return api.reply("Opsi tidak valid.");
  const targetUser = await usersData.getByID(id);
  if (!targetUser) return api.reply(`User dengan ID ${id} tidak ditemukan.`);
  const protectedUser = [...(config.admin || []), ...(config.moderator || [])]
@@ -492,19 +569,6 @@ module.exports = {
  return api.reply(`Grup *${group.groupName}* (GID ${group.gid}) ${action === "gban" ? "dibanned" : "sudah tidak dibanned"}.${action === "gban" && reason ? `\nAlasan: ${reason}` : ""}`);
  }
 
- return api.reply(
- [
- "Cardinal",
- `${prefix}c gr [GID] — registrasi grup`,
- `${prefix}c ugr [GID] — cabut registrasi`,
- `${prefix}c gi [GID] — info grup (gambar)`,
- `${prefix}c ui <ID user> — intel user (gambar)`,
- `${prefix}c ban <ID user> [alasan]`,
- `${prefix}c unban <ID user>`,
- `${prefix}c gban [alasan]`,
- `${prefix}c ungban`,
- ...(role >= 3 ? [`${prefix}c cmdload [nama]`, `${prefix}c cboost <ID user> [on|off]`, `${prefix}c udbr — reset database semua user`, `${prefix}c dbr — reset database user dan grup`] : []),
- ].join("\n"),
- );
+ return api.reply("Opsi tidak valid.");
  },
 };

@@ -56,13 +56,14 @@ export function getRoleLevel({ number, isGroupAdmin = false, config }) {
 
 /**
  * Apakah bot boleh merespon pesan ini?
- * - Admin & moderator bot selalu direspon.
- * - User yang dibanned tidak direspon.
+ * - User yang dibanned tidak direspon (admin/moderator pun, mis. setelah 3 warn).
+ * - Admin & moderator bot yang tidak dibanned selalu direspon.
  * - Grup yang dibanned / belum diregist hanya merespon admin & moderator bot.
  */
 export function shouldRespond({ roleLevel, user, group, isGroup }) {
-  if (roleLevel >= ROLE.MODERATOR) return { ok: true };
+  // User banned (termasuk admin/moderator yang terkena 3 warn) tidak direspon.
   if (user?.status?.banned) return { ok: false, reason: "user_banned" };
+  if (roleLevel >= ROLE.MODERATOR) return { ok: true };
   if (isGroup) {
     if (!group) return { ok: false, reason: "group_unregistered" };
     if (group.status?.banned) return { ok: false, reason: "group_banned" };
