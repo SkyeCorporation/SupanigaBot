@@ -15,6 +15,15 @@
  *  4. memulai ulang proses dengan backoff (crash-loop dibatasi), dan meneruskan
  *     sinyal SIGINT/SIGTERM agar berhenti dengan rapi.
  *
+ * Pembaruan otomatis dari GitHub: setiap launcher dijalankan (Start/Restart di panel) kode terbaru
+ * ditarik lebih dulu (git fetch + reset ke origin/<branch>), jadi bot yang tidak bisa jalan pun
+ * ikut terbarui tanpa shell. Perubahan lokal pada file yang dilacak git dicadangkan ke
+ * tmp/local-changes-*.patch. File yang tidak dilacak (database/*.db, session/, .env) tidak disentuh.
+ *   AUTO_PULL=0        matikan pembaruan otomatis
+ *   UPDATE_BRANCH      branch yang ditarik (default FBABACK)
+ *   REPO_URL           URL repo (default https://github.com/SkyeCorporation/SupanigaBot.git)
+ *   GIT_TOKEN          token GitHub bila repo private (hanya dipakai lewat header, tidak disimpan)
+ *
  * Variabel opsional: SUPANIGA_NO_HEAL=1 (matikan perbaikan otomatis),
  * SUPANIGA_MAX_RESTARTS (default 8 crash beruntun), SQLITE_ENGINE=node (paksa node:sqlite).
  */
@@ -176,6 +185,68 @@ function diagnoseAndHeal(output, fixed) {
   return acted;
 }
 
+/* ---------- pembaruan dari GitHub ---------- */
+const AUTO_PULL = process.env.AUTO_PULL !== "0";
+const UPDATE_BRANCH = (process.env.UPDATE_BRANCH || "FBABACK").trim();
+const REPO_URL = process.env.REPO_URL || "https://github.com/SkyeCorporation/SupanigaBot.git";
+
+function git(args, timeout = 120_000) {
+  const auth = process.env.GIT_TOKEN
+    ? ["-c", `http.extraHeader=Authorization: Basic ${Buffer.from(`x-access-token:${process.env.GIT_TOKEN}`).toString("base64")}`]
+    : [];
+  const res = spawnSync("git", [...auth, ...args], {
+    cwd: ROOT, timeout, encoding: "utf8", windowsHide: true,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
+  });
+  const mask = (t) => String(t || "").replace(/(Authorization: Basic )\S+/g, "$1***").trim();
+  return { ok: res.status === 0, out: mask(res.stdout), err: mask(res.stderr || res.error?.message) };
+}
+
+/** Tarik kode terbaru. Mengembalikan true bila ada commit baru. */
+function updateFromGit() {
+  if (!AUTO_PULL) return false;
+  if (!/^[A-Za-z0-9._\/-]{1,100}$/.test(UPDATE_BRANCH) || UPDATE_BRANCH.includes("..")) {
+    warn(`UPDATE_BRANCH tidak valid: ${UPDATE_BRANCH}`);
+    return false;
+  }
+  if (!git(["--version"], 15_000).ok) { warn("git tidak ditemukan di host ini, pembaruan dilewati."); return false; }
+  try {
+    if (!fs.existsSync(path.join(ROOT, ".git"))) {
+      say("Folder ini belum repo git, menyiapkan…");
+      git(["init", "-q"]);
+      git(["remote", "add", "origin", REPO_URL]);
+    }
+    const before = git(["rev-parse", "HEAD"]);
+    say(`Memeriksa pembaruan (${UPDATE_BRANCH})…`);
+    const fetched = git(["fetch", "--depth=50", "origin", UPDATE_BRANCH], 180_000);
+    if (!fetched.ok) { warn(`Gagal mengambil pembaruan: ${fetched.err.split("\n").pop()}. Memakai kode yang ada.`); return false; }
+    const target = git(["rev-parse", "FETCH_HEAD"]);
+    if (!target.ok) return false;
+    if (before.ok && before.out === target.out) { say("Kode sudah yang terbaru."); return false; }
+
+    // Cadangkan perubahan lokal pada file yang dilacak sebelum ditimpa.
+    const diff = git(["diff", "HEAD"]);
+    if (diff.ok && diff.out) {
+      const dir = path.join(ROOT, "tmp");
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, `local-changes-${Date.now()}.patch`);
+      fs.writeFileSync(file, diff.out + "\n");
+      warn(`Perubahan lokal dicadangkan ke ${path.relative(ROOT, file)}`);
+    }
+    const changed = before.ok ? git(["diff", "--name-only", before.out, target.out]).out.split("\n") : ["package.json"];
+    git(["checkout", "-q", "-B", UPDATE_BRANCH, "FETCH_HEAD"]);
+    const reset = git(["reset", "--hard", "FETCH_HEAD"]);
+    if (!reset.ok) { warn(`Gagal menerapkan pembaruan: ${reset.err.split("\n").pop()}`); return false; }
+    const log = git(["log", "--oneline", "-1"]).out;
+    say(`Diperbarui ke: ${log}`);
+    if (changed.some((f) => /^package(-lock)?\.json$/.test(f))) installDeps("dependensi berubah");
+    return true;
+  } catch (error) {
+    warn(`Pembaruan dilewati: ${error.message}`);
+    return false;
+  }
+}
+
 /* ---------- preflight ---------- */
 function preflight() {
   chmodBinaries();
@@ -193,6 +264,7 @@ let child = null;
 let stopping = false;
 let crashes = 0;
 const fixed = new Set();
+let pulledOnCrash = false;
 
 function start() {
   const started = Date.now();
@@ -213,10 +285,15 @@ function start() {
     const alive = Date.now() - started;
     if (code === 75) { say("Restart diminta (update dari dashboard)…"); crashes = 0; return setTimeout(start, 800); }
     if (code === 0) { say("Aplikasi berhenti normal."); process.exit(0); }
-    if (alive > 60_000) { crashes = 0; fixed.clear(); }
+    if (alive > 60_000) { crashes = 0; fixed.clear(); pulledOnCrash = false; }
     crashes += 1;
     warn(`Aplikasi berhenti (kode ${code ?? signal}) setelah ${Math.round(alive / 1000)} detik. Crash beruntun: ${crashes}/${MAX_CRASHES}.`);
-    const acted = diagnoseAndHeal(tail, fixed);
+    let acted = diagnoseAndHeal(tail, fixed);
+    // Bot gagal jalan berulang: mungkin perbaikannya sudah ada di GitHub.
+    if (crashes === 2 && !pulledOnCrash) {
+      pulledOnCrash = true;
+      if (updateFromGit()) acted = true;
+    }
     if (crashes >= MAX_CRASHES) {
       warn("Terlalu banyak crash beruntun, launcher berhenti. Periksa log di atas.");
       process.exit(code || 1);
@@ -235,5 +312,6 @@ for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
   });
 }
 
+updateFromGit();
 preflight();
 start();
