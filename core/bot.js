@@ -8,7 +8,8 @@ import makeWASocket, {
 import pino from "pino";
 import QRCode from "qrcode";
 import { SESSION_DIR } from "./paths.js";
-import { log, rawTerminal } from "./logger.js";
+import { log, rawTerminal, onSignalError } from "./logger.js";
+import { healSessionFiles, createHealMonitor } from "./sessionHeal.js";
 import { setState, state } from "./state.js";
 import { handleMessage, invalidateGroup, cachedGroupMetadata } from "./handler.js";
 import { pnJidToNumber } from "./number.js";
@@ -248,6 +249,32 @@ function attachEvents(current, gen, saveCreds) {
     }
   });
 }
+
+/**
+ * Pulihkan sesi enkripsi tanpa logout: hapus file session-* / sender-key-*,
+ * tutup socket lama, lalu sambung ulang. creds.json tetap, jadi tidak perlu scan QR.
+ */
+export async function recoverSession(reason = "manual") {
+  const old = sock;
+  generation += 1; // abaikan semua event dari socket lama
+  sock = null;
+  clearTimeout(reconnectTimer);
+  setState({ status: "connecting", qr: null, connectedAt: null });
+  try {
+    old?.end?.(undefined);
+  } catch {
+    /* sudah tertutup */
+  }
+  const removed = healSessionFiles(SESSION_DIR);
+  failures = 0;
+  log.warn(`[WA] Pemulihan sesi (${reason}): ${removed} file sesi enkripsi dihapus, menyambung ulang…`);
+  scheduleStart(800);
+  return { removed };
+}
+
+// Pemulihan otomatis: banyak error dekripsi beruntun berarti sesi enkripsi rusak.
+const healMonitor = createHealMonitor({ onHeal: () => recoverSession("otomatis: gagal dekripsi berulang") });
+onSignalError(() => healMonitor.hit());
 
 function resetSession() {
   try {

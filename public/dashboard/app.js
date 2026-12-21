@@ -280,6 +280,7 @@
   window.addEventListener("penguin:unauthorized", () => showLogin());
   window.PenguinToast = toast;
   $("#logoutBtn")?.addEventListener("click", async () => { await api("/api/logout", { method: "POST" }); setStoredToken(""); showLogin(); });
+  $("#waHealBtn")?.addEventListener("click", async () => { if (!confirm("Pulihkan session? File sesi enkripsi dibersihkan dan bot menyambung ulang. Nomor tetap tertaut, tidak perlu scan QR.")) return; const r = await api("/api/wa/heal", { method: "POST" }); toast(r.ok ? `Session dipulihkan (${r.removed ?? 0} file dibersihkan), menyambung ulang…` : "Gagal memulihkan session"); });
   $("#waLogoutBtn")?.addEventListener("click", async () => { if (!confirm("Logout sesi WhatsApp? Bot akan membuat QR Code baru.")) return; const r = await api("/api/wa/logout", { method: "POST" }); toast(r.ok ? "Sesi dihapus, menunggu QR baru…" : "Gagal logout sesi"); });
   $("#reloadBtn")?.addEventListener("click", async () => { const r = await api("/api/cmds/reload", { method: "POST" }); if (r.ok) { renderCommands(r.data.commands, state.overview?.prefix || "."); toast(`${r.data.total} command dimuat ulang`); } else toast("Gagal reload command"); });
 

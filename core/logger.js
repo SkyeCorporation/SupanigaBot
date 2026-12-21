@@ -6,6 +6,7 @@
 import util from "node:util";
 import { bus, state } from "./state.js";
 import { pushError } from "./errorLog.js";
+import { isSignalError } from "./sessionHeal.js";
 
 const MAX_LINES = 500;
 const buffer = [];
@@ -90,9 +91,21 @@ export function rawTerminal(text) {
 const SIGNAL_NOISE = /^(Closing|Opening|Removing old closed|Migrating|Session already (closed|open)|Closing open session in favor of incoming prekey bundle)/i;
 const isSignalNoise = (a) => typeof a[0] === "string" && SIGNAL_NOISE.test(a[0].trim());
 
+const signalListeners = [];
+/** Daftarkan pemantau error dekripsi libsignal (dipakai untuk pemulihan sesi otomatis). */
+export function onSignalError(fn) {
+  signalListeners.push(fn);
+}
+function notifySignal(args) {
+  if (!signalListeners.length || !isSignalError(args)) return;
+  for (const fn of signalListeners) {
+    try { fn(); } catch { /* abaikan */ }
+  }
+}
+
 export function installConsole() {
   console.log = (...a) => { if (!isSignalNoise(a)) write("info", a); };
   console.info = (...a) => { if (!isSignalNoise(a)) write("info", a); };
-  console.warn = (...a) => { if (!isSignalNoise(a)) write("warn", a); };
-  console.error = (...a) => write("error", a);
+  console.warn = (...a) => { notifySignal(a); if (!isSignalNoise(a)) write("warn", a); };
+  console.error = (...a) => { notifySignal(a); write("error", a); };
 }
