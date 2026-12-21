@@ -10,10 +10,10 @@ module.exports = {
     price: 0,
     role: 0,
   },
-  onStart: async function ({ api, event, args }) {
+  onStart: async function ({ api, event, args, usersData }) {
     if (String(args?.[0] || "").toLowerCase() === "dm") {
       // Grup: jawab Nyaaw.. di grup, kirim Meow.. ke chat pribadi. Chat pribadi: cukup Meow..
-      const dm = grp.dmJidFor(event.senderNumber, event);
+      const dm = await grp.dmTarget(usersData, event.senderNumber, event);
       if (!event.isGroup) return api.sendMessage("Meow..", dm);
       await api.sendMessage("Nyaaw..");
       try {

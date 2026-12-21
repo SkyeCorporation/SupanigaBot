@@ -168,7 +168,7 @@ module.exports = {
   },
   async onStart({ api, args, event, usersData, prefix, role }) {
     const nomor = event.senderNumber;
-    const dmJid = grp.dmJidFor(nomor, event);
+    const dmJid = await grp.dmTarget(usersData, nomor, event);
     const chatJid = event.isGroup ? dmJid : event.chatJid;
     const k = key(chatJid, nomor);
     const sub = String(args[0] || "").toLowerCase();
@@ -206,10 +206,11 @@ module.exports = {
     try {
       await api.sendMessage(rules, dmJid);
     } catch (e) {
+      console.warn(`[gsw] kirim ke DM (${dmJid}) gagal: ${e?.message || e}`);
       clearTimeout(s.timer);
       sessions.delete(k);
       await usersData.clearTask(nomor);
-      return api.reply("Gagal mengirim soal ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.");
+      return api.reply(`Gagal mengirim soal ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.\nAlasan: ${String(e?.message || e).slice(0, 120)}`);
     }
     return api.reply(`Gameplay Guest Word ${LANG[sub]} sudah dimulai, silahkan periksa DM bot anda.`);
   },

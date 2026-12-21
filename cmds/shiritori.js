@@ -177,7 +177,7 @@ module.exports = {
       return api.reply(`Cooldown Shiritori: tunggu ${Math.ceil(left / 60000)} menit lagi.`);
     }
 
-    const dmJid = grp.dmJidFor(nomor, event);
+    const dmJid = await grp.dmTarget(usersData, nomor, event);
     const botWord = await startWord(sub);
     const s = { exempt: role >= 2, nomor, chatJid: event.isGroup ? dmJid : event.chatJid, api, lang: sub, wrong: 0, correct: 0, total: 0, botWord, used: new Set([botWord]) };
     sessions.set(nomor, s);
@@ -188,10 +188,11 @@ module.exports = {
     try {
       await api.sendMessage(rules, dmJid);
     } catch (e) {
+      console.warn(`[shiritori] kirim ke DM (${dmJid}) gagal: ${e?.message || e}`);
       clearTimeout(s.timer);
       sessions.delete(nomor);
       await usersData.clearTask(nomor);
-      return api.reply("Gagal mengirim soal ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.");
+      return api.reply(`Gagal mengirim soal ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.\nAlasan: ${String(e?.message || e).slice(0, 120)}`);
     }
     return api.reply(`Gameplay Shiritori ${LANG[sub]} sudah dimulai, silahkan periksa DM bot anda.`);
   },

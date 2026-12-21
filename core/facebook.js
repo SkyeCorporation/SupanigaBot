@@ -200,9 +200,11 @@ async function grantMessageExp(api, nomor) {
 }
 
 /** API mirip createApi WA agar cmds tetap kompatibel. */
-async function sendFbPayload(api, payload, threadID, messageID) {
+async function sendFbPayload(api, payload, threadID, messageID, single = false) {
   payload = fbPayload(payload); // *tebal* dan _miring_ gaya WhatsApp -> huruf Unicode
   return enqueueFbSend(() => {
+    // Percobaan ulang untuk DM baru: kirim eksplisit sebagai chat satu orang (isSingleUser)
+    if (single) return new Promise((resolve, reject) => api.sendMessage(payload, threadID, (err, info) => (err ? reject(err) : resolve(info)), undefined, true));
     // ws3-fca / fca: sendMessage(msg, threadID, messageID?)
     if (messageID) return Promise.resolve(api.sendMessage(payload, threadID, messageID));
     return Promise.resolve(api.sendMessage(payload, threadID));
@@ -295,10 +297,22 @@ function createFbApi(api, threadID, messageID) {
     platform: "facebook",
     async sendMessage(content, to = threadID) {
       const target = to || threadID;
+      if (String(target) !== String(threadID)) {
+        // Pesan ke thread lain (mis. DM dari grup): bila gagal, coba lagi sebagai chat satu orang
+        try { return await this._send(content, target, false); }
+        catch (first) {
+          log.warn(`[FB] Kirim ke ${target} gagal (${errorText(first)}), mencoba sebagai chat pribadi...`);
+          try { return await this._send(content, target, true); }
+          catch (second) { throw new Error(`${errorText(first)} / ${errorText(second)}`); }
+        }
+      }
+      return this._send(content, target, false);
+    },
+    async _send(content, target, single) {
       // balasan-kutip hanya untuk thread asal; pesan ke thread lain (mis. DM dari grup) dikirim biasa
       const quoteId = String(target) === String(threadID) ? messageID : undefined;
       if (typeof content === "string") {
-        return sendFbPayload(api, content, target, quoteId);
+        return sendFbPayload(api, content, target, quoteId, single);
       }
       if (content && typeof content === "object") {
         const caption = content.caption || content.text || "";
@@ -325,10 +339,10 @@ function createFbApi(api, threadID, messageID) {
           log.warn(`[FB] Siapkan media gagal: ${errorText(error)}`);
           if (!caption) throw error;
         }
-        if (att) return sendFbPayload(api, { body: caption || "", attachment: att }, target, undefined);
-        if (caption) return sendFbPayload(api, String(caption), target, quoteId);
+        if (att) return sendFbPayload(api, { body: caption || "", attachment: att }, target, undefined, single);
+        if (caption) return sendFbPayload(api, String(caption), target, quoteId, single);
       }
-      return sendFbPayload(api, String(content || ""), target, quoteId);
+      return sendFbPayload(api, String(content || ""), target, quoteId, single);
     },
     async reply(content) {
       return this.sendMessage(content, threadID);
@@ -404,6 +418,8 @@ export async function handleFacebookMessage(api, event) {
 
     const nama = event.senderName || event.participantName || "FB User";
     const user = await usersData.getOrCreate(nomor, nama);
+    // Simpan thread DM asli user agar bot bisa mengirim game/notifikasi ke DM dari grup
+    if (!event.isGroup && event.threadID) usersData.setDmThread(nomor, event.threadID).catch(() => {});
     if (nama && nama !== "FB User" && (!user.nama || user.nama === "Unknown")) {
       await usersData.set(nomor, { nama }).catch(() => {});
     }

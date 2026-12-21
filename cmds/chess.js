@@ -168,7 +168,7 @@ module.exports = {
     if (!r.ok) return api.reply(r.data?.error || "Gagal membuat permainan catur.");
 
     const d = r.data;
-    const dmJid = grp.dmJidFor(nomor, event);
+    const dmJid = await grp.dmTarget(usersData, nomor, event);
     const s = { room: d.room, nomor, chatJid: event.isGroup ? dmJid : event.chatJid, groupJid: event.isGroup ? event.chatJid : null, levelName: LEVELS[sub], at: Date.now() };
     sessions.set(nomor, s);
     await usersData.setTask(nomor, TASK);
@@ -177,9 +177,10 @@ module.exports = {
       if (event.isGroup) await sendBoard((c) => api.sendMessage(c, dmJid), d, help);
       else await sendBoard((c) => api.reply(c), d, help);
     } catch (e) {
+      console.warn(`[chess] kirim ke DM (${dmJid}) gagal: ${e?.message || e}`);
       drop(s);
       await usersData.clearTask(nomor).catch(() => {});
-      return api.reply("Gagal mengirim papan ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.");
+      return api.reply(`Gagal mengirim papan ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.\nAlasan: ${String(e?.message || e).slice(0, 120)}`);
     }
     if (event.isGroup) return api.reply(`Permainan catur melawan Esdeath AI (${LEVELS[sub]}) sudah dimulai, silahkan periksa DM bot anda.`);
   },

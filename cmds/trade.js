@@ -30,7 +30,7 @@ module.exports = {
     const bail = async (text) => { if (!mine()) await usersData.clearTask(me).catch(() => {}); return api.reply(text); };
     // Notifikasi ke user lain: DM lebih dulu, bila gagal ke chat tempat dia terakhir membuat penawaran
     const notify = async (nomor, text, fallbackChat) => {
-      try { return await api.sendMessage(text, grp.dmJidFor(nomor, { platform: /^fb\d+$/i.test(String(nomor)) ? "facebook" : event.platform })); }
+      try { return await api.sendMessage(text, await grp.dmTarget(usersData, nomor, { platform: /^fb\d+$/i.test(String(nomor)) ? "facebook" : event.platform })); }
       catch { if (fallbackChat) return api.sendMessage(text, fallbackChat).catch(() => {}); }
     };
     const tell = (o, text) => o && notify(o.sender, text, o.chatJid);

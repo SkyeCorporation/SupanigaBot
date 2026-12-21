@@ -29,7 +29,7 @@ module.exports = {
     const { roundMoney } = await import("../core/level.js");
 
     const notify = async (nomor, text) => {
-      try { return await api.sendMessage(text, grp.dmJidFor(nomor, { platform: /^fb\d+$/i.test(String(nomor)) ? "facebook" : event.platform })); }
+      try { return await api.sendMessage(text, await grp.dmTarget(usersData, nomor, { platform: /^fb\d+$/i.test(String(nomor)) ? "facebook" : event.platform })); }
       catch { return null; }
     };
     const who = async (nomor) => { const u = await usersData.get(nomor).catch(() => null); return { name: u?.nama || "User", id: u?.userID ?? "-", money: u?.money ?? 0 }; };

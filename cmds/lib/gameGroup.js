@@ -9,6 +9,15 @@ function dmJidFor(nomor, event) {
   return `${nomor}@s.whatsapp.net`;
 }
 
+/** Tujuan DM yang paling tepat: untuk Facebook memakai thread DM asli yang tercatat, bila ada. */
+async function dmTarget(usersData, nomor, event) {
+  const fallback = dmJidFor(nomor, event);
+  if (event?.platform === "facebook" || /^fb\d+$/i.test(String(nomor))) {
+    try { return (await usersData.dmThread(nomor)) || fallback; } catch { return fallback; }
+  }
+  return fallback;
+}
+
 /** Catat grup tempat perintah dipakai (hanya bila dipakai di grup; WhatsApp dan Facebook). */
 async function remember(usersData, event) {
   try {
@@ -29,4 +38,4 @@ async function announce(api, usersData, nomor, text) {
   } catch (e) { console.warn(`[game] gagal kirim hasil ke grup: ${e.message}`); }
 }
 
-module.exports = { remember, announce, dmJidFor };
+module.exports = { remember, announce, dmJidFor, dmTarget };

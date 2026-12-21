@@ -54,6 +54,7 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   if (!columns.has("gswCd")) db.exec("ALTER TABLE users ADD COLUMN gswCd INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("mrCd")) db.exec("ALTER TABLE users ADD COLUMN mrCd INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("gameGrp")) db.exec("ALTER TABLE users ADD COLUMN gameGrp TEXT");
+  if (!columns.has("dmThread")) db.exec("ALTER TABLE users ADD COLUMN dmThread TEXT");
   if (!columns.has("boost")) db.exec("ALTER TABLE users ADD COLUMN boost INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("cardBorder")) db.exec("ALTER TABLE users ADD COLUMN cardBorder TEXT");
   db.exec(`
@@ -1119,6 +1120,13 @@ export const usersData = {
   /** Grup terakhir tempat user memakai game kata/matematika (tujuan hasil akhir). */
   async gameGroup(nomor) {
     return getDb().prepare("SELECT gameGrp FROM users WHERE nomor=?").get(normalizeNumber(nomor))?.gameGrp || null;
+  },
+  /** ID thread DM asli user di Facebook (dicatat saat user chat pribadi ke bot). */
+  async dmThread(nomor) {
+    return getDb().prepare("SELECT dmThread FROM users WHERE nomor=?").get(normalizeNumber(nomor))?.dmThread || null;
+  },
+  async setDmThread(nomor, threadID) {
+    getDb().prepare("UPDATE users SET dmThread=? WHERE nomor=? AND IFNULL(dmThread,'') <> ?").run(String(threadID), normalizeNumber(nomor), String(threadID));
   },
   async setGameGroup(nomor, jid) {
     getDb().prepare("UPDATE users SET gameGrp=? WHERE nomor=?").run(jid || null, normalizeNumber(nomor));
