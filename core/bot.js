@@ -20,6 +20,7 @@ let generation = 0; // naik setiap kali socket lama harus diabaikan
 let starting = false;
 let failures = 0; // gagal sambung beruntun (untuk jeda bertahap)
 let lastDecryptLog = 0;
+let forbidden = 0; // penolakan 403 beruntun dari WhatsApp
 
 // Versi WhatsApp Web. Versi bawaan Baileys cepat kedaluwarsa; begitu ditolak server
 // (kode 405) QR tidak pernah muncul, jadi versi terbaru diambil saat menyambung.
@@ -132,6 +133,7 @@ function attachEvents(current, gen, saveCreds) {
 
     if (connection === "open") {
       failures = 0;
+      forbidden = 0;
       const botNumber = pnJidToNumber(current.user?.id) || null;
       setState({
         status: "connected",
@@ -160,6 +162,21 @@ function attachEvents(current, gen, saveCreds) {
         scheduleStart(500);
         return;
       }
+      if (code === 403) {
+        // 403 = WhatsApp menolak nomor/sesi ini (dibatasi sementara atau perangkat tertaut dicabut).
+        // Menyambung terus-menerus hanya memperburuk pembatasan, jadi dibatasi dan lalu berhenti.
+        forbidden += 1;
+        if (forbidden >= 3) {
+          log.error("WhatsApp menolak koneksi (kode 403) 3 kali berturut-turut. Bot berhenti mencoba agar nomor tidak makin dibatasi.");
+          log.error("Cek di HP bot: apakah nomor dibatasi/diblokir sementara, dan apakah bot masih ada di Perangkat tertaut. Tunggu beberapa jam, lalu Restart. Bila bot sudah tidak tertaut, pakai Logout sesi di dashboard lalu scan QR baru.");
+          setState({ status: "disconnected", connectedAt: null, qr: null });
+          return;
+        }
+        log.warn(`WhatsApp menolak koneksi (kode 403, percobaan ${forbidden}/3). Mencoba lagi dalam 60 detik…`);
+        scheduleStart(60000);
+        return;
+      }
+      forbidden = 0;
       failures += 1;
       if (code === 405) {
         // Versi WhatsApp Web ditolak server → ambil ulang versi terbaru.
