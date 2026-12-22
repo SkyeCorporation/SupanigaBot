@@ -123,7 +123,7 @@ async function geminiSpeechOgg(text, { keys, voice = DEFAULT_GEMINI_VOICE, style
 /** Bagi teks panjang di batas kalimat menjadi paling banyak `max` bagian seimbang (untuk sintesis paralel). */
 function splitForSpeech(text, max = 2) {
   const t = String(text || "").trim();
-  if (max < 2 || t.length < 220) return [t];
+  if (max < 2 || t.length < 200) return [t];
   const sentences = t.match(/[^.!?~…]+[.!?~…]*\s*/g) || [t];
   if (sentences.length < 2) return [t];
   const parts = [""];

@@ -18,7 +18,7 @@ export const MOTIONS = ["none", "bounce", "jump", "shake", "spin", "tilt", "nod"
 const MAX_HISTORY = 40;
 const MAX_TEXT = 4000;
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
-const MAX_SPEECH_CHARS = 700;
+const MAX_SPEECH_CHARS = 1600;
 const AUDIO_MIME = /^audio\/(wav|x-wav|wave|mpeg|mp3|ogg|webm|flac|aac|mp4)$/i;
 
 /** Bagian KEPRIBADIAN dan CONTOH dari persona tsundere yang sama dengan pesan suara WhatsApp/Facebook (.c caivoice gemini). */
@@ -59,7 +59,7 @@ export function buildSystemInstruction({ mode = "chat", now = new Date() } = {})
   ];
   if (mode === "call") {
     lines.push(
-      "MODE: TELEPON. Jawaban akan diucapkan. Bicaralah lebih panjang dan hidup: 3 sampai 5 kalimat (sekitar 40 sampai 80 kata) yang mengalir, menanggapi isi ucapan Luxion, menambah komentar atau pertanyaan balik. Tanpa markdown, tanpa emoji, tanpa aksi *...*, tanpa daftar.",
+      "MODE: TELEPON. Jawaban akan diucapkan. Bicaralah panjang dan hidup: 6 sampai 9 kalimat (sekitar 90 sampai 150 kata) yang mengalir seperti bercerita, menanggapi isi ucapan Luxion, menambah komentar atau pertanyaan balik. Tanpa markdown, tanpa emoji, tanpa aksi *...*, tanpa daftar.",
       "Sangat ekspresif dan bernada: variasikan emosi dalam satu jawaban (ketus lalu melunak, kaget, senang, malu), pakai tanda seru, tanda tanya, '...' dan '~' untuk memberi intonasi, dan tag suara <laugh>, <sigh>, <whisper> di tempat yang pas.",
     );
   } else {
@@ -110,7 +110,7 @@ function defaultDeps() {
       const lively = `${style || "ketus tapi perhatian"}; nada naik turun, sangat ekspresif, tempo cepat`;
       if (provider === "gemini") {
         try {
-          const parts = V.splitForSpeech(text, 2);
+          const parts = V.splitForSpeech(text, Math.min(3, Math.max(2, Math.ceil(text.length / 450))));
           const out = await Promise.all(parts.map((part) => V.geminiSpeechPcm(part, { keys: ai._geminiKeys(), voice: geminiVoice, style: lively, keepTags: true })));
           const pcm = Buffer.concat(out.map((o) => o.pcm));
           return { wav: V.pcmToWav(pcm, out[0].rate), rate: out[0].rate, source: "gemini-tsundere" };
@@ -161,7 +161,7 @@ export function createEsdeathWeb({ callGemini, keys, speak, historyFile = path.j
     const result = await d.callGemini({
       systemInstruction: { parts: [{ text: buildSystemInstruction({ mode: callMode, now: now() }) }] },
       contents: [...history.map((m) => ({ role: m.role, parts: [{ text: m.text }] })), { role: "user", parts }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0.95, maxOutputTokens: callMode === "call" ? 900 : 1500 },
+      generationConfig: { responseMimeType: "application/json", temperature: 0.95, maxOutputTokens: callMode === "call" ? 1600 : 1500 },
     });
     const raw = (result.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
     const turn = parseTurn(raw);
