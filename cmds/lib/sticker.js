@@ -18,7 +18,7 @@ const MAX_SECONDS = 8;
 const ROOT_DIR = path.join(__dirname, "..", "..");
 const TMP_DIR = path.join(ROOT_DIR, "tmp", "sticker");
 
-const DEFAULT_PACK = { packname: "SupanigaMX", author: "Esdeath Bot" };
+const DEFAULT_PACK = { packname: "SupanigaMX", author: "Michelle Bot" };
 
 function isAnimatedMime(mime) {
   return /^(video\/|image\/gif)/.test(mime);

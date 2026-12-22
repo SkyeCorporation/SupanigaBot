@@ -1,5 +1,5 @@
 /**
- * Pembuat PDF dari teks Markdown (dipakai tool `buat_pdf` Esdeath di semua brain).
+ * Pembuat PDF dari teks Markdown (dipakai tool `buat_pdf` Michelle di semua brain).
  * Mendukung: judul #/##/###, paragraf, **tebal**, `kode`, bullet, daftar bernomor,
  * kutipan >, blok kode ```, tabel |a|b|, garis ---. Halaman A4 dengan header judul,
  * nomor halaman, dan font bawaan (Chakra Petch + IBM Plex Mono).
@@ -114,7 +114,7 @@ async function buildPdf({ title, subtitle = "", author = "", markdown = "" }) {
   const docTitle = clean(title).trim().slice(0, 120) || "Dokumen";
   const blocks = parseMarkdown(text);
 
-  const doc = new PDFDocument({ size: PAGE.size, margin: PAGE.margin, bufferPages: true, info: { Title: docTitle, Author: clean(author) || "Esdeath · SupanigaMX", Creator: "SupanigaMX" } });
+  const doc = new PDFDocument({ size: PAGE.size, margin: PAGE.margin, bufferPages: true, info: { Title: docTitle, Author: clean(author) || "Michelle · SupanigaMX", Creator: "SupanigaMX" } });
   for (const [name, file] of Object.entries(FONT_FILES)) doc.registerFont(name, file);
   const chunks = [];
   doc.on("data", (c) => chunks.push(c));
@@ -135,7 +135,7 @@ async function buildPdf({ title, subtitle = "", author = "", markdown = "" }) {
   const afterTitle = doc.y;
   if (subtitle) doc.fillColor("#94a3b8").font("body").fontSize(11.5).text(clean(subtitle).slice(0, 180), M, afterTitle + 4, { width: W });
   const stamp = new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jayapura" });
-  doc.fillColor("#64748b").font("mono").fontSize(8.5).text(`${clean(author) || "Esdeath"}  ·  ${stamp} WIT`, M, bandH - 24, { width: W });
+  doc.fillColor("#64748b").font("mono").fontSize(8.5).text(`${clean(author) || "Michelle"}  ·  ${stamp} WIT`, M, bandH - 24, { width: W });
   doc.x = M; doc.y = bandH + 30;
 
   // ----- util teks: tata letak inline manual (tebal / kode / biasa dalam satu baris) -----
@@ -285,7 +285,7 @@ async function buildPdf({ title, subtitle = "", author = "", markdown = "" }) {
     doc.page.margins.bottom = 0;
     const y = doc.page.height - 38;
     doc.moveTo(M, y - 8).lineTo(M + W, y - 8).lineWidth(0.5).strokeColor(C.line).stroke();
-    doc.font("mono").fontSize(7.8).fillColor(C.muted).text("SUPANIGAMX · ESDEATH", M, y, { width: W / 2, lineBreak: false, characterSpacing: 1 });
+    doc.font("mono").fontSize(7.8).fillColor(C.muted).text("SUPANIGAMX · MICHELLE", M, y, { width: W / 2, lineBreak: false, characterSpacing: 1 });
     doc.text(`${p + 1} / ${range.count}`, M + W / 2, y, { width: W / 2, align: "right", lineBreak: false });
     if (p > 0) doc.font("semi").fontSize(8).fillColor(C.muted).text(docTitle.slice(0, 70), M, 28, { width: W, lineBreak: false });
     doc.page.margins.bottom = prevBottom;

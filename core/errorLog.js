@@ -85,7 +85,7 @@ export function hasErrors() {
   return safeRead().length > 0;
 }
 
-export function formatEsdeathErrorReport(entries, { isLuxion = false } = {}) {
+export function formatMichelleErrorReport(entries, { isLuxion = false } = {}) {
   const list = Array.isArray(entries) ? entries : [];
   if (!list.length) return null;
   const latest = list.slice(-5);
@@ -132,7 +132,7 @@ async function summarizeWithActiveBrain(entries) {
   }));
 
   const system =
-    "Kamu adalah Esdeath AI. Ringkas daftar error teknis untuk admin bot dalam bahasa Indonesia. " +
+    "Kamu adalah Michelle AI. Ringkas daftar error teknis untuk admin bot dalam bahasa Indonesia. " +
     "Nada: cool, singkat, jelas. Awali dengan satu aksi roleplay *...*. " +
     "Sebutkan jumlah error, error paling kritis, script terkait, dan saran perbaikan singkat. " +
     "Jangan gunakan markdown berlebihan. Maksimal 900 karakter.";
@@ -213,9 +213,9 @@ async function buildReportPayload(entries, summary, aiFailed, aiError) {
   } catch (error) {
     let body = summary;
     if (!body) {
-      body = `${formatEsdeathErrorReport(entries, { isLuxion: true })}\n\n_(ringkasan AI gagal: ${aiError})_`;
+      body = `${formatMichelleErrorReport(entries, { isLuxion: true })}\n\n_(ringkasan AI gagal: ${aiError})_`;
     }
-    const header = `*Esdeath · laporan error*\n_${entries.length} entri · gambar gagal dibuat: ${String(error.message || error).slice(0, 80)}_\n\n`;
+    const header = `*Michelle · laporan error*\n_${entries.length} entri · gambar gagal dibuat: ${String(error.message || error).slice(0, 80)}_\n\n`;
     return { text: `${header}${body}\n\nMohon diperbaiki, Luxion/admin.` };
   }
 }

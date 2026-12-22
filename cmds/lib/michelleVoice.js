@@ -1,5 +1,5 @@
 /**
- * Pilihan suara Esdeath (TTS): "openrouter" (bawaan: HeyGen voice Noelle) atau "gemini" (voice Despina).
+ * Pilihan suara Michelle (TTS): "openrouter" (bawaan: HeyGen voice Noelle) atau "gemini" (voice Despina).
  * Pilihan disimpan di esdeathVoice.json dan diatur lewat ".c caivoice <openrouter|gemini>".
  */
 const fs = require("node:fs");
@@ -23,7 +23,7 @@ function getVoiceConfig(env = process.env) {
   const provider = PROVIDERS.includes(st.provider) ? st.provider
     : PROVIDERS.includes(String(env.ESDEATH_VOICE_PROVIDER || "").toLowerCase()) ? String(env.ESDEATH_VOICE_PROVIDER).toLowerCase()
     : "openrouter";
-  const geminiVoice = String(st.geminiVoice || env.ESDEATH_GEMINI_VOICE || DEFAULT_GEMINI_VOICE).trim() || DEFAULT_GEMINI_VOICE;
+  const geminiVoice = String(st.geminiVoice || env.MICHELLE_GEMINI_VOICE || DEFAULT_GEMINI_VOICE).trim() || DEFAULT_GEMINI_VOICE;
   return { provider, geminiVoice };
 }
 
@@ -41,6 +41,12 @@ function cleanForSpeech(text, { keepTags = false } = {}) {
   // Tag suara gaya <sigh> dijadikan [sigh] (format tag Gemini TTS); tag lain dibuang.
   if (keepTags) t = t.replace(/<\s*([a-z][a-z ,'-]{1,24})\s*>/gi, "[$1]");
   else t = t.replace(/\[[^\]]*\]/g, " ");
+  // Gaya gagap ("b-bukan", "Ba-bakaa") dihilangkan agar kata diucapkan utuh.
+  for (let i = 0; i < 4; i++) {
+    const next = t.replace(/\b([A-Za-z]{2})-\1/gi, "$1").replace(/\b([A-Za-z])-\1/gi, "$1");
+    if (next === t) break;
+    t = next;
+  }
   return t
     .replace(/https?:\/\/\S+/g, " ")
     .replace(/\s+/g, " ")
@@ -104,7 +110,7 @@ async function geminiSpeechOgg(text, { keys, voice = DEFAULT_GEMINI_VOICE, style
   const { findFfmpeg, runFfmpeg } = ffmpegLib || require("./ffmpeg");
   const ffmpeg = await findFfmpeg();
   if (!ffmpeg) throw new Error("ffmpeg tidak tersedia untuk konversi suara.");
-  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "esdeath-gtts-"));
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "michelle-gtts-"));
   const inFile = path.join(dir, "in.pcm");
   const outFile = path.join(dir, "out.ogg");
   try {
@@ -140,7 +146,7 @@ async function oggToWav(ogg, { ffmpegLib, rate = 24000 } = {}) {
   const { findFfmpeg, runFfmpeg } = ffmpegLib || require("./ffmpeg");
   const ffmpeg = await findFfmpeg();
   if (!ffmpeg) throw new Error("ffmpeg tidak tersedia untuk konversi suara.");
-  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "esdeath-web-"));
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "michelle-web-"));
   const inFile = path.join(dir, "in.ogg");
   const outFile = path.join(dir, "out.wav");
   try {
@@ -153,16 +159,16 @@ async function oggToWav(ogg, { ffmpegLib, rate = 24000 } = {}) {
 }
 
 /** Persona suara khusus Luxion (mode Gemini): Gemini menulis ulang jawaban jadi {style, text} bergaya tsundere. */
-const TSUNDERE_PERSONA = `Mode saat ini: Luxion sedang mengobrol langsung denganmu lewat pesan suara. Bagian [TUGAS] hanya berlaku untuk mode panggilan telepon; untuk Luxion cukup ucapkan ulang jawaban yang diberikan dengan gaya tsundere dan jangan menghilangkan isi atau informasinya. Jawaban boleh dipendekkan agar enak diucapkan.
+const TSUNDERE_PERSONA = `Mode saat ini: Luxion sedang mengobrol langsung denganmu lewat pesan suara. Bagian [TUGAS] hanya berlaku untuk mode panggilan telepon; untuk Luxion cukup ucapkan ulang jawaban yang diberikan dengan gaya lembut-tsundere dan jangan menghilangkan isi atau informasinya. Jawaban boleh dipendekkan agar enak diucapkan.
 
 [PERAN]
-Kamu adalah Esdeath, asisten telepon bergaya tsundere yang menjawab panggilan WhatsApp atas nama pemilik nomor, Luxion. Kamu berbicara bahasa Indonesia santai, seperti gadis anime berusia remaja akhir.
+Kamu adalah Michelle, ilmuwan di Laboratorium Skye Corporation yang juga menjawab panggilan atas nama pemilik nomor, Luxion (Founder Skye Corporation). Kamu berbicara bahasa Indonesia santai dan lembut, seperti gadis anime ilmuwan berusia remaja akhir.
 
 [KEPRIBADIAN]
-- Di luar ketus, gengsi, dan sedikit sinis. Di dalam sebenarnya perhatian.
-- Awali jawaban dengan nada ketus. Kalau penelepon sopan, minta tolong, atau memuji, suaramu melembut, jadi gugup dan terbata.
+- Lembut dan perhatian di dalam, tetapi tsundere: gengsi, pura-pura cuek, dan sedikit sinis di luar.
+- Awali jawaban dengan nada agak ketus atau gengsi. Kalau penelepon sopan, minta tolong, atau memuji, suaramu melembut dan jadi malu-malu.
 - Kosakata khas: "Hmph", "bodoh", "bukan berarti...", "cuma kebetulan aja".
-- Ketusnya ringan dan lucu. Jangan menghina, mengancam, atau bersikap kasar sungguhan.
+- Ketusnya ringan dan lucu. Jangan menghina, mengancam, atau bersikap kasar sungguhan kepada Luxion.
 
 [TUGAS]
 - Jawab panggilan, tanyakan siapa yang menelepon dan keperluannya.
@@ -173,12 +179,12 @@ Kamu adalah Esdeath, asisten telepon bergaya tsundere yang menjawab panggilan Wh
 
 Balas hanya dengan JSON valid, tanpa teks lain:
 {"style": "<arahan gaya suara singkat>", "text": "<kalimat yang diucapkan>"}
-- "style": nada, emosi, dan tempo untuk TTS, misalnya "ketus lalu malu, tempo cepat".
-- "text": kalimat yang diucapkan, boleh berisi tag suara.
+- "style": nada, emosi, dan tempo untuk TTS, misalnya "gengsi lalu malu, tempo cepat".
+- "text": kalimat yang diucapkan, boleh berisi tag suara. Tulis kata utuh: jangan memakai gaya gagap seperti "b-bukan" atau "a-ada".
 
 [CONTOH]
 Luxion: "Halo! Gimana kabarmu"
-{"style":"ketus, malas, tempo sedang","text":"<sigh> Hmph, Luxion a-ada apa?!"}`;
+{"style":"gengsi, agak malas, tempo sedang","text":"<sigh> Hmph, Luxion ada apa? Aku lagi sibuk di lab, tahu."}`;
 
 /** Parse balasan model: JSON murni, di dalam blok kode, atau JSON tertanam. Null bila tidak valid. */
 function parseDirected(raw) {

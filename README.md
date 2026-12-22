@@ -1,9 +1,9 @@
 # Supaniga MX's — Penguin 1.0.0 Pro
 
-**Codename:** Esdeath · **Platform:** WhatsApp (Baileys) + Facebook Messenger (ws3-fca)  
+**Codename:** Michelle · **Platform:** WhatsApp (Baileys) + Facebook Messenger (ws3-fca)  
 **Stack:** Node.js ≥ 20 · SQLite · Express Dashboard · Multi-brain AI
 
-Bot multi-platform dengan database user/grup terpadu, command modular, Esdeath AI (multi-model), dashboard admin, dan jembatan Facebook Messenger.
+Bot multi-platform dengan database user/grup terpadu, command modular, Michelle AI (multi-model), dashboard admin, dan jembatan Facebook Messenger.
 
 ---
 
@@ -15,7 +15,7 @@ Bot multi-platform dengan database user/grup terpadu, command modular, Esdeath A
 4. [Konfigurasi](#4-konfigurasi)
 5. [Database](#5-database)
 6. [Command](#6-command)
-7. [Esdeath AI](#7-esdeath-ai)
+7. [Michelle AI](#7-michelle-ai)
 8. [Facebook Messenger](#8-facebook-messenger)
 9. [Dashboard web](#9-dashboard-web)
 10. [Sistem task](#10-sistem-task)
@@ -37,13 +37,13 @@ SupanigaBot/
 ├── update.json              # Info versi (dibaca command .z)
 ├── cookieFB.json            # Appstate FCA (opsional, di-gitignore)
 ├── template.jpg             # Avatar default Facebook (status/whois)
-├── historyAI.json           # Riwayat Esdeath
+├── historyAI.json           # Riwayat Michelle
 ├── logError.json            # Antrian error → DM admin (AI summary)
 ├── database/
 │   └── supaniga.db          # SQLite (users + groups)
 ├── cmds/                    # Command CommonJS (module.exports)
-│   ├── ai.js                # Core Esdeath (dipakai zz-esdeath)
-│   ├── zz-esdeath.js        # Command publik esdeath / ai
+│   ├── ai.js                # Core Michelle (dipakai zz-michelle)
+│   ├── zz-michelle.js        # Command publik michelle / ai (alias: elle, miche, michell, chell, michelle)
 │   ├── pin.js · pixiv.js · yta.js
 │   ├── setav.js · setname.js · status.js · whois.js
 │   ├── imgup.js · cancel.js · shell.js · …
@@ -59,7 +59,7 @@ SupanigaBot/
 │   ├── shell.js · files.js · imgbb.js · …
 ├── public/dashboard/        # UI admin
 ├── assets/                  # Logo, font
-└── expressionAI/            # Gambar ekspresi Esdeath
+└── expressionAI/            # Gambar ekspresi Michelle
 ```
 
 ---
@@ -110,7 +110,7 @@ Dashboard: `http://localhost:<port>/dashboard/`
 
 | Env | Fungsi |
 |-----|--------|
-| `GEMINI_API_KEY` (+ `_2`, `_3`) | Esdeath (Gemini / bridge) |
+| `GEMINI_API_KEY` (+ `_2`, `_3`) | Michelle (Gemini / bridge) |
 | `NVIDIA_API_KEY` | Brain non-Gemini |
 | `openroter` | OpenRouter TTS (pesan suara) |
 | `IMGBB_API_KEY` | Upload gambar (opsional) |
@@ -145,11 +145,11 @@ Migrasi kolom otomatis saat start.
 
 ## 6. Command
 
-Prefix default: `.` · AI tanpa prefix: `esdeath …`
+Prefix default: `.` · AI tanpa prefix: `michelle …`
 
 | Command | Keterangan |
 |---------|------------|
-| `.esdeath` / `esdeath` | AI Esdeath |
+| `.michelle` / `michelle` | AI Michelle |
 | `.pin` / `.pixiv` / `.yta` | Media + task + pilih nomor |
 | `.cancel` | Batalkan task aktif |
 | `.setav` | Avatar kustom permanen di ImgBB (memakai `IMGBB_API_KEY`, sama seperti dashboard) · `.setav reset` |
@@ -158,14 +158,14 @@ Prefix default: `.` · AI tanpa prefix: `esdeath …`
 | `.imgup` | Upload ImgBB |
 | `.regist` | Daftarkan grup (admin/mod) |
 | `.c gi` | Info grup formal |
-| `.rhist` | Hapus riwayat Esdeath |
+| `.rhist` | Hapus riwayat Michelle |
 | `.brain` | Ganti model AI (Luxion) |
 | `.shell` | Shell admin |
 | `.z` | Kartu sistem + `update.json` |
 
 ---
 
-## 7. Esdeath AI
+## 7. Michelle AI
 
 - Multi-brain (Gemini + NVIDIA)
 - Luxion: agent shell/file/coding, persona manja
@@ -218,8 +218,8 @@ Auth: `MONEY_API_KEY` atau sesi dashboard.
 ## 13. Contoh
 
 ```text
-.esdeath halo
-.esdeath jawab pakai pesan suara
+.michelle halo
+.michelle jawab pakai pesan suara
 .pin kucing
 1, 3, 5
 .setav

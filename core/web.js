@@ -15,7 +15,8 @@ import { publicCommands, loadCommands } from "./commands.js";
 import { usersData, groupsData } from "./database.js";
 import { sqliteEngine } from "./sqlite.js";
 import { logoutBot, recoverSession, sessionBackupInfo } from "./bot.js";
-import { esdeathWeb } from "./esdeathWeb.js";
+import { michelleWeb } from "./michelleWeb.js";
+import { matchMichelleCall, michelleBody } from "./michelleNames.js";
 import { runShell, shellEnabled } from "./shell.js";
 import { updateStatus, pullUpdate, validBranch, RESTART_EXIT_CODE } from "./updater.js";
 import {
@@ -304,26 +305,26 @@ export function startWeb() {
     res.json({ ok: true, ...result });
   });
   app.get("/api/wa/backup", requireAuth, noStore, (_req, res) => res.json({ ok: true, backup: sessionBackupInfo() }));
-  // ---- Esdeath AI (chat dan telepon dari dashboard). Rekaman suara hanya diproses di memori. ----
-  const esdeathError = (res, error) => res.status(error?.status || 500).json({ error: String(error?.message || error).slice(0, 300) });
-  app.get("/api/esdeath/history", requireAuth, noStore, (_req, res) => res.json({ ok: true, messages: esdeathWeb.history(40) }));
-  app.post("/api/esdeath/chat", requireAuth, requireSameOrigin, async (req, res) => {
+  // ---- Michelle AI (chat dan telepon dari dashboard). Rekaman suara hanya diproses di memori. ----
+  const michelleError = (res, error) => res.status(error?.status || 500).json({ error: String(error?.message || error).slice(0, 300) });
+  app.get("/api/michelle/history", requireAuth, noStore, (_req, res) => res.json({ ok: true, messages: michelleWeb.history(40) }));
+  app.post("/api/michelle/chat", requireAuth, requireSameOrigin, async (req, res) => {
     try {
-      const out = await esdeathWeb.turn({ text: req.body?.text, mode: req.body?.mode, wantVoice: !!req.body?.voice });
+      const out = await michelleWeb.turn({ text: req.body?.text, mode: req.body?.mode, wantVoice: !!req.body?.voice });
       res.json({ ok: true, ...out });
-    } catch (error) { esdeathError(res, error); }
+    } catch (error) { michelleError(res, error); }
   });
-  app.post("/api/esdeath/voice", requireAuth, requireSameOrigin, express.raw({ type: ["audio/*", "application/octet-stream"], limit: "12mb" }), async (req, res) => {
+  app.post("/api/michelle/voice", requireAuth, requireSameOrigin, express.raw({ type: ["audio/*", "application/octet-stream"], limit: "12mb" }), async (req, res) => {
     try {
       const mime = String(req.get("content-type") || "").split(";")[0];
-      const out = await esdeathWeb.turn({
+      const out = await michelleWeb.turn({
         audio: { buffer: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), mime: mime === "application/octet-stream" ? "audio/wav" : mime },
         mode: req.query?.mode, wantVoice: req.query?.voice !== "0",
       });
       res.json({ ok: true, ...out });
-    } catch (error) { esdeathError(res, error); }
+    } catch (error) { michelleError(res, error); }
   });
-  app.post("/api/esdeath/clear", requireAuth, requireSameOrigin, (_req, res) => { esdeathWeb.clear(); res.json({ ok: true }); });
+  app.post("/api/michelle/clear", requireAuth, requireSameOrigin, (_req, res) => { michelleWeb.clear(); res.json({ ok: true }); });
   app.post("/api/cmds/reload", requireAuth, (_req, res) => {
     const total = loadCommands();
     res.json({ ok: true, total, commands: publicCommands() });
@@ -344,11 +345,10 @@ export function startWeb() {
       const raw = String(req.body?.command || "").trim();
       if (!raw) return res.status(400).json({ ok: false, error: "Command kosong" });
       const prefix = config.prefix || ".";
-      // Dukung "esdeath ..." tanpa prefix di tester
+      // Dukung "michelle ..." tanpa prefix di tester
       let body = raw;
-      if (/^esdeath(?:\s|$)/i.test(raw) && !raw.startsWith(prefix)) {
-        const rest = raw.replace(/^esdeath\s*/i, "").trim();
-        body = rest ? `esdeath ${rest}` : "esdeath";
+      if (!raw.startsWith(prefix) && matchMichelleCall(raw) !== null) {
+        body = michelleBody(matchMichelleCall(raw));
       } else if (raw.startsWith(prefix)) {
         body = raw.slice(prefix.length).trim();
       }

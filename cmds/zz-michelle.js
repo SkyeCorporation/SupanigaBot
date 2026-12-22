@@ -30,7 +30,7 @@ if (!globalThis.__supanigaLuxionAgentPolicyInstalled) {
  return providerFetch(input, { ...init, body: JSON.stringify(body) });
  }
  } catch (error) {
- console.warn(`[esdeath] Gagal menambahkan instruksi agent: ${error.message}`);
+ console.warn(`[michelle] Gagal menambahkan instruksi agent: ${error.message}`);
  }
  return providerFetch(input, init);
  };
@@ -43,7 +43,7 @@ function ready(api) {
  return false;
  }
  if (id === 1 && ![process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2, process.env.GEMINI_API_KEY_3, process.env.GEMINI_API_KEY_4, process.env.GEMINI_API_KEY_5].some((key) => String(key || "").trim())) {
- api.reply("Esdeath belum dikonfigurasi. Admin perlu mengisi GEMINI_API_KEY di environment hosting.").catch(() => {});
+ api.reply("Michelle belum dikonfigurasi. Admin perlu mengisi GEMINI_API_KEY di environment hosting.").catch(() => {});
  return false;
  }
  return true;
@@ -68,7 +68,7 @@ function prepareMedia(event) {
 
 module.exports = {
  ...base,
- config: { ...base.config, name: "esdeath", aliases: ["ai"] },
+ config: { ...base.config, name: "michelle", aliases: ["ai", "esdeath", "elle", "miche", "michell", "chell"] },
  hasPendingReply: (...args) => base.hasPendingReply?.(...args) || false,
  async onReply(payload) {
  if (!ready(payload.api)) return true;

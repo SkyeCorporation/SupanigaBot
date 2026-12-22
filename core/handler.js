@@ -11,6 +11,7 @@ import { getRoleLevel, shouldRespond, hasPermission, ROLE_NAMES } from "./permis
 import { state, bus } from "./state.js";
 import { chargeFor, chargeText } from "./tax.js";
 import { EXP_PER_COMMAND, EXP_PER_MESSAGE, MESSAGE_EXP_COOLDOWN_MS, randomMessageMoney } from "./level.js";
+import { matchMichelleCall, michelleBody } from "./michelleNames.js";
 
 const cooldowns = new Map();
 const messageExpAt = new Map();
@@ -103,18 +104,18 @@ export async function handleMessage(sock, msg) {
     }
   }
 
-  // Esdeath can be called without prefix, or by mentioning the bot anywhere
+  // Michelle can be called without prefix, or by mentioning the bot anywhere
   // in a regular message. Explicit prefixed commands retain normal routing.
-  const esdeathBare = !text.startsWith(prefix) && /^esdeath(?:\s|$)/i.test(text);
-  const mentionCall = !text.startsWith(prefix) && !esdeathBare && mentionedBot;
-  const isCommand = text.startsWith(prefix) || esdeathBare || mentionCall;
+  const michelleRest = text.startsWith(prefix) ? null : matchMichelleCall(text);
+  const michelleBare = michelleRest !== null;
+  const mentionCall = !text.startsWith(prefix) && !michelleBare && mentionedBot;
+  const isCommand = text.startsWith(prefix) || michelleBare || mentionCall;
   let body = "";
   if (mentionCall) {
     const prompt = text.replace(/@\d+/g, " ").replace(/\s+/g, " ").trim();
-    body = prompt ? `esdeath ${prompt}` : "esdeath";
-  } else if (esdeathBare) {
-    body = text.replace(/^esdeath\s*/i, "").trim();
-    body = body ? `esdeath ${body}` : "esdeath";
+    body = prompt ? `michelle ${prompt}` : "michelle";
+  } else if (michelleBare) {
+    body = michelleBody(michelleRest);
   } else if (text.startsWith(prefix)) {
     body = text.slice(prefix.length).trim();
   }
@@ -170,7 +171,7 @@ export async function handleMessage(sock, msg) {
   };
 
   // Route plain chat to pending PIN/YTA selections (user just types "1" or
-  // "1, 2, 3", no reply needed) and replies to the exact Esdeath response.
+  // "1, 2, 3", no reply needed) and replies to the exact Michelle response.
   if (!isCommand && (text || currentMedia)) {
     for (const replyCommand of commandList) {
       const hasPending = replyCommand.hasPendingSelection || replyCommand.hasPendingReply;

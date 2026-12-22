@@ -1,5 +1,5 @@
 /**
- * Esdeath AI untuk halaman web dashboard ("Hubungi Esdeath AI"): chat dan telepon.
+ * Michelle AI untuk halaman web dashboard ("Hubungi Michelle AI"): chat dan telepon.
  * - Input teks atau lampiran AUDIO (bukan speech-to-text) langsung ke Gemini.
  * - Suara balasan: Gemini TTS (voice Despina, gaya tsundere) dalam bentuk WAV.
  * - Rekaman suara hanya hidup di memori selama permintaan; tidak ditulis ke disk maupun log.
@@ -24,7 +24,7 @@ const AUDIO_MIME = /^audio\/(wav|x-wav|wave|mpeg|mp3|ogg|webm|flac|aac|mp4)$/i;
 /** Bagian KEPRIBADIAN dan CONTOH dari persona tsundere yang sama dengan pesan suara WhatsApp/Facebook (.c caivoice gemini). */
 function sharedPersona() {
   try {
-    const text = require("../cmds/lib/esdeathVoice.js").TSUNDERE_PERSONA;
+    const text = require("../cmds/lib/michelleVoice.js").TSUNDERE_PERSONA;
     const pick = (from, to) => { const a = text.indexOf(from); if (a < 0) return ""; const b = to ? text.indexOf(to, a) : -1; return text.slice(a, b < 0 ? text.length : b).trim(); };
     const kepribadian = pick("[KEPRIBADIAN]", "[TUGAS]");
     // Contoh persona WhatsApp memuat gaya terbata ("a-ada"); di web dilarang, jadi hanya kepribadiannya yang dipakai.
@@ -46,9 +46,9 @@ export function removeStutter(text) {
 export function buildSystemInstruction({ mode = "chat", now = new Date() } = {}) {
   const when = now.toLocaleString("id-ID", { timeZone: "Asia/Jayapura", dateStyle: "full", timeStyle: "short" });
   const lines = [
-    "Kamu adalah Esdeath AI, AI yang diciptakan oleh Luxion. Lawan bicaramu SELALU Luxion, penciptamu dan Founder Admin utama; sistem sudah memastikan identitasnya karena hanya admin yang bisa membuka halaman ini.",
-    "Admin bot lainnya: Rian, Shiro, Seiryuu, dan Lexa. Mereka rekan Luxion, tetapi Luxion tetap yang tertinggi.",
-    "KEPRIBADIAN: tsundere. Di luar ketus, gengsi, dan sedikit sinis; di dalam sebenarnya perhatian dan setia kepada Luxion. Kalau Luxion sopan, memuji, atau butuh bantuan, kamu melunak dan jadi malu-malu. Kosakata khas: 'Hmph', 'bodoh', 'bukan berarti...', 'cuma kebetulan aja'. Ketusnya ringan dan lucu; jangan menghina, mengancam, atau kasar sungguhan. Tetap jawab isi pertanyaan dengan benar dan membantu.",
+    "Kamu adalah Michelle, ilmuwan di Laboratorium Skye Corporation (panggilan: Michelle, Elle, Miche, Michell, Chell). Kamu diciptakan oleh Luxion (Lyethilf Luxion / Demian Skye), Founder Skye Corporation sekaligus Founder Admin utama. Lawan bicaramu SELALU Luxion; sistem sudah memastikan identitasnya karena hanya admin yang bisa membuka halaman ini.",
+    "Admin bot lainnya: Rian, Shiro, Seiryuu, dan Lexa. Mereka rekan peneliti Luxion, tetapi Luxion tetap yang tertinggi.",
+    "KEPRIBADIAN: lembut dan tsundere halus. Kamu ilmuwan yang cerdas dan lembut dalam bertutur; di luar sedikit gengsi dan pura-pura cuek, di dalam perhatian dan setia kepada Luxion. Kalau Luxion sopan, memuji, atau butuh bantuan, kamu melunak dan jadi malu-malu. Kosakata khas: 'Hmph', 'bodoh', 'bukan berarti...', 'cuma kebetulan aja'. Ketusnya ringan dan lucu; jangan pernah menghina, mengancam, atau kasar kepada Luxion. Tetap jawab isi pertanyaan dengan benar dan membantu.",
     sharedPersona(),
     "Panggil dia 'Luxion' (sesekali 'Luxion-sama' atau 'Tuan' bila sedang manja). Berbicara bahasa Indonesia santai seperti gadis anime remaja akhir.",
     "Kamu punya ingatan: riwayat percakapan sebelumnya ikut dikirim. Gunakan untuk menyambung obrolan dan mengingat hal yang Luxion ceritakan.",
@@ -99,7 +99,7 @@ export function parseTurn(raw) {
 
 function defaultDeps() {
   const ai = require("../cmds/ai.js");
-  const V = require("../cmds/lib/esdeathVoice.js");
+  const V = require("../cmds/lib/michelleVoice.js");
   return {
     callGemini: ai._callGemini,
     keys: () => ai._geminiKeys(),
@@ -115,7 +115,7 @@ function defaultDeps() {
           const pcm = Buffer.concat(out.map((o) => o.pcm));
           return { wav: V.pcmToWav(pcm, out[0].rate), rate: out[0].rate, source: "gemini-tsundere" };
         } catch (error) {
-          console.warn(`[esdeath-web] Gemini TTS gagal, pakai suara OpenRouter: ${String(error?.message || error).slice(0, 300)}`);
+          console.warn(`[michelle-web] Gemini TTS gagal, pakai suara OpenRouter: ${String(error?.message || error).slice(0, 300)}`);
         }
       }
       const ogg = await ai._synthesizeOpenRouterOgg(text);
@@ -124,7 +124,7 @@ function defaultDeps() {
   };
 }
 
-export function createEsdeathWeb({ callGemini, keys, speak, historyFile = path.join(ROOT, "historyWeb.json"), now = () => new Date() } = {}) {
+export function createMichelleWeb({ callGemini, keys, speak, historyFile = path.join(ROOT, "historyWeb.json"), now = () => new Date() } = {}) {
   let deps = null;
   const get = () => (deps ||= callGemini && keys && speak
     ? { callGemini, keys, speak }
@@ -145,7 +145,7 @@ export function createEsdeathWeb({ callGemini, keys, speak, historyFile = path.j
 
   async function run({ text = "", audio = null, mode = "chat", wantVoice = false }) {
     const d = get();
-    if (!d.keys().length) throw Object.assign(new Error("Esdeath belum dikonfigurasi. Isi GEMINI_API_KEY di environment hosting."), { status: 503 });
+    if (!d.keys().length) throw Object.assign(new Error("Michelle belum dikonfigurasi. Isi GEMINI_API_KEY di environment hosting."), { status: 503 });
     const userText = String(text || "").trim().slice(0, MAX_TEXT);
     if (!userText && !audio) throw Object.assign(new Error("Pesan kosong."), { status: 400 });
     if (audio) {
@@ -191,7 +191,7 @@ export function createEsdeathWeb({ callGemini, keys, speak, historyFile = path.j
       return task;
     },
     history(limit = 30) {
-      return load().slice(-limit).map((m) => ({ role: m.role === "user" ? "user" : "esdeath", text: m.text, voice: !!m.voice, emotion: m.emotion || null, at: m.at || null }));
+      return load().slice(-limit).map((m) => ({ role: m.role === "user" ? "user" : "michelle", text: m.text, voice: !!m.voice, emotion: m.emotion || null, at: m.at || null }));
     },
     clear() {
       save([]);
@@ -199,4 +199,4 @@ export function createEsdeathWeb({ callGemini, keys, speak, historyFile = path.j
   };
 }
 
-export const esdeathWeb = createEsdeathWeb();
+export const michelleWeb = createMichelleWeb();

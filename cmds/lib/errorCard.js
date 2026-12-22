@@ -1,5 +1,5 @@
 /**
- * Kartu gambar laporan error Esdeath (dikirim ke chat pribadi Luxion + admin).
+ * Kartu gambar laporan error Michelle (dikirim ke chat pribadi Luxion + admin).
  * Satu kartu per error (kode, waktu, script, pesan) dan kartu ringkasan/saran dari AI.
  * Teks di-wrap per kata sehingga tidak ada yang meluber keluar gambar. Data sensitif
  * seperti API key di pesan error disamarkan sebelum digambar.
@@ -147,7 +147,7 @@ function buildErrorReportSvg({ entries, summary, total, aiFailed } = {}) {
   const newest = all[all.length - 1];
 
   let body = "";
-  body += `<text x="${MARGIN}" y="58" font-family="${FONTS.display}" font-weight="700" font-size="30" fill="url(#title)">ESDEATH AGENT</text>`;
+  body += `<text x="${MARGIN}" y="58" font-family="${FONTS.display}" font-weight="700" font-size="30" fill="url(#title)">MICHELLE AGENT</text>`;
   body += `<text x="${MARGIN}" y="88" font-family="${FONTS.body}" font-weight="700" font-size="17" letter-spacing="3" fill="${COLOR.dim}">LAPORAN ERROR  ·  KHUSUS LUXION</text>`;
   const labels = [{ text: `${count} ERROR`, color: COLOR.fail }];
   if (newest) labels.push({ text: formatTime(newest.time, newest.timeMs), color: COLOR.ice });
@@ -195,7 +195,7 @@ function buildErrorReportSvg({ entries, summary, total, aiFailed } = {}) {
 
   body += icon("shield", MARGIN, y, 18, "#3d536f", { sw: 2 });
   body += `<text x="${MARGIN + 26}" y="${y + 14}" font-family="${FONTS.body}" font-weight="700" font-size="13" letter-spacing="2" fill="#3d536f">MOHON DIPERBAIKI, LUXION DAN ADMIN</text>`;
-  body += `<text x="${W - MARGIN}" y="${y + 14}" text-anchor="end" font-family="${FONTS.body}" font-weight="700" font-size="13" letter-spacing="2" fill="#3d536f">SUPANIGABOT  ·  ESDEATH AGENT</text>`;
+  body += `<text x="${W - MARGIN}" y="${y + 14}" text-anchor="end" font-family="${FONTS.body}" font-weight="700" font-size="13" letter-spacing="2" fill="#3d536f">SUPANIGABOT  ·  MICHELLE AGENT</text>`;
   const H = y + 40;
 
   return `<?xml version="1.0" encoding="UTF-8"?>

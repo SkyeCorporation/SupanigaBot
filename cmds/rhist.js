@@ -1,5 +1,5 @@
 /**
- * Hapus riwayat percakapan Esdeath AI berdasarkan nomor pengirim.
+ * Hapus riwayat percakapan Michelle AI berdasarkan nomor pengirim.
  * Menghapus semua kunci history yang mengandung nomor pengirim.
  */
 const fs = require("node:fs");
@@ -27,30 +27,38 @@ module.exports = {
  name: "rhist",
  aliases: ["resethist", "clearai"],
  cooldown: 5,
- description: "Hapus ingatan Esdeath AI untuk nomor pengirim (riwayat percakapan)",
+ description: "Hapus ingatan Michelle AI: di chat pribadi untuk nomor pengirim, di grup untuk seluruh grup (khusus admin grup)",
  usage: "rhist",
  category: "User",
  price: 0,
  role: 0,
  },
- onStart: async function ({ api, event, utils }) {
- const sender = String(event.senderNumber || "").replace(/\D/g, "");
- if (!sender) return api.reply("Nomor pengirim tidak dikenali.");
-
+ onStart: async function ({ api, event, role }) {
  const history = loadHistory();
+ const isGroup = !!event.isGroup || String(event.chatJid || "").endsWith("@g.us");
+
+ if (isGroup) {
+ // Ingatan grup dipakai bersama semua orang, jadi hanya admin grup/bot yang boleh menghapusnya.
+ if (!(Number(role) >= 1)) return api.reply("Ingatan Michelle di grup ini dipakai bersama semua anggota, jadi hanya admin grup yang bisa menghapusnya.");
+ const groupKey = `group:${event.chatJid}`;
  let removed = 0;
  for (const key of Object.keys(history)) {
- // Key format: chatJid:senderNumber
- if (key.endsWith(`:${sender}`) || key.includes(`:${sender}`)) {
- delete history[key];
- removed++;
- }
+ // Termasuk ingatan lama per orang di grup ini (format chatJid:nomor).
+ if (key === groupKey || key.startsWith(`${event.chatJid}:`)) { delete history[key]; removed++; }
  }
  saveHistory(history);
-
- if (removed === 0) {
- return api.reply("Tidak ada riwayat Esdeath AI yang ditemukan untuk nomor Anda.");
+ if (!removed) return api.reply("Michelle belum punya ingatan percakapan di grup ini.");
+ return api.reply("Ingatan Michelle tentang percakapan di grup ini sudah dihapus.");
  }
- return api.reply(`Riwayat Esdeath AI untuk nomor Anda telah dihapus (${removed} percakapan).`);
+
+ const sender = String(event.senderNumber || "").replace(/\D/g, "");
+ if (!sender) return api.reply("Nomor pengirim tidak dikenali.");
+ let removed = 0;
+ for (const key of Object.keys(history)) {
+ if (!key.startsWith("group:") && key.endsWith(`:${sender}`)) { delete history[key]; removed++; }
+ }
+ saveHistory(history);
+ if (removed === 0) return api.reply("Tidak ada riwayat Michelle AI yang ditemukan untuk nomor Anda.");
+ return api.reply(`Riwayat Michelle AI untuk nomor Anda telah dihapus (${removed} percakapan).`);
  },
 };

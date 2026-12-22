@@ -295,7 +295,7 @@ function watermark(width, height, theme) {
     `<rect x="${x - 150}" y="${fy + 10}" width="300" height="2" fill="url(#edge)"/>` +
     icon("sparkle", x - 150 - 32, fy + 1, 22, theme.a, { sw: 2 }) +
     icon("sparkle", x + 150 + 10, fy + 1, 22, theme.b, { sw: 2 }) +
-    `<text x="${x}" y="${fy + 30}" text-anchor="middle" font-family="${FONTS.mono}" font-size="12" fill="#ffffff" fill-opacity="0.6" letter-spacing="5">ESDEATH SYSTEM</text>` +
+    `<text x="${x}" y="${fy + 30}" text-anchor="middle" font-family="${FONTS.mono}" font-size="12" fill="#ffffff" fill-opacity="0.6" letter-spacing="5">MICHELLE SYSTEM</text>` +
     `</g>`
   );
 }

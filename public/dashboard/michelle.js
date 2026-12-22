@@ -1,4 +1,4 @@
-/* Halaman "Hubungi Esdeath AI": chat, pesan suara, dan telepon. Rekaman tidak disimpan di server. */
+/* Halaman "Hubungi Michelle AI": chat, pesan suara, dan telepon. Rekaman tidak disimpan di server. */
 (() => {
   "use strict";
   const $ = (s, r = document) => r.querySelector(s);
@@ -648,7 +648,7 @@
     try {
       if (!res.audio?.wav) {
         applyTurn(res, { speaking: false });
-        notice = res.voiceError ? `Suara gagal: ${res.voiceError}` : callActive ? "Esdeath tidak mengirim audio. Coba bicara lagi." : "";
+        notice = res.voiceError ? `Suara gagal: ${res.voiceError}` : callActive ? "Michelle tidak mengirim audio. Coba bicara lagi." : "";
       } else {
         applyTurn(res, { speaking: true }); avatar.setState("speaking");
         if (res.audio.source === "openrouter" && !window.__fallbackVoiceNoted) { window.__fallbackVoiceNoted = true; if (!callActive) addMsg("sys", "Suara Gemini sedang tidak tersedia (kuota habis), jadi memakai suara cadangan seperti di bot."); }
@@ -682,7 +682,7 @@
     addMsg("user", text);
     const bubble = typingBubble();
     try {
-      const res = await api("/api/esdeath/chat", { method: "POST", json: { text, mode: "chat", voice: speakerOn } });
+      const res = await api("/api/michelle/chat", { method: "POST", json: { text, mode: "chat", voice: speakerOn } });
       bubble.remove();
       addMsg("her", showText(res.text));
       $("#caption").textContent = showText(res.text).replace(/\*/g, "").slice(0, 160);
@@ -746,7 +746,7 @@
       const now = Date.now();
       let st = "idle", label = "Menunggu suara", hint = "", ratio = 1;
       if (Mic.muted) { st = "mute"; label = "Mikrofon dibisukan"; }
-      else if (busy || Speaker.playing) { st = "busy"; label = Speaker.playing ? "Esdeath sedang berbicara" : "Esdeath sedang berpikir"; }
+      else if (busy || Speaker.playing) { st = "busy"; label = Speaker.playing ? "Michelle sedang berbicara" : "Michelle sedang berpikir"; }
       else if (Mic.capturing) {
         const gapMs = now - lastWordAt, left = endGap() - gapMs;
         if (gapMs > 600) { st = "countdown"; label = "Kata berhenti, akan dikirim"; hint = `kirim dalam ${Math.max(0, left / 1000).toFixed(1)} dtk`; ratio = clamp(left / endGap(), 0, 1); }
@@ -812,7 +812,7 @@
     const bubble = mode === "chat" ? typingBubble() : null;
     if (mode === "call") { setCallState("Berpikir…", "busy"); }
     try {
-      const res = await api(`/api/esdeath/voice?mode=${mode}&voice=${voice ? 1 : 0}`, { method: "POST", body: blob, headers: { "Content-Type": "audio/wav" } });
+      const res = await api(`/api/michelle/voice?mode=${mode}&voice=${voice ? 1 : 0}`, { method: "POST", body: blob, headers: { "Content-Type": "audio/wav" } });
       if (mine) mine.innerHTML = `${MIC_TAG}${md(res.heard || "(suara)")}`;
       bubble?.remove();
       if (mode === "chat") addMsg("her", showText(res.text));
@@ -852,17 +852,17 @@
     callTimerId = setInterval(() => { const s = Math.floor((Date.now() - callT0) / 1000); $("#callTimer").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }, 500);
     Mic.muted = false; $("#cMute").setAttribute("aria-pressed", "false");
     startSensor();
-    // Esdeath menyapa lebih dulu.
+    // Michelle menyapa lebih dulu.
     busy = true;
     try {
-      const res = await api("/api/esdeath/chat", { method: "POST", json: { text: `${HIDDEN_PREFIX}. Sapa dia singkat dan tsundere.)`, mode: "call", voice: true } });
+      const res = await api("/api/michelle/chat", { method: "POST", json: { text: `${HIDDEN_PREFIX}. Sapa dia singkat dan tsundere.)`, mode: "call", voice: true } });
       if (!callActive) return;
       $("#subHer").textContent = showText(res.text).replace(/\*[^*]*\*/g, "").trim();
       setCallState("Berbicara…", "busy");
       const notice = await speak(res);
       armListening(notice);
     } catch (e) {
-      $("#subHer").textContent = e.message || "Gagal menghubungi Esdeath.";
+      $("#subHer").textContent = e.message || "Gagal menghubungi Michelle.";
       armListening();
     } finally { busy = false; }
   }
@@ -979,8 +979,8 @@
 
   /* ---------- ingatan ---------- */
   $("#btnClear").addEventListener("click", async () => {
-    if (!confirm("Hapus ingatan percakapan Esdeath? Dia akan lupa semua obrolan sebelumnya.")) return;
-    try { await api("/api/esdeath/clear", { method: "POST" }); log.innerHTML = ""; addMsg("her", "*Hmph.* Ingatanku sudah kosong. Mulai dari awal, ya, Luxion."); avatar.setEmotion("shy"); } catch (e) { handleError(e); }
+    if (!confirm("Hapus ingatan percakapan Michelle? Dia akan lupa semua obrolan sebelumnya.")) return;
+    try { await api("/api/michelle/clear", { method: "POST" }); log.innerHTML = ""; addMsg("her", "*Hmph.* Ingatanku sudah kosong. Mulai dari awal, ya, Luxion."); avatar.setEmotion("shy"); } catch (e) { handleError(e); }
   });
 
   /* ---------- mulai ---------- */
@@ -988,7 +988,7 @@
     try {
       const s = await api("/api/session");
       if (!s.authenticated) { $("#lock").hidden = false; setStatus("terkunci", "off"); return; }
-      const h = await api("/api/esdeath/history");
+      const h = await api("/api/michelle/history");
       for (const m of h.messages || []) {
         if (m.role === "user" && m.text.startsWith(HIDDEN_PREFIX)) continue;
         if (m.role === "user") addMsg("user", m.voice ? `${MIC_TAG}${md(m.text)}` : m.text, { raw: !!m.voice });
@@ -1003,5 +1003,5 @@
     }
   })();
 
-  window.__esdeath = { avatar, Mic, Speaker, encodeWav, downsample };
+  window.__michelle = { avatar, Mic, Speaker, encodeWav, downsample };
 })();

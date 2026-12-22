@@ -47,7 +47,7 @@ async function finish(s, d, usersData, api) {
   const res = d?.hasil?.pesan || d?.message || "Pertandingan selesai.";
   if (s.groupJid) {
     const name = (await usersData.get(s.nomor).catch(() => null))?.nama || "User";
-    await grp.announce(api, usersData, s.nomor, `*Hasil Catur*\n*Pemain:* ${name}\n*Lawan:* Esdeath AI (${s.levelName})\n${res}`).catch(() => {});
+    await grp.announce(api, usersData, s.nomor, `*Hasil Catur*\n*Pemain:* ${name}\n*Lawan:* Michelle AI (${s.levelName})\n${res}`).catch(() => {});
   }
 }
 
@@ -56,7 +56,7 @@ module.exports = {
     name: "chess",
     aliases: ["catur"],
     cooldown: 0,
-    description: "Main catur melawan Esdeath AI di chat pribadi. Level: easy, normal, hard, champion",
+    description: "Main catur melawan Michelle AI di chat pribadi. Level: easy, normal, hard, champion",
     usage: "chess <easy|normal|hard|champion> [menit] | chess resign",
     category: "Minigame",
     price: 0,
@@ -135,7 +135,7 @@ module.exports = {
 
     if (!LEVELS[sub]) {
       return api.reply([
-        "*Chess - lawan Esdeath AI*",
+        "*Chess - lawan Michelle AI*",
         `Gunakan: *${prefix}chess <level> [menit]*`,
         Object.entries(LEVELS).map(([k, v]) => `*${k}* ${v}`).join("\n"),
         "Menit opsional (bawaan 5, boleh desimal, maksimal 180, atau none tanpa batas waktu).",
@@ -182,6 +182,6 @@ module.exports = {
       await usersData.clearTask(nomor).catch(() => {});
       return api.reply(`Gagal mengirim papan ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.\nAlasan: ${String(e?.message || e).slice(0, 120)}`);
     }
-    if (event.isGroup) return api.reply(`Permainan catur melawan Esdeath AI (${LEVELS[sub]}) sudah dimulai, silahkan periksa DM bot anda.`);
+    if (event.isGroup) return api.reply(`Permainan catur melawan Michelle AI (${LEVELS[sub]}) sudah dimulai, silahkan periksa DM bot anda.`);
   },
 };

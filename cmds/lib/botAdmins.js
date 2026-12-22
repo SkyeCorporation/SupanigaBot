@@ -1,5 +1,5 @@
 /**
- * Admin bot yang dikenal Esdeath. Founder Admin utama: Luxion (ditangani terpisah di ai.js).
+ * Admin bot yang dikenal Michelle. Founder Admin utama: Luxion (ditangani terpisah di ai.js).
  * Pengenalan hanya lewat nomor/ID dari sistem, bukan pengakuan di chat.
  */
 const ADMINS = [

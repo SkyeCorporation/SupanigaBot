@@ -362,13 +362,13 @@ module.exports = {
  const action = rawAction?.toLowerCase();
 
  if (action === "caivoice") {
- if (!(role >= 3)) return api.reply("Pengaturan suara Esdeath khusus Admin Bot.");
- const V = require("./lib/esdeathVoice");
+ if (!(role >= 3)) return api.reply("Pengaturan suara Michelle khusus Admin Bot.");
+ const V = require("./lib/michelleVoice");
  const choice = String(target || "").toLowerCase();
  const label = (c) => (c.provider === "gemini" ? `Gemini (voice ${c.geminiVoice})` : "OpenRouter HeyGen (voice Noelle)");
  if (!choice) {
  return api.reply([
- "*Suara Esdeath (TTS)*",
+ "*Suara Michelle (TTS)*",
  `*Aktif:* ${label(V.getVoiceConfig())}`,
  `Ganti: *${prefix}c caivoice nvidia* (suara bawaan) atau *${prefix}c caivoice gemini [nama voice]*`,
  ].join("\n"));
@@ -382,7 +382,7 @@ module.exports = {
  } else {
  return api.reply("Opsi tidak valid.");
  }
- return api.reply(`Suara Esdeath sekarang: *${label(cfg)}*`);
+ return api.reply(`Suara Michelle sekarang: *${label(cfg)}*`);
  }
 
  if (action === "custach") {
@@ -540,7 +540,7 @@ module.exports = {
  `• ${p}c cmdload [nama] — muat ulang command`,
  `• ${p}c cboost <ID user> [on|off] — boost user`,
  `• ${p}c custach <bintang> <ID user> <ID ach> <nama> — achievement kustom`,
- `• ${p}c caivoice [nvidia|gemini] — suara Esdeath`,
+ `• ${p}c caivoice [nvidia|gemini] — suara Michelle`,
  `• ${p}c udbr — reset database user`,
  `• ${p}c dbr — reset database user dan grup`,
  );

@@ -17,6 +17,7 @@ import { state, bus } from "./state.js";
 import { chargeFor, chargeText } from "./tax.js";
 import { fbPayload } from "./fbFormat.js";
 import { EXP_PER_COMMAND, EXP_PER_MESSAGE, MESSAGE_EXP_COOLDOWN_MS, randomMessageMoney } from "./level.js";
+import { matchMichelleCall, michelleBody } from "./michelleNames.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COOKIE_PATH = path.join(ROOT, "cookieFB.json");
@@ -312,7 +313,7 @@ async function webpToPng(buf) {
 
 const FB_MEDIA_TYPES = { photo: "imageMessage", animated_image: "imageMessage", sticker: "imageMessage", image: "imageMessage", video: "videoMessage", audio: "audioMessage", file: "documentMessage" };
 
-/** Lampiran FCA -> envelope bergaya Baileys supaya cmds (sticker, setav, imgup, esdeath) bisa membacanya. */
+/** Lampiran FCA -> envelope bergaya Baileys supaya cmds (sticker, setav, imgup, michelle) bisa membacanya. */
 function fbMediaEnvelope(attachments, messageID) {
   for (const att of attachments || []) {
     const type = FB_MEDIA_TYPES[att?.type];
@@ -435,18 +436,18 @@ export async function handleFacebookMessage(api, event) {
     if (!text && !event.attachments?.length) return;
 
     const prefix = config.prefix;
-    const esdeathBare = !text.startsWith(prefix) && /^esdeath(?:\s|$)/i.test(text);
-    const isCommand = text.startsWith(prefix) || esdeathBare;
+    const michelleRest = text.startsWith(prefix) ? null : matchMichelleCall(text);
+    const michelleBare = michelleRest !== null;
+    const isCommand = text.startsWith(prefix) || michelleBare;
     let body = "";
-    if (esdeathBare) {
-      const rest = text.replace(/^esdeath\s*/i, "").trim();
-      body = rest ? `esdeath ${rest}` : "esdeath";
+    if (michelleBare) {
+      body = michelleBody(michelleRest);
     } else if (text.startsWith(prefix)) {
       body = text.slice(prefix.length).trim();
     }
     if (isCommand && !body) return;
 
-    // Baca + pikir dulu (hanya untuk command / esdeath) — pola manusia
+    // Baca + pikir dulu (hanya untuk command / michelle) — pola manusia
     if (isCommand) {
       await humanThinkDelay(text);
       markThreadBusy(earlyThread);

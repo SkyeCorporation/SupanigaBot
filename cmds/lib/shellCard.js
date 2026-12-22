@@ -1,5 +1,5 @@
 /**
- * Kartu gambar "shell loop" Esdeath Agent (khusus Luxion).
+ * Kartu gambar "shell loop" Michelle Agent (khusus Luxion).
  * Membangun SVG bergaya terminal: header ringkasan, kartu per command
  * (command, status, exit code, durasi, cuplikan output) dan kartu kesimpulan.
  * Teks di-wrap per kata sehingga tidak ada yang meluber keluar gambar.
@@ -140,7 +140,7 @@ function buildShellLoopSvg(shells, conclusion) {
 
   // header
   let body = "";
-  body += `<text x="${MARGIN}" y="58" font-family="${FONTS.display}" font-weight="700" font-size="30" fill="url(#title)">ESDEATH AGENT</text>`;
+  body += `<text x="${MARGIN}" y="58" font-family="${FONTS.display}" font-weight="700" font-size="30" fill="url(#title)">MICHELLE AGENT</text>`;
   body += `<text x="${MARGIN}" y="88" font-family="${FONTS.body}" font-weight="700" font-size="17" letter-spacing="3" fill="${COLOR.dim}">SHELL LOOP  ·  KHUSUS LUXION</text>`;
   // pill ringkasan, rata kanan: lebar dihitung dulu, lalu digambar dari kiri ke kanan
   const labels = [{ text: `${okCount} OK`, color: COLOR.ok }];
@@ -182,7 +182,7 @@ function buildShellLoopSvg(shells, conclusion) {
   });
   y += concH + 18;
 
-  body += `<text x="${W - MARGIN}" y="${y + 14}" text-anchor="end" font-family="${FONTS.body}" font-weight="700" font-size="13" letter-spacing="2" fill="#3d536f">SUPANIGABOT  ·  ESDEATH AGENT</text>`;
+  body += `<text x="${W - MARGIN}" y="${y + 14}" text-anchor="end" font-family="${FONTS.body}" font-weight="700" font-size="13" letter-spacing="2" fill="#3d536f">SUPANIGABOT  ·  MICHELLE AGENT</text>`;
   const H = y + 36;
 
   return `<?xml version="1.0" encoding="UTF-8"?>

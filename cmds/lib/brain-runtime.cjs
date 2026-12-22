@@ -119,7 +119,7 @@ async function toOpenAIMessages(body) {
             content.push({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${jpeg.toString("base64")}` } });
             continue;
           } catch (error) {
-            console.warn(`[esdeath] Gagal mengonversi sticker/gambar: ${error.message}`);
+            console.warn(`[michelle] Gagal mengonversi sticker/gambar: ${error.message}`);
           }
         }
         content.push({ type: "image_url", image_url: { url: `data:${mimeType};base64,${part.inlineData.data}` } });
@@ -193,7 +193,7 @@ if (!globalThis.__supanigaBrainFetchInstalled) {
         const retryable = [408, 425, 429, 500, 502, 503, 504].includes(response.status) || overloaded;
         if (response.ok || !retryable || attempt === maxAttempts - 1) break;
         const delay = Math.min(8000, 1000 * (2 ** attempt)) + Math.floor(Math.random() * 400);
-        console.warn(`[esdeath] ${brain.name} sementara sibuk (HTTP ${response.status}); mencoba lagi ${attempt + 2}/${maxAttempts} dalam ${delay}ms.`);
+        console.warn(`[michelle] ${brain.name} sementara sibuk (HTTP ${response.status}); mencoba lagi ${attempt + 2}/${maxAttempts} dalam ${delay}ms.`);
         await new Promise((resolve) => setTimeout(resolve, delay));
       }
       const adapted = response.ok ? toGeminiResponse(data) : { error: { message: data.error?.message || data.message || `NVIDIA API HTTP ${response.status}` } };

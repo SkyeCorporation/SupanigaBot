@@ -13,7 +13,7 @@ module.exports = {
  config: {
  name: "brain",
  cooldown: 3,
- description: "Atur dan cek model AI Esdeath (khusus Luxion)",
+ description: "Atur dan cek model AI Michelle (khusus Luxion)",
  usage: "brain change <1-5> | brain list | brain cek",
  category: "Admin",
  price: 0,
@@ -26,7 +26,7 @@ module.exports = {
  if (action === "list") {
  const rows = brainIds.map((id) => `${id}. ${brainDescription(id)}`);
  return api.reply([
- " *Daftar brain Esdeath*",
+ " *Daftar brain Michelle*",
  ...rows,
  "Semua brain menggunakan reasoning effort *high*.",
  `Pilih dengan: ${prefix}brain change <1-${brainIds.length}>`,
@@ -41,7 +41,7 @@ module.exports = {
  if (!runtime.BRAINS[id]) return api.reply(`Pilihan tidak valid. Gunakan ${prefix}brain list.`);
  if (id !== 1 && !runtime.getApiKey()) return api.reply("NVIDIA API key belum tersedia. Atur NVIDIA_API_KEY pada environment hosting terlebih dahulu.");
  runtime.setBrain(id);
- return api.reply(` Brain Esdeath diubah ke *${id}. ${brainDescription(id)}*.\nReasoning effort: *high*`);
+ return api.reply(` Brain Michelle diubah ke *${id}. ${brainDescription(id)}*.\nReasoning effort: *high*`);
  }
  return api.reply(`Gunakan:\n• ${prefix}brain list\n• ${prefix}brain cek\n• ${prefix}brain change <1-${brainIds.length}>`);
  },
