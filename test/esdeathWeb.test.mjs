@@ -78,3 +78,9 @@ test("validasi: kosong, audio terlalu besar, format salah, tanpa key, TTS gagal 
   const none = createEsdeathWeb({ ...base, keys: () => [], speak: async () => ({}) });
   await assert.rejects(none.turn({ text: "hai" }), /GEMINI_API_KEY/);
 });
+
+test("removeStutter menghapus gaya gagap tetapi menjaga kata berulang yang wajar", async () => {
+  const { removeStutter } = await import("../core/esdeathWeb.js");
+  assert.equal(removeStutter("B-bukan begitu! T-tidak, a-ada apa? Ba-bakaa... B-b-bukan"), "Bukan begitu! Tidak, ada apa? Bakaa... Bukan");
+  assert.equal(removeStutter("sehari-hari anak-anak"), "sehari-hari anak-anak");
+});

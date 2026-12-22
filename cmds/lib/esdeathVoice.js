@@ -51,7 +51,7 @@ function cleanForSpeech(text, { keepTags = false } = {}) {
 /** Gemini TTS -> PCM 16-bit mono mentah. keys: daftar API key Gemini (bergiliran bila error). */
 async function geminiSpeechPcm(text, { keys, voice = DEFAULT_GEMINI_VOICE, style = "", keepTags = false, fetchImpl = fetch } = {}) {
   let input = cleanForSpeech(text, { keepTags });
-  const dir0 = String(style || "").replace(/[\r\n]+/g, " ").trim().slice(0, 120);
+  const dir0 = String(style || "").replace(/[\r\n]+/g, " ").trim().slice(0, 200);
   if (input && dir0) input = `Say in this style (${dir0}):\n${input}`;
   if (!input) throw new Error("Teks kosong untuk TTS.");
   if (!keys?.length) throw new Error("GEMINI_API_KEY belum di-set.");
@@ -120,6 +120,21 @@ async function geminiSpeechOgg(text, { keys, voice = DEFAULT_GEMINI_VOICE, style
   }
 }
 
+/** Bagi teks panjang di batas kalimat menjadi paling banyak `max` bagian seimbang (untuk sintesis paralel). */
+function splitForSpeech(text, max = 2) {
+  const t = String(text || "").trim();
+  if (max < 2 || t.length < 220) return [t];
+  const sentences = t.match(/[^.!?~…]+[.!?~…]*\s*/g) || [t];
+  if (sentences.length < 2) return [t];
+  const parts = [""];
+  const goal = t.length / max;
+  for (const s of sentences) {
+    if (parts.length < max && parts[parts.length - 1].length >= goal) parts.push("");
+    parts[parts.length - 1] += s;
+  }
+  return parts.map((p) => p.trim()).filter(Boolean);
+}
+
 /** OGG/Opus (hasil jalur suara bot) -> WAV mono 24 kHz agar bisa diputar semua browser. */
 async function oggToWav(ogg, { ffmpegLib, rate = 24000 } = {}) {
   const { findFfmpeg, runFfmpeg } = ffmpegLib || require("./ffmpeg");
@@ -172,4 +187,4 @@ function parseDirected(raw) {
   return tryParse(s) || tryParse((s.match(/\{[\s\S]*\}/) || [""])[0]);
 }
 
-module.exports = { oggToWav, geminiSpeechPcm, pcmToWav, TSUNDERE_PERSONA, parseDirected, PROVIDERS, DEFAULT_GEMINI_VOICE, getVoiceConfig, setVoiceConfig, cleanForSpeech, geminiSpeechOgg };
+module.exports = { splitForSpeech, oggToWav, geminiSpeechPcm, pcmToWav, TSUNDERE_PERSONA, parseDirected, PROVIDERS, DEFAULT_GEMINI_VOICE, getVoiceConfig, setVoiceConfig, cleanForSpeech, geminiSpeechOgg };

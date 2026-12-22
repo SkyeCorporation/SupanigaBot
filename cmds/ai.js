@@ -968,6 +968,7 @@ module.exports = {
  _systemInstruction: systemInstruction,
  _geminiKeys: geminiKeys,
  _synthesizeVoiceOgg: synthesizeVoiceOgg,
+ _synthesizeOpenRouterOgg: synthesizeOpenRouterOgg,
  _callGemini: callGemini,
  _directTsundere: directTsundere,
  hasPendingReply(chatJid, senderNumber, quotedMessageId) {

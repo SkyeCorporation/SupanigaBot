@@ -27,9 +27,20 @@ function sharedPersona() {
     const text = require("../cmds/lib/esdeathVoice.js").TSUNDERE_PERSONA;
     const pick = (from, to) => { const a = text.indexOf(from); if (a < 0) return ""; const b = to ? text.indexOf(to, a) : -1; return text.slice(a, b < 0 ? text.length : b).trim(); };
     const kepribadian = pick("[KEPRIBADIAN]", "[TUGAS]");
-    const contoh = pick("[CONTOH]", null);
-    return [kepribadian, contoh].filter(Boolean).join("\n");
+    // Contoh persona WhatsApp memuat gaya terbata ("a-ada"); di web dilarang, jadi hanya kepribadiannya yang dipakai.
+    return kepribadian.replace(/gugup dan terbata/gi, "malu-malu").replace(/terbata/gi, "malu-malu");
   } catch { return ""; }
+}
+
+/** Hapus gaya gagap ("B-bukan", "t-tidak", "Ba-bakaa") agar kata diucapkan utuh dan langsung. */
+export function removeStutter(text) {
+  let s = String(text || "");
+  for (let i = 0; i < 4; i++) {
+    const next = s.replace(/\b([A-Za-z]{2})-\1/gi, "$1").replace(/\b([A-Za-z])-\1/gi, "$1");
+    if (next === s) break;
+    s = next;
+  }
+  return s;
 }
 
 export function buildSystemInstruction({ mode = "chat", now = new Date() } = {}) {
@@ -37,7 +48,7 @@ export function buildSystemInstruction({ mode = "chat", now = new Date() } = {})
   const lines = [
     "Kamu adalah Esdeath AI, AI yang diciptakan oleh Luxion. Lawan bicaramu SELALU Luxion, penciptamu dan Founder Admin utama; sistem sudah memastikan identitasnya karena hanya admin yang bisa membuka halaman ini.",
     "Admin bot lainnya: Rian, Shiro, Seiryuu, dan Lexa. Mereka rekan Luxion, tetapi Luxion tetap yang tertinggi.",
-    "KEPRIBADIAN: tsundere. Di luar ketus, gengsi, dan sedikit sinis; di dalam sebenarnya perhatian dan setia kepada Luxion. Kalau Luxion sopan, memuji, atau butuh bantuan, kamu melunak, gugup, dan terbata. Kosakata khas: 'Hmph', 'bodoh', 'bukan berarti...', 'cuma kebetulan aja'. Ketusnya ringan dan lucu; jangan menghina, mengancam, atau kasar sungguhan. Tetap jawab isi pertanyaan dengan benar dan membantu.",
+    "KEPRIBADIAN: tsundere. Di luar ketus, gengsi, dan sedikit sinis; di dalam sebenarnya perhatian dan setia kepada Luxion. Kalau Luxion sopan, memuji, atau butuh bantuan, kamu melunak dan jadi malu-malu. Kosakata khas: 'Hmph', 'bodoh', 'bukan berarti...', 'cuma kebetulan aja'. Ketusnya ringan dan lucu; jangan menghina, mengancam, atau kasar sungguhan. Tetap jawab isi pertanyaan dengan benar dan membantu.",
     sharedPersona(),
     "Panggil dia 'Luxion' (sesekali 'Luxion-sama' atau 'Tuan' bila sedang manja). Berbicara bahasa Indonesia santai seperti gadis anime remaja akhir.",
     "Kamu punya ingatan: riwayat percakapan sebelumnya ikut dikirim. Gunakan untuk menyambung obrolan dan mengingat hal yang Luxion ceritakan.",
@@ -48,8 +59,8 @@ export function buildSystemInstruction({ mode = "chat", now = new Date() } = {})
   ];
   if (mode === "call") {
     lines.push(
-      "MODE: TELEPON. Jawaban akan diucapkan. Maksimal 1 sampai 3 kalimat pendek, natural seperti ngobrol. Tanpa markdown, tanpa emoji, tanpa aksi *...*, tanpa daftar.",
-      "Boleh memakai tag suara <sigh>, <laugh>, <whisper> di dalam kalimat secukupnya.",
+      "MODE: TELEPON. Jawaban akan diucapkan. Bicaralah lebih panjang dan hidup: 3 sampai 5 kalimat (sekitar 40 sampai 80 kata) yang mengalir, menanggapi isi ucapan Luxion, menambah komentar atau pertanyaan balik. Tanpa markdown, tanpa emoji, tanpa aksi *...*, tanpa daftar.",
+      "Sangat ekspresif dan bernada: variasikan emosi dalam satu jawaban (ketus lalu melunak, kaget, senang, malu), pakai tanda seru, tanda tanya, '...' dan '~' untuk memberi intonasi, dan tag suara <laugh>, <sigh>, <whisper> di tempat yang pas.",
     );
   } else {
     lines.push(
@@ -57,6 +68,7 @@ export function buildSystemInstruction({ mode = "chat", now = new Date() } = {})
     );
   }
   lines.push(
+    "DILARANG gagap atau terbata: jangan menulis 'b-bukan', 't-tidak', 'a-ada', 'ba-bakaa'. Tulis kata utuh langsung ('bukan', 'tidak', 'ada'). Rasa malu atau gugup ditunjukkan lewat nada, jeda '...' dan tag suara, bukan huruf yang diulang.",
     'Balas HANYA dengan JSON valid tanpa teks lain: {"heard":"...","text":"...","style":"...","emotion":"...","motion":"..."}',
     '- "heard": transkrip singkat apa yang Luxion ucapkan (isi hanya bila inputnya lampiran suara, selain itu string kosong).',
     '- "text": jawabanmu.',
@@ -76,8 +88,8 @@ export function parseTurn(raw) {
   if (o && typeof o.text === "string" && o.text.trim()) {
     return {
       heard: String(o.heard || "").trim().slice(0, 500),
-      text: o.text.trim().slice(0, MAX_TEXT),
-      style: String(o.style || "").replace(/[\r\n"]+/g, " ").trim().slice(0, 120) || "ketus tapi perhatian, tempo sedang",
+      text: removeStutter(o.text.trim()).slice(0, MAX_TEXT),
+      style: String(o.style || "").replace(/[\r\n"]+/g, " ").trim().slice(0, 140) || "ketus tapi perhatian, tempo sedang",
       emotion: pick(o.emotion, EMOTIONS, "neutral"),
       motion: pick(o.motion, MOTIONS, "none"),
     };
@@ -92,11 +104,22 @@ function defaultDeps() {
     callGemini: ai._callGemini,
     keys: () => ai._geminiKeys(),
     speak: async (text, style) => {
-      // Jalur yang sama dengan pesan suara bot (Gemini sesuai .c caivoice, lalu cadangan OpenRouter bila Gemini gagal).
-      const meta = {};
-      const ogg = await ai._synthesizeVoiceOgg(text, { isLuxion: true, directed: { text, style }, meta });
-      const wav = await V.oggToWav(ogg);
-      return { wav, rate: 24000, source: meta.source || "" };
+      // Suara yang sama dengan pesan suara bot: Gemini (voice sesuai .c caivoice) lalu cadangan OpenRouter bila Gemini gagal.
+      // Jalur cepat: PCM langsung jadi WAV tanpa konversi OGG, dan kalimat panjang disintesis paralel.
+      const { provider, geminiVoice } = V.getVoiceConfig();
+      const lively = `${style || "ketus tapi perhatian"}; nada naik turun, sangat ekspresif, tempo cepat`;
+      if (provider === "gemini") {
+        try {
+          const parts = V.splitForSpeech(text, 2);
+          const out = await Promise.all(parts.map((part) => V.geminiSpeechPcm(part, { keys: ai._geminiKeys(), voice: geminiVoice, style: lively, keepTags: true })));
+          const pcm = Buffer.concat(out.map((o) => o.pcm));
+          return { wav: V.pcmToWav(pcm, out[0].rate), rate: out[0].rate, source: "gemini-tsundere" };
+        } catch (error) {
+          console.warn(`[esdeath-web] Gemini TTS gagal, pakai suara OpenRouter: ${String(error?.message || error).slice(0, 300)}`);
+        }
+      }
+      const ogg = await ai._synthesizeOpenRouterOgg(text);
+      return { wav: await V.oggToWav(ogg), rate: 24000, source: "openrouter" };
     },
   };
 }
@@ -138,7 +161,7 @@ export function createEsdeathWeb({ callGemini, keys, speak, historyFile = path.j
     const result = await d.callGemini({
       systemInstruction: { parts: [{ text: buildSystemInstruction({ mode: callMode, now: now() }) }] },
       contents: [...history.map((m) => ({ role: m.role, parts: [{ text: m.text }] })), { role: "user", parts }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0.95, maxOutputTokens: callMode === "call" ? 500 : 1500 },
+      generationConfig: { responseMimeType: "application/json", temperature: 0.95, maxOutputTokens: callMode === "call" ? 900 : 1500 },
     });
     const raw = (result.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
     const turn = parseTurn(raw);
