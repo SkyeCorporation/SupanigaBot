@@ -6,8 +6,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
-/** Pesan libsignal yang berarti pesan masuk tidak bisa didekripsi. */
-export const SIGNAL_ERROR = /closed session|Bad MAC|No matching sessions found|No session found to decrypt/i;
+/**
+ * Pesan libsignal yang berarti pesan masuk GAGAL didekripsi.
+ * "Decrypted message with closed session" sengaja tidak termasuk: itu hanya peringatan,
+ * pesannya sendiri berhasil didekripsi.
+ */
+export const SIGNAL_ERROR = /Bad MAC|No matching sessions found|No session found to decrypt/i;
 
 export function isSignalError(args = []) {
   const text = args

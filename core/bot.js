@@ -19,6 +19,7 @@ let reconnectTimer = null;
 let generation = 0; // naik setiap kali socket lama harus diabaikan
 let starting = false;
 let failures = 0; // gagal sambung beruntun (untuk jeda bertahap)
+let lastDecryptLog = 0;
 
 // Versi WhatsApp Web. Versi bawaan Baileys cepat kedaluwarsa; begitu ditolak server
 // (kode 405) QR tidak pernah muncul, jadi versi terbaru diambil saat menyambung.
@@ -172,6 +173,21 @@ function attachEvents(current, gen, saveCreds) {
   });
 
   current.ev.on("messages.upsert", async ({ messages, type }) => {
+    for (const m of messages) {
+      // Pesan yang gagal didekripsi datang tanpa isi (stub CIPHERTEXT) dan sebelumnya terbuang diam-diam.
+      const failed = !m?.message && m?.messageStubType === 2;
+      if (failed) {
+        healMonitor.hit();
+        if (Date.now() - lastDecryptLog > 5000) {
+          lastDecryptLog = Date.now();
+          const why = String(m.messageStubParameters?.[0] || "").slice(0, 120);
+          log.warn(`[WA] Pesan dari ${String(m.key?.participant || m.key?.remoteJid || "?").split("@")[0]} gagal didekripsi${why ? `: ${why}` : ""}`);
+        }
+      }
+      if (process.env.WA_DEBUG === "1") {
+        log.info(`[WA-DEBUG] upsert type=${type} jid=${m?.key?.remoteJid} fromMe=${!!m?.key?.fromMe} isi=${m?.message ? Object.keys(m.message)[0] : "kosong"} stub=${m?.messageStubType ?? "-"}`);
+      }
+    }
     if (type !== "notify") return;
     for (const m of messages) {
       handleMessage(current, m).catch((err) => log.error(`Handler error: ${err.message}`));

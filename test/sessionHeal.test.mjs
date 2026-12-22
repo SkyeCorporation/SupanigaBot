@@ -6,7 +6,8 @@ import path from "node:path";
 import { isSignalError, isHealableFile, healSessionFiles, createHealMonitor } from "../core/sessionHeal.js";
 
 test("isSignalError mengenali error dekripsi libsignal", () => {
-  assert.equal(isSignalError(["Decrypted message with closed session."]), true);
+  assert.equal(isSignalError(["Decrypted message with closed session."]), false);
+  assert.equal(isSignalError(["Failed to decrypt", new Error("No matching sessions found for message")]), true);
   assert.equal(isSignalError(["Session error:", new Error("Bad MAC")]), true);
   assert.equal(isSignalError(["Terhubung sebagai 628"]), false);
   assert.equal(isSignalError([]), false);
