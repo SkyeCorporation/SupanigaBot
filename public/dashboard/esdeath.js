@@ -68,13 +68,13 @@
       const q = (s) => svg.querySelector(s);
       this.el = {
         body: q("#esdBody"), shadow: q("#esdShadow"), face: q("#esdFace"), mouth: q("#mouth"), tongue: q("#tongue"), mouthG: q("#mouthG"),
-        blushL: q("#blushL"), blushR: q("#blushR"), lobeL: q("#lobeL"), lobeR: q("#lobeR"), ahoge: q("#esdAhoge"), aura: q("#esdAura"),
+        blushL: q("#blushL"), blushR: q("#blushR"), lobeL: q("#lobeL"), lobeR: q("#lobeR"), bow: q("#esdBow"), aura: q("#esdAura"),
         fx: q("#esdFx"), bub: q("#esdBubble"), bubRect: q("#bubRect"), bubTail: q("#bubTail"), bubText: q("#bubText"), bubDots: q("#bubDots"),
         rings: [...svg.querySelectorAll(".ring")],
       };
       this.auraStops = [...svg.querySelectorAll("#auraGrad stop")];
       this.dots = [...this.el.bubDots.querySelectorAll("circle")];
-      this.eyes = ["eyeL", "eyeR"].map((k) => { const g = q(`#${k}`); return { g, pill: g.querySelector(".pill"), arc: g.querySelector(".arc"), glint: g.querySelector(".glint") }; });
+      this.eyes = ["eyeL", "eyeR"].map((k) => { const g = q(`#${k}`); return { g, pill: g.querySelector(".pill"), arc: g.querySelector(".arc"), glint: g.querySelector(".glint"), glints: [...g.querySelectorAll(".glint")], lash: g.querySelector(".lash") }; });
       this.s = { x: 0, y: 0, vx: 0, vy: 0, sx: 1, sy: 1, vsx: 0, vsy: 0, r: 0, vr: 0 };
       this.dg = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, on: false };
       this.ah = { a: 0, v: 0 };
@@ -382,12 +382,12 @@
       const perk = this.state === "listening" ? this.inS * 20 + 5 : 0;
       E.lobeL.setAttribute("transform", `rotate(${(22 + flap + perk + surprised * 12).toFixed(2)} -100 40)`);
       E.lobeR.setAttribute("transform", `rotate(${(-18 - flap * .7 - perk * .8 - surprised * 10).toFixed(2)} 112 30)`);
-      // jambul: pegas yang tertinggal saat badan bergerak
+      // pita: bergoyang tertinggal saat badan bergerak
       const vxBody = (X - this.prevX) / Math.max(dt, .001); this.prevX = X;
       const ah = this.ah;
       const aTarget = clamp(-vxBody * .02, -55, 55) + Math.sin(t * 1.7) * 4 + (this.state === "speaking" ? Math.sin(t * 9) * 5 * talk : 0) + (this.sleeping ? 18 : 0) + (p.happy > .5 ? Math.sin(t * 8) * 6 : 0) - this.s.vy * .01;
       ah.v += (-90 * (ah.a - aTarget) - 7 * ah.v) * dt; ah.a += ah.v * dt;
-      E.ahoge.setAttribute("transform", `rotate(${ah.a.toFixed(2)} 8 -118) scale(1 ${(1 + clamp(-s.vy * .0004, -.2, .25)).toFixed(3)})`);
+      E.bow.setAttribute("transform", `translate(-72 -112) rotate(${(-24 + ah.a * .45).toFixed(2)}) scale(${(1 + clamp(-s.vy * .0003, -.15, .2) + Math.sin(t * 2.4) * .02).toFixed(3)})`);
 
       // wajah sedikit condong ke kanan atas, ikut arah pandang
       E.face.setAttribute("transform", `translate(${(10 + this.gaze.x * 11).toFixed(2)} ${(-16 + this.gaze.y * 9).toFixed(2)})`);
@@ -399,11 +399,11 @@
         const rot = -7 + (left ? -p.tilt : p.tilt);
         eye.g.setAttribute("transform", `translate(${left ? -46 : 46} ${(-6 + p.eyeY).toFixed(1)}) rotate(${rot.toFixed(1)}) scale(${p.eyeW.toFixed(3)} ${(p.eyeH * blinkK * widen).toFixed(3)})`);
         eye.pill.style.display = happy ? "none" : "";
-        eye.glint.style.display = happy ? "none" : "";
-        eye.glint.setAttribute("transform", `translate(${(this.gaze.x * 4).toFixed(2)} ${(this.gaze.y * 5).toFixed(2)})`);
+        eye.glints.forEach((gl) => { gl.style.display = happy ? "none" : ""; gl.setAttribute("transform", `translate(${(this.gaze.x * 4).toFixed(2)} ${(this.gaze.y * 5).toFixed(2)})`); });
+        eye.lash.setAttribute("opacity", happy ? "0" : (.55 + .45 * (1 - this.blinkAmt)).toFixed(2));
         eye.arc.setAttribute("opacity", happy ? "1" : "0");
       });
-      const bl = clamp(p.blush + (this.press?.pet || this.press?.petting ? .5 : 0), 0, 1);
+      const bl = clamp(Math.max(p.blush, .3) + (this.press?.pet || this.press?.petting ? .5 : 0), 0, 1);
       E.blushL.setAttribute("opacity", bl.toFixed(3)); E.blushR.setAttribute("opacity", bl.toFixed(3));
 
       // mulut
