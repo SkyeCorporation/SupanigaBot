@@ -20,6 +20,13 @@
     });
     const type = res.headers.get("content-type") || "";
     const data = type.includes("application/json") ? await res.json().catch(() => null) : null;
+    if (res.status === 401) {
+      // Sesi login habis (mis. bot restart). Hapus token lama, akhiri telepon, minta masuk ulang.
+      try { localStorage.removeItem(TOKEN_KEY); } catch { /* abaikan */ }
+      try { if (typeof callActive !== "undefined" && callActive) hangUp(); } catch { /* abaikan */ }
+      const lock = document.getElementById("lock"); if (lock) lock.hidden = false;
+      throw Object.assign(new Error("Sesi login habis. Masuk lagi lewat dashboard."), { status: 401 });
+    }
     if (!res.ok) throw Object.assign(new Error(data?.error || `Server membalas HTTP ${res.status}`), { status: res.status });
     return data;
   }
