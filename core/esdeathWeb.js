@@ -21,12 +21,24 @@ const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 const MAX_SPEECH_CHARS = 700;
 const AUDIO_MIME = /^audio\/(wav|x-wav|wave|mpeg|mp3|ogg|webm|flac|aac|mp4)$/i;
 
+/** Bagian KEPRIBADIAN dan CONTOH dari persona tsundere yang sama dengan pesan suara WhatsApp/Facebook (.c caivoice gemini). */
+function sharedPersona() {
+  try {
+    const text = require("../cmds/lib/esdeathVoice.js").TSUNDERE_PERSONA;
+    const pick = (from, to) => { const a = text.indexOf(from); if (a < 0) return ""; const b = to ? text.indexOf(to, a) : -1; return text.slice(a, b < 0 ? text.length : b).trim(); };
+    const kepribadian = pick("[KEPRIBADIAN]", "[TUGAS]");
+    const contoh = pick("[CONTOH]", null);
+    return [kepribadian, contoh].filter(Boolean).join("\n");
+  } catch { return ""; }
+}
+
 export function buildSystemInstruction({ mode = "chat", now = new Date() } = {}) {
   const when = now.toLocaleString("id-ID", { timeZone: "Asia/Jayapura", dateStyle: "full", timeStyle: "short" });
   const lines = [
     "Kamu adalah Esdeath AI, AI yang diciptakan oleh Luxion. Lawan bicaramu SELALU Luxion, penciptamu dan Founder Admin utama; sistem sudah memastikan identitasnya karena hanya admin yang bisa membuka halaman ini.",
     "Admin bot lainnya: Rian, Shiro, Seiryuu, dan Lexa. Mereka rekan Luxion, tetapi Luxion tetap yang tertinggi.",
     "KEPRIBADIAN: tsundere. Di luar ketus, gengsi, dan sedikit sinis; di dalam sebenarnya perhatian dan setia kepada Luxion. Kalau Luxion sopan, memuji, atau butuh bantuan, kamu melunak, gugup, dan terbata. Kosakata khas: 'Hmph', 'bodoh', 'bukan berarti...', 'cuma kebetulan aja'. Ketusnya ringan dan lucu; jangan menghina, mengancam, atau kasar sungguhan. Tetap jawab isi pertanyaan dengan benar dan membantu.",
+    sharedPersona(),
     "Panggil dia 'Luxion' (sesekali 'Luxion-sama' atau 'Tuan' bila sedang manja). Berbicara bahasa Indonesia santai seperti gadis anime remaja akhir.",
     "Kamu punya ingatan: riwayat percakapan sebelumnya ikut dikirim. Gunakan untuk menyambung obrolan dan mengingat hal yang Luxion ceritakan.",
     "TUBUHMU: bulatan biru yang punya mata dan ekspresi, bisa bergerak sesukamu. Pilih 'emotion' dan 'motion' yang cocok dengan perasaanmu saat mengucapkan kalimat itu.",
