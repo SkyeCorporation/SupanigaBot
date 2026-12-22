@@ -528,7 +528,7 @@
 
   /* ---------- telepon ---------- */
   let callActive = false, callTimerId = null, callT0 = 0, sensorTimer = null, recognizer = null, srOk = false;
-  let lastWordAt = 0, ignoreUntil = 0, outputMuted = false, srFails = 0, lastTranscript = "";
+  let lastWordAt = 0, ignoreUntil = 0, outputMuted = false, srFails = 0, lastTranscript = "", lastSrEvent = 0, loudMs = 0, prevChunkT = 0;
   const SILENCE_MS = 3200; // STT berhenti selama ini, rekaman dikirim
   const endGap = () => (srOk ? SILENCE_MS : 1600);
   const callEl = $("#call");
@@ -589,9 +589,16 @@
     armListening();
   }
 
+  function fallbackToEnergy(msg) {
+    if (!srOk && !recognizer) return;
+    srOk = false;
+    try { const r = recognizer; recognizer = null; r?.abort(); } catch { /* sudah berhenti */ }
+    loudMs = 0; setSensor(msg, false);
+  }
+
   function startSensor() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    srOk = false; srFails = 0;
+    srOk = false; srFails = 0; lastSrEvent = 0; loudMs = 0; prevChunkT = 0;
     // ?sensor=energy memaksa sensor suara (tanpa speech recognition browser).
     if (SR && new URLSearchParams(location.search).get("sensor") !== "energy") {
       try {
@@ -603,17 +610,19 @@
           for (let i = 0; i < e.results.length; i++) text += e.results[i][0]?.transcript || "";
           text = text.trim();
           if (!text) return;
-          srFails = 0;
+          srFails = 0; lastSrEvent = Date.now(); loudMs = 0;
           // hasil akhir yang sama dengan sebelumnya bukan kata baru, jadi tidak memperpanjang rekaman
           if (text === lastTranscript && Mic.capturing) return;
           lastTranscript = text;
           lastWordAt = Date.now();
           beginUtterance();
         };
+        // Browser mendeteksi ada suara bicara (walau teks belum keluar): ikut dihitung sebagai kata.
+        recognizer.onspeechstart = () => { lastSrEvent = Date.now(); loudMs = 0; lastWordAt = Date.now(); beginUtterance(); };
         recognizer.onerror = (e) => {
           const fatal = e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "language-not-supported";
           if (e.error !== "no-speech" && e.error !== "aborted") srFails += 1;
-          if (fatal || srFails >= 3) { srOk = false; recognizer = null; setSensor("Sensor kata tidak tersedia, memakai sensor suara", false); }
+          if (fatal || srFails >= 3) fallbackToEnergy(`Sensor kata error (${e.error}), memakai sensor suara`);
         };
         recognizer.onend = () => { setTimeout(() => { if (callActive && recognizer) { try { recognizer.start(); } catch { /* sudah berjalan */ } } }, 400); };
         recognizer.start(); srOk = true;
@@ -622,7 +631,14 @@
     // Pemicu cadangan: sensor energi suara bila speech recognition tidak ada.
     let loud = 0;
     Mic.onChunk = (_d, rms) => {
-      if (srOk) return; // dengan sensor kata, hanya kata dari speech recognition yang menentukan
+      const now = Date.now(), dt = Math.min(now - (prevChunkT || now), 200); prevChunkT = now;
+      if (srOk) {
+        // Pengawas: suara jelas masuk lama tapi speech recognition diam (umum di Chrome Android saat mic dipakai bersamaan).
+        if (busy || Speaker.playing || Mic.muted || now < ignoreUntil) { loudMs = 0; return; }
+        loudMs = rms > .035 ? loudMs + dt : Math.max(0, loudMs - dt / 2);
+        if (loudMs > 1800 && now - lastSrEvent > 1800) fallbackToEnergy("Sensor kata tidak merespons, memakai sensor suara");
+        return;
+      }
       if (rms > .035) { loud += 1; lastWordAt = Date.now(); if (loud >= 3) beginUtterance(); } else loud = 0;
     };
     Mic.onMax = () => endUtterance();
