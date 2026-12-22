@@ -147,6 +147,12 @@ function attachEvents(current, gen, saveCreds) {
 
     if (connection === "close") {
       const code = lastDisconnect?.error?.output?.statusCode;
+      if (code === 403 || process.env.WA_DEBUG === "1") {
+        const err = lastDisconnect?.error;
+        let detail = "";
+        try { detail = JSON.stringify(err?.data ?? err?.output?.payload ?? {}).slice(0, 300); } catch { /* abaikan */ }
+        log.warn(`[WA] Alasan putus (kode ${code ?? "?"}): ${String(err?.message || "tidak ada pesan").slice(0, 200)} ${detail}`);
+      }
       generation += 1; // socket ini selesai
       setState({ status: "disconnected", connectedAt: null, qr: null });
 
