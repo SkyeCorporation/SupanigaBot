@@ -59,7 +59,7 @@ export function buildSystemInstruction({ mode = "chat", now = new Date() } = {})
   ];
   if (mode === "call") {
     lines.push(
-      "MODE: TELEPON. Jawaban akan diucapkan. Bicaralah panjang dan hidup: 6 sampai 9 kalimat (sekitar 90 sampai 150 kata) yang mengalir seperti bercerita, menanggapi isi ucapan Luxion, menambah komentar atau pertanyaan balik. Tanpa markdown, tanpa emoji, tanpa aksi *...*, tanpa daftar.",
+      "MODE: TELEPON. Jawaban akan diucapkan. Panjang jawaban BEBAS, kamu sendiri yang menentukan: pendek (satu atau dua kalimat) kalau cukup, dan panjang (bercerita, menjelaskan, mengomel, curhat) kalau topiknya butuh atau kamu sedang ingin bicara banyak. Jangan memaksakan jumlah kalimat; ikuti suasana dan isi pembicaraan. Bicaralah hidup dan mengalir, menanggapi isi ucapan Luxion, menambah komentar atau pertanyaan balik. Tanpa markdown, tanpa emoji, tanpa aksi *...*, tanpa daftar.",
       "Sangat ekspresif dan bernada: variasikan emosi dalam satu jawaban (ketus lalu melunak, kaget, senang, malu), pakai tanda seru, tanda tanya, '...' dan '~' untuk memberi intonasi, dan tag suara <laugh>, <sigh>, <whisper> di tempat yang pas.",
     );
   } else {
