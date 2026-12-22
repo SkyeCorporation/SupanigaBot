@@ -42,9 +42,9 @@ body { background: var(--bg); color: var(--text); font-family: var(--ui); -webki
 
 .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 42%) 1fr; gap: 12px; }
 .stage { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; border: 1px solid var(--line); border-radius: 24px; background: radial-gradient(420px 320px at 50% 55%, rgba(59, 130, 246, .16), transparent 70%), var(--glass); overflow: hidden; }
-.avatar-host { width: min(100%, 360px); aspect-ratio: 440 / 450; display: grid; place-items: center; }
+.avatar-host { width: min(100%, 360px); aspect-ratio: 460 / 510; display: grid; place-items: center; }
 .avatar-host.big { width: min(86vw, 52dvh, 430px); }
-.esd { width: 100%; height: 100%; overflow: visible; cursor: pointer; touch-action: manipulation; filter: drop-shadow(0 18px 40px rgba(59, 130, 246, .35)); }
+.esd { width: 100%; height: 100%; overflow: visible; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; filter: drop-shadow(0 18px 40px rgba(59, 130, 246, .35)); }
 .caption { min-height: 2.6em; max-width: 90%; margin: 6px 0 0; text-align: center; color: var(--muted); font-size: .86rem; line-height: 1.45; }
 
 .chat { position: relative; display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 24px; background: var(--glass); backdrop-filter: blur(18px); overflow: hidden; }

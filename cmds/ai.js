@@ -599,26 +599,32 @@ function stripVoiceRefusal(text) {
  * Voice: Noelle. PCM HeyGen = 44.1 kHz mono — jangan decode 16/24 kHz (pitch turun = suara laki).
  * Env: openroter
  */
-async function synthesizeVoiceOgg(text, { isLuxion = false } = {}) {
+async function synthesizeVoiceOgg(text, { isLuxion = false, directed: preDirected = null, meta = null } = {}) {
  const voiceLib = require("./lib/esdeathVoice");
  const { provider, geminiVoice } = voiceLib.getVoiceConfig();
+ const mark = (source) => { if (meta) meta.source = source; };
  if (provider === "gemini") {
  // Khusus Luxion: jawaban ditulis ulang bergaya tsundere + arahan nada, memakai API key Gemini yang sama.
+ // preDirected: {text, style} yang sudah berbentuk arahan (dashboard web), jadi tidak ditulis ulang lagi.
  if (isLuxion) {
  try {
- const directed = await directTsundere(text);
- if (directed) return await voiceLib.geminiSpeechOgg(directed.text, { keys: geminiKeys(), voice: geminiVoice, style: directed.style, keepTags: true });
+ const directed = preDirected || await directTsundere(text);
+ if (directed) { const out = await voiceLib.geminiSpeechOgg(directed.text, { keys: geminiKeys(), voice: geminiVoice, style: directed.style, keepTags: true }); mark("gemini-tsundere"); return out; }
  } catch (error) {
  console.warn(`[esdeath] Suara tsundere gagal, pakai suara Gemini biasa: ${errorDetail(error)}`);
  }
  }
  try {
- return await voiceLib.geminiSpeechOgg(text, { keys: geminiKeys(), voice: geminiVoice });
+ const out = await voiceLib.geminiSpeechOgg(text, { keys: geminiKeys(), voice: geminiVoice });
+ mark("gemini");
+ return out;
  } catch (error) {
  console.warn(`[esdeath] Gemini TTS gagal, pakai suara OpenRouter: ${errorDetail(error)}`);
  }
  }
- return synthesizeOpenRouterOgg(text);
+ const fallback = await synthesizeOpenRouterOgg(text);
+ mark("openrouter");
+ return fallback;
 }
 
 /** Minta Gemini mengubah jawaban menjadi {style, text} sesuai persona tsundere. Null bila balasan tidak valid. */
@@ -645,6 +651,7 @@ async function synthesizeOpenRouterOgg(text) {
  const input = String(text || "")
  .replace(/\*[^*]+\*/g, " ")
  .replace(/\[[^\]]*\]/g, " ")
+ .replace(/<[^>]*>/g, " ")
  .replace(/https?:\/\/\S+/g, " ")
  .replace(/\s+/g, " ")
  .trim()
@@ -960,6 +967,7 @@ module.exports = {
  _listExpressions: listExpressions,
  _systemInstruction: systemInstruction,
  _geminiKeys: geminiKeys,
+ _synthesizeVoiceOgg: synthesizeVoiceOgg,
  _callGemini: callGemini,
  _directTsundere: directTsundere,
  hasPendingReply(chatJid, senderNumber, quotedMessageId) {

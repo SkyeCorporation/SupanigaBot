@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#05070d" />
   <title>Esdeath AI</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="esdeath.css?v=4" />
+  <link rel="stylesheet" href="esdeath.css?v=5" />
 </head>
 <body>
   <!-- Ikon SVG (stroke, rounded) -->
@@ -49,26 +49,50 @@
     <main class="layout">
       <section class="stage" id="stage">
         <div class="avatar-host" id="avatarHostChat">
-          <svg id="esd" class="esd" viewBox="-220 -230 440 450" role="img" aria-label="Esdeath AI">
+          <svg id="esd" class="esd" viewBox="-230 -290 460 510" role="img" aria-label="Esdeath AI">
             <defs>
               <linearGradient id="orbGrad" gradientUnits="userSpaceOnUse" x1="115" y1="-135" x2="-125" y2="135">
                 <stop offset="0" stop-color="#3d5af1"/><stop offset=".5" stop-color="#6b8bf8"/><stop offset="1" stop-color="#b6c7ff"/>
               </linearGradient>
               <radialGradient id="orbShine" cx="-.35" cy="-.45" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+              <radialGradient id="orbShade" cx=".5" cy=".46" r=".62"><stop offset=".62" stop-color="#16206e" stop-opacity="0"/><stop offset="1" stop-color="#16206e" stop-opacity=".34"/></radialGradient>
+              <radialGradient id="specGrad" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+              <linearGradient id="eyeGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#fff"/><stop offset="1" stop-color="#d7e2ff"/></linearGradient>
+              <linearGradient id="ahogeGrad" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#4d6bf5"/><stop offset="1" stop-color="#a9bcff"/></linearGradient>
+              <radialGradient id="auraGrad" cx=".5" cy=".5" r=".5">
+                <stop offset=".5" stop-color="#608cff" stop-opacity="0"/><stop offset=".72" stop-color="#608cff" stop-opacity=".14"/><stop offset="1" stop-color="#608cff" stop-opacity="0"/>
+              </radialGradient>
             </defs>
+            <ellipse id="esdAura" cx="0" cy="0" rx="206" ry="196" fill="url(#auraGrad)"/>
+            <ellipse class="ring" cx="0" cy="0" rx="150" ry="144" fill="none" stroke-width="3" opacity="0"/>
+            <ellipse class="ring" cx="0" cy="0" rx="150" ry="144" fill="none" stroke-width="3" opacity="0"/>
+            <ellipse class="ring" cx="0" cy="0" rx="150" ry="144" fill="none" stroke-width="3" opacity="0"/>
             <ellipse id="esdShadow" cx="0" cy="178" rx="108" ry="13" fill="#000" opacity=".38"/>
             <g id="esdBody">
+              <g id="esdAhoge">
+                <path d="M8 -112C-4 -140 24 -156 10 -186" fill="none" stroke="url(#ahogeGrad)" stroke-width="10" stroke-linecap="round"/>
+                <circle cx="10" cy="-190" r="9" fill="#a9bcff"/><circle cx="7" cy="-193" r="3" fill="#fff" opacity=".7"/>
+              </g>
               <ellipse id="lobeL" cx="-128" cy="62" rx="46" ry="31" fill="url(#orbGrad)"/>
               <ellipse id="lobeR" cx="134" cy="42" rx="28" ry="24" fill="url(#orbGrad)"/>
               <ellipse id="esdOrb" rx="139" ry="133" fill="url(#orbGrad)"/>
               <ellipse rx="139" ry="133" fill="url(#orbShine)"/>
+              <ellipse rx="139" ry="133" fill="url(#orbShade)"/>
+              <ellipse id="esdSpec" cx="-62" cy="-82" rx="50" ry="24" transform="rotate(-32 -62 -82)" fill="url(#specGrad)"/>
               <g id="esdFace">
-                <g id="eyeL"><rect class="pill" x="-15" y="-31" width="30" height="62" rx="15" fill="#fff"/><path class="arc" d="M-23 12Q0 -28 23 12" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" opacity="0"/></g>
-                <g id="eyeR"><rect class="pill" x="-15" y="-31" width="30" height="62" rx="15" fill="#fff"/><path class="arc" d="M-23 12Q0 -28 23 12" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" opacity="0"/></g>
+                <g id="eyeL"><rect class="pill" x="-15" y="-31" width="30" height="62" rx="15" fill="url(#eyeGrad)"/><circle class="glint" cx="-4" cy="-17" r="6" fill="#bcd0ff" opacity=".85"/><path class="arc" d="M-23 12Q0 -28 23 12" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" opacity="0"/></g>
+                <g id="eyeR"><rect class="pill" x="-15" y="-31" width="30" height="62" rx="15" fill="url(#eyeGrad)"/><circle class="glint" cx="-4" cy="-17" r="6" fill="#bcd0ff" opacity=".85"/><path class="arc" d="M-23 12Q0 -28 23 12" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" opacity="0"/></g>
                 <ellipse id="blushL" cx="-84" cy="34" rx="20" ry="11" fill="#ff9ec0" opacity="0"/>
                 <ellipse id="blushR" cx="84" cy="34" rx="20" ry="11" fill="#ff9ec0" opacity="0"/>
                 <g id="mouthG"><path id="mouth" d="M-14 50Q0 58 14 50" fill="none" stroke="#1b2a86" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><ellipse id="tongue" cx="0" cy="66" rx="10" ry="6" fill="#ff8fb1" opacity="0"/></g>
               </g>
+            </g>
+            <g id="esdFx" pointer-events="none"></g>
+            <g id="esdBubble" opacity="0" pointer-events="none">
+              <rect id="bubRect" x="-44" y="0" width="88" height="46" rx="23" fill="#fff"/>
+              <path id="bubTail" d="M0 40L12 62L26 42Z" fill="#fff"/>
+              <text id="bubText" x="0" y="24" text-anchor="middle" dominant-baseline="central" fill="#1b2a86" style="font:700 19px system-ui,sans-serif"></text>
+              <g id="bubDots" transform="translate(0 23)"><circle cx="-20" r="6" fill="#4d6bf5"/><circle cx="0" r="6" fill="#4d6bf5"/><circle cx="20" r="6" fill="#4d6bf5"/></g>
             </g>
           </svg>
         </div>

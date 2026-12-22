@@ -92,9 +92,11 @@ function defaultDeps() {
     callGemini: ai._callGemini,
     keys: () => ai._geminiKeys(),
     speak: async (text, style) => {
-      const { geminiVoice } = V.getVoiceConfig();
-      const { pcm, rate } = await V.geminiSpeechPcm(text, { keys: ai._geminiKeys(), voice: geminiVoice, style, keepTags: true });
-      return { wav: V.pcmToWav(pcm, rate), rate };
+      // Jalur yang sama dengan pesan suara bot (Gemini sesuai .c caivoice, lalu cadangan OpenRouter bila Gemini gagal).
+      const meta = {};
+      const ogg = await ai._synthesizeVoiceOgg(text, { isLuxion: true, directed: { text, style }, meta });
+      const wav = await V.oggToWav(ogg);
+      return { wav, rate: 24000, source: meta.source || "" };
     },
   };
 }
@@ -151,7 +153,7 @@ export function createEsdeathWeb({ callGemini, keys, speak, historyFile = path.j
     if (wantVoice) {
       try {
         const spoken = await d.speak(turn.text.slice(0, MAX_SPEECH_CHARS), turn.style);
-        sound = { wav: spoken.wav.toString("base64"), rate: spoken.rate };
+        sound = { wav: spoken.wav.toString("base64"), rate: spoken.rate, source: spoken.source || "" };
       } catch (error) {
         voiceError = String(error?.message || error).slice(0, 200);
       }

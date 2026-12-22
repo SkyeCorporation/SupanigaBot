@@ -120,6 +120,23 @@ async function geminiSpeechOgg(text, { keys, voice = DEFAULT_GEMINI_VOICE, style
   }
 }
 
+/** OGG/Opus (hasil jalur suara bot) -> WAV mono 24 kHz agar bisa diputar semua browser. */
+async function oggToWav(ogg, { ffmpegLib, rate = 24000 } = {}) {
+  const { findFfmpeg, runFfmpeg } = ffmpegLib || require("./ffmpeg");
+  const ffmpeg = await findFfmpeg();
+  if (!ffmpeg) throw new Error("ffmpeg tidak tersedia untuk konversi suara.");
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "esdeath-web-"));
+  const inFile = path.join(dir, "in.ogg");
+  const outFile = path.join(dir, "out.wav");
+  try {
+    await fsp.writeFile(inFile, ogg);
+    await runFfmpeg(ffmpeg, ["-i", inFile, "-ar", String(rate), "-ac", "1", "-c:a", "pcm_s16le", "-y", outFile], 60000);
+    return await fsp.readFile(outFile);
+  } finally {
+    await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 /** Persona suara khusus Luxion (mode Gemini): Gemini menulis ulang jawaban jadi {style, text} bergaya tsundere. */
 const TSUNDERE_PERSONA = `Mode saat ini: Luxion sedang mengobrol langsung denganmu lewat pesan suara. Bagian [TUGAS] hanya berlaku untuk mode panggilan telepon; untuk Luxion cukup ucapkan ulang jawaban yang diberikan dengan gaya tsundere dan jangan menghilangkan isi atau informasinya. Jawaban boleh dipendekkan agar enak diucapkan.
 
@@ -155,4 +172,4 @@ function parseDirected(raw) {
   return tryParse(s) || tryParse((s.match(/\{[\s\S]*\}/) || [""])[0]);
 }
 
-module.exports = { geminiSpeechPcm, pcmToWav, TSUNDERE_PERSONA, parseDirected, PROVIDERS, DEFAULT_GEMINI_VOICE, getVoiceConfig, setVoiceConfig, cleanForSpeech, geminiSpeechOgg };
+module.exports = { oggToWav, geminiSpeechPcm, pcmToWav, TSUNDERE_PERSONA, parseDirected, PROVIDERS, DEFAULT_GEMINI_VOICE, getVoiceConfig, setVoiceConfig, cleanForSpeech, geminiSpeechOgg };

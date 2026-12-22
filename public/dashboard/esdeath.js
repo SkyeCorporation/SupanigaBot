@@ -46,38 +46,139 @@
     thinking:  { eyeH: .95, eyeW: .96,  tilt: 6,   eyeY: 0,  smile: -.1,  mw: 9,  open: 0,   blush: 0,   happy: 0, mouthA: .7 },
   };
   const NAVY = "#1b2a86";
+  const REDUCED = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } })();
+  const AURA = { neutral: [96, 140, 255], happy: [80, 220, 255], laugh: [255, 214, 102], angry: [255, 92, 110], shy: [255, 140, 190], sad: [110, 130, 220], surprised: [255, 236, 150], smug: [170, 120, 255], sleepy: [110, 120, 190], thinking: [120, 170, 255] };
+  const SAY = {
+    poke: ["Eh?!", "Hmph, apa?", "Ap-apaan sih!", "Hei!"],
+    spin: ["Wuuh~!", "Kyaa~!", "Puter-puter!"],
+    shy: ["J-jangan sentuh-sentuh...", "B-bukan berarti aku suka...", "Ba-bakaa..."],
+    angry: ["Hentikan, Luxion!", "Sekali lagi kuhukum!", "Berisik!"],
+    pet: ["N-nngh... lanjut...", "Hmph... bukan berarti enak!", "Hmm~"],
+    sulk: ["...", "Aku ngambek."],
+    wake: ["Hah?! Aku nggak tidur!", "Eh... ketiduran."],
+    drop: ["Wuaa!", "Kyaa!", "Hup!"],
+    idle: ["Hmm~", "Luxion lama...", "Aku nggak kesepian kok."],
+  };
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const SVGNS = "http://www.w3.org/2000/svg";
 
   class Avatar {
     constructor(svg) {
       this.svg = svg;
       const q = (s) => svg.querySelector(s);
-      this.el = { body: q("#esdBody"), shadow: q("#esdShadow"), face: q("#esdFace"), mouth: q("#mouth"), tongue: q("#tongue"), mouthG: q("#mouthG"), blushL: q("#blushL"), blushR: q("#blushR"), lobeL: q("#lobeL"), lobeR: q("#lobeR") };
-      this.eyes = ["eyeL", "eyeR"].map((k) => { const g = q(`#${k}`); return { g, pill: g.querySelector(".pill"), arc: g.querySelector(".arc") }; });
+      this.el = {
+        body: q("#esdBody"), shadow: q("#esdShadow"), face: q("#esdFace"), mouth: q("#mouth"), tongue: q("#tongue"), mouthG: q("#mouthG"),
+        blushL: q("#blushL"), blushR: q("#blushR"), lobeL: q("#lobeL"), lobeR: q("#lobeR"), ahoge: q("#esdAhoge"), aura: q("#esdAura"),
+        fx: q("#esdFx"), bub: q("#esdBubble"), bubRect: q("#bubRect"), bubTail: q("#bubTail"), bubText: q("#bubText"), bubDots: q("#bubDots"),
+        rings: [...svg.querySelectorAll(".ring")],
+      };
+      this.auraStops = [...svg.querySelectorAll("#auraGrad stop")];
+      this.dots = [...this.el.bubDots.querySelectorAll("circle")];
+      this.eyes = ["eyeL", "eyeR"].map((k) => { const g = q(`#${k}`); return { g, pill: g.querySelector(".pill"), arc: g.querySelector(".arc"), glint: g.querySelector(".glint") }; });
       this.s = { x: 0, y: 0, vx: 0, vy: 0, sx: 1, sy: 1, vsx: 0, vsy: 0, r: 0, vr: 0 };
+      this.dg = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, on: false };
+      this.ah = { a: 0, v: 0 };
       this.p = { ...EMO.neutral };
       this.target = EMO.neutral;
       this.emotion = "neutral";
       this.state = "idle";
       this.effects = [];
+      this.parts = [];
       this.t = 0;
       this.gaze = { x: 0, y: 0, tx: 0, ty: 0, next: 1 };
       this.pointer = null;
-      this.level = 0; this.mouthLevel = 0;
+      this.level = 0; this.mouthLevel = 0; this.prevLevel = 0; this.lastBeat = 0;
+      this.input = 0; this.inS = 0; this.prevInput = 0; this.lastRing = 0;
+      this.lean = 0; this.devTilt = 0;
       this.blink = { next: 2.2, t: -1 };
       this.laughUntil = 0;
+      this.bx = 0; this.by = 0; this.prevX = 0;
+      this.bubble = null; this.rings = [];
+      this.taps = 0; this.tapT = -9; this.press = null;
+      this.lastInteract = 0; this.sleeping = false; this.nextIdle = 7; this.nextFx = 1; this.calmAt = 0; this.calmEmo = "";
+      this.hold = 0; this.surprise = 0;
       this.last = performance.now();
+      this.bindPointer();
+      try { window.addEventListener("deviceorientation", (e) => { this.devTilt = clamp((e.gamma || 0) / 35, -1, 1); }, { passive: true }); } catch { /* tidak ada sensor */ }
       this.raf = requestAnimationFrame((n) => this.frame(n));
-      svg.addEventListener("pointerdown", () => this.poke());
     }
+
+    /* ---------- interaksi sentuh ---------- */
+    bindPointer() {
+      const svg = this.svg;
+      const pt = (e) => { const r = svg.getBoundingClientRect(); const k = 460 / Math.max(1, r.width); return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k }; };
+      svg.addEventListener("pointerdown", (e) => {
+        try { svg.setPointerCapture(e.pointerId); } catch { /* abaikan */ }
+        const p = pt(e);
+        this.press = { id: e.pointerId, x0: p.x, y0: p.y, lx: p.x, ly: p.y, t0: performance.now(), moved: 0, path: 0, pet: false };
+        this.touched();
+        if (this.sleeping) { this.press.pet = true; this.wake(); return; }
+        this.dg.on = true;
+        this.press.timer = setTimeout(() => { const pr = this.press; if (pr && pr.moved < 14 && !pr.pet) { pr.pet = true; this.pet(); } }, 620);
+      });
+      svg.addEventListener("pointermove", (e) => {
+        const pr = this.press; if (!pr || pr.id !== e.pointerId) return;
+        const p = pt(e), dx = p.x - pr.x0, dy = p.y - pr.y0;
+        pr.moved = Math.max(pr.moved, Math.hypot(dx, dy)); pr.path += Math.hypot(p.x - pr.lx, p.y - pr.ly); pr.lx = p.x; pr.ly = p.y;
+        if (pr.pet && pr.moved < 14) return;
+        this.dg.tx = clamp(dx * .6, -100, 100); this.dg.ty = clamp(dy * .6, -80, 80);
+        if (pr.path > 520 && !pr.petting) { pr.petting = true; this.pet(); }
+      });
+      const end = (e) => {
+        const pr = this.press; if (!pr || (e && pr.id !== e.pointerId)) return;
+        clearTimeout(pr.timer); this.press = null; this.dg.on = false; this.dg.tx = this.dg.ty = 0;
+        const dur = performance.now() - pr.t0;
+        if (pr.pet || pr.petting) { this.calm(1.4, "shy"); return; }
+        if (pr.moved < 12 && dur < 450) this.tap();
+        else if (pr.moved >= 36) {
+          this.s.vsx += 3.2; this.s.vsy -= 3.2; this.setEmotion("happy"); this.say(pick(SAY.drop), 1300); this.spawnN("spark", 4); this.calm(1.2, "happy");
+        }
+      };
+      svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
+    }
+    touched() { this.lastInteract = this.t; }
+    tap() {
+      this.touched();
+      if (this.t - this.tapT > 1.1) this.taps = 0;
+      this.tapT = this.t; this.taps += 1;
+      const n = this.taps;
+      if (n === 1) { this.setEmotion("surprised"); this.motion("jump"); this.say(pick(SAY.poke), 1300); this.calm(1.1, "surprised"); }
+      else if (n === 2) { this.setEmotion("happy"); this.motion("spin"); this.say(pick(SAY.spin), 1400); this.calm(1.5, "happy"); }
+      else if (n === 3) { this.setEmotion("shy"); this.motion("wiggle"); this.say(pick(SAY.shy), 1800); this.calm(1.8, "shy"); }
+      else if (n < 8) { this.setEmotion("angry"); this.motion("shake"); this.say(pick(SAY.angry), 1500); this.calm(1.6, "angry"); }
+      else { this.setEmotion("sad"); this.say(pick(SAY.sulk), 2400); this.calm(2.6, "sad"); this.taps = 0; }
+    }
+    pet() { this.touched(); this.setEmotion("shy"); this.hold = this.t + 1.6; this.say(pick(SAY.pet), 1800); this.s.vsx += 2; this.s.vsy -= 2; }
+    wake() { this.sleeping = false; this.setEmotion("surprised"); this.motion("jump"); this.say(pick(SAY.wake), 1800); this.calm(1.4, "surprised"); }
+    calm(sec, emo) { this.calmAt = this.t + sec; this.calmEmo = emo || ""; }
+
+    /* ---------- API untuk halaman ---------- */
     setEmotion(name) {
       const key = EMO[name] ? name : "neutral";
+      const changed = key !== this.emotion;
+      if (this.sleeping && key !== "sleepy") this.sleeping = false;
       this.emotion = key; this.target = EMO[key];
       if (key === "laugh") { this.laughUntil = this.t + 1.9; this.motion("shake"); }
+      if (changed) this.emote(key);
     }
-    setState(st) { this.state = st; }
+    setState(st) {
+      if (st === this.state) return;
+      this.state = st;
+      if (st !== "idle") { this.touched(); if (this.sleeping) { this.sleeping = false; this.setEmotion("neutral"); } }
+      if (st === "thinking") { this.bubble = { mode: "dots", t0: this.t, dur: 1e9 }; this.spawn("question"); }
+      else if (this.bubble?.mode === "dots") this.bubble.dur = this.t - this.bubble.t0 + .25;
+    }
     setLevel(v) { this.level = clamp(v, 0, 1); }
+    setInput(v) { this.input = clamp(v, 0, 1); }
     lookAt(x, y) { this.pointer = x === null ? null : { x: clamp(x, -1, 1), y: clamp(y, -1, 1) }; }
-    poke() { this.setEmotion("surprised"); this.motion("jump"); clearTimeout(this._pk); this._pk = setTimeout(() => { if (this.emotion === "surprised") this.setEmotion("neutral"); }, 1100); }
+    poke() { this.tap(); }
+    /** Isyarat singkat: "hear" = mulai mendengar, "ack" = mengangguk setelah kamu selesai bicara. */
+    cue(name) {
+      this.touched();
+      if (name === "hear") { this.surprise = this.t + .5; this.s.vsy += 1.2; this.s.vsx -= .6; this.ring("#9fc3ff"); }
+      else if (name === "ack") { this.motion("nod"); }
+    }
+    say(text, ms = 2200) { this.bubble = { mode: "text", text: String(text).slice(0, 34), t0: this.t, dur: ms / 1000 }; }
     motion(name) {
       const s = this.s, add = (dur, f) => this.effects.push({ t0: this.t, dur, f });
       switch (name) {
@@ -93,20 +194,121 @@
         default: break;
       }
     }
+
+    /* ---------- efek visual ---------- */
+    emote(key) {
+      if (REDUCED) return;
+      if (key === "happy") this.spawnN("spark", 4);
+      else if (key === "laugh") this.spawnN("spark", 6);
+      else if (key === "angry") this.spawn("vein");
+      else if (key === "shy") { this.spawnN("heart", 4); this.spawn("sweat"); }
+      else if (key === "sad") this.spawn("sweat");
+      else if (key === "surprised") this.spawn("excl");
+      else if (key === "smug") this.spawnN("spark", 2);
+      else if (key === "sleepy") this.spawn("zzz");
+      else if (key === "thinking") this.spawn("question");
+    }
+    spawnN(type, n) { for (let i = 0; i < n; i++) this.spawn(type); }
+    spawn(type, at = null) {
+      if (REDUCED || this.parts.length > 34) return;
+      const R = Math.random, ex = this.bx, ey = this.by;
+      let el, p;
+      const path = (d, fill, stroke, w) => { const e = document.createElementNS(SVGNS, "path"); e.setAttribute("d", d); e.setAttribute("fill", fill || "none"); if (stroke) { e.setAttribute("stroke", stroke); e.setAttribute("stroke-width", w || 5); e.setAttribute("stroke-linecap", "round"); } return e; };
+      const text = (ch, size, fill) => { const e = document.createElementNS(SVGNS, "text"); e.textContent = ch; e.setAttribute("text-anchor", "middle"); e.setAttribute("dominant-baseline", "central"); e.style.font = `800 ${size}px system-ui, sans-serif`; e.setAttribute("fill", fill); return e; };
+      switch (type) {
+        case "heart": el = path("M0 7C-15 -4 -9 -18 0 -9C9 -18 15 -4 0 7Z", "#ff86b4"); p = { x: (R() - .5) * 200, y: -70 + R() * 40, vx: (R() - .5) * 26, vy: -48 - R() * 26, life: 1.7, s0: .4, s1: 1.15, vr: (R() - .5) * 40 }; break;
+        case "spark": { const a = R() * 6.283, d = 135 + R() * 40; el = path("M0 -11L3 -3L11 0L3 3L0 11L-3 3L-11 0L-3 -3Z", "#fff1a8"); p = { x: Math.cos(a) * d, y: Math.sin(a) * d * .9, vx: Math.cos(a) * 14, vy: Math.sin(a) * 14 - 8, life: .8 + R() * .5, s0: .2, s1: 1.2, vr: 120 }; break; }
+        case "excl": el = text("!", 62, "#ffe27a"); p = { x: 98, y: -150, vx: 6, vy: -18, life: 1.1, s0: .3, s1: 1.1, vr: 0 }; break;
+        case "question": el = text("?", 58, "#cfe0ff"); p = { x: 96, y: -150, vx: 8, vy: -14, life: 1.8, s0: .3, s1: 1, vr: 6 }; break;
+        case "vein": el = path("M-13 -5H13M-13 5H13M-5 -13V13M5 -13V13", "none", "#ff4d5e", 6); p = { x: 104, y: -96, vx: 0, vy: 0, life: 1.4, s0: .2, s1: 1.15, vr: 0, pulse: true }; break;
+        case "sweat": el = path("M0 -14C9 -2 11 4 0 11C-11 4 -9 -2 0 -14Z", "#9fd8ff"); p = { x: 118, y: -74, vx: 4, vy: 30, life: 1.5, s0: .5, s1: 1, vr: 0 }; break;
+        case "tear": { const side = at?.side || (R() < .5 ? -1 : 1); el = path("M0 -9C6 -1 7 3 0 8C-7 3 -6 -1 0 -9Z", "#a9dcff"); p = { x: side * 46 + 10, y: 8, vx: 0, vy: 70, life: 1.2, s0: .6, s1: .9, vr: 0, rel: true }; break; }
+        case "zzz": el = text("Z", 38, "#cfe0ff"); p = { x: 84, y: -118, vx: 16, vy: -22, life: 2.4, s0: .4, s1: 1.25, vr: 8 }; break;
+        case "note": el = text("\u266A", 44, "#9fe8ff"); p = { x: (R() < .5 ? -1 : 1) * (120 + R() * 30), y: -70 + R() * 30, vx: (R() - .5) * 30, vy: -44, life: 1.6, s0: .5, s1: 1, vr: (R() - .5) * 50 }; break;
+        default: return;
+      }
+      p.el = el; p.type = type; p.age = 0; p.x += 0; this.el.fx.appendChild(el); this.parts.push(p);
+    }
+    ring(color) {
+      if (REDUCED || this.t - this.lastRing < .38) return;
+      this.lastRing = this.t; this.rings.push({ t0: this.t, color });
+      if (this.rings.length > 3) this.rings.shift();
+    }
+    updateFx(dt) {
+      const t = this.t;
+      this.parts = this.parts.filter((p) => {
+        p.age += dt; const u = p.age / p.life;
+        if (u >= 1) { p.el.remove(); return false; }
+        if (p.type === "sweat" || p.type === "tear") p.vy += 160 * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        const a = u < .15 ? u / .15 : u > .6 ? 1 - (u - .6) / .4 : 1;
+        let sc = lerp(p.s0, p.s1, Math.min(1, u * 3));
+        if (p.pulse) sc *= 1 + Math.sin(u * 40) * .1;
+        if (p.type === "zzz" || p.type === "note") p.x += Math.sin(p.age * 5) * .6;
+        const bx = p.rel ? this.bx + this.gaze.x * 11 : this.bx * .8, by = p.rel ? this.by + this.gaze.y * 9 : this.by * .8;
+        p.el.setAttribute("transform", `translate(${(p.x + bx).toFixed(1)} ${(p.y + by).toFixed(1)}) rotate(${(p.vr * p.age).toFixed(1)}) scale(${sc.toFixed(3)})`);
+        p.el.setAttribute("opacity", a.toFixed(3));
+        return true;
+      });
+      this.rings = this.rings.filter((r) => t - r.t0 < .9);
+      this.el.rings.forEach((el, i) => {
+        const r = this.rings[i];
+        if (!r) { el.setAttribute("opacity", "0"); return; }
+        const u = (t - r.t0) / .9;
+        el.setAttribute("rx", (150 + u * 70).toFixed(1)); el.setAttribute("ry", (144 + u * 66).toFixed(1));
+        el.setAttribute("stroke", r.color); el.setAttribute("opacity", ((1 - u) * .55).toFixed(3));
+        el.setAttribute("cx", (this.bx * .5).toFixed(1)); el.setAttribute("cy", (this.by * .5).toFixed(1));
+      });
+    }
+    /** Efek berkelanjutan sesuai emosi/keadaan, dan tingkah acak saat menganggur. */
+    behave(dt) {
+      const t = this.t, e = this.emotion;
+      if (this.calmAt && t > this.calmAt && !this.press) { this.calmAt = 0; if (this.emotion === this.calmEmo && this.state !== "speaking") this.setEmotion("neutral"); }
+      if (this.hold > t && this.press && (this.press.pet || this.press.petting)) this.hold = t + .6;
+      if (!REDUCED && t > this.nextFx) {
+        this.nextFx = t + 1;
+        if (this.press && (this.press.pet || this.press.petting)) { this.spawn("heart"); this.nextFx = t + .28; }
+        else if (this.sleeping || e === "sleepy") { this.spawn("zzz"); this.nextFx = t + 1.5; }
+        else if (e === "sad") { this.spawn("tear", { side: -1 }); this.spawn("tear", { side: 1 }); this.nextFx = t + 1.3; }
+        else if (e === "laugh" || t < this.laughUntil) { this.spawn("spark"); this.nextFx = t + .25; }
+        else if (e === "shy") { this.spawn("heart"); this.nextFx = t + .9; }
+        else if (e === "angry") { this.spawn("vein"); this.nextFx = t + 1.5; }
+        else if (e === "happy" && this.state === "speaking") { this.spawn(Math.random() < .5 ? "note" : "spark"); this.nextFx = t + .9; }
+        else if (this.state === "thinking") { this.spawn("question"); this.nextFx = t + 2; }
+      }
+      const calmState = (this.state === "idle" || this.state === "listening") && !this.press && e === "neutral";
+      if (!REDUCED && this.state === "idle" && !this.sleeping && t - this.lastInteract > 55) { this.sleeping = true; this.setEmotion("sleepy"); }
+      if (REDUCED || !calmState || this.sleeping) return;
+      if (t > this.nextIdle) {
+        this.nextIdle = t + 6 + Math.random() * 6;
+        const g = this.gaze, r = Math.random();
+        if (r < .22) { g.tx = (Math.random() < .5 ? -1 : 1) * (.7 + Math.random() * .3); g.ty = (Math.random() - .5) * .6; g.next = 1.6; }
+        else if (r < .4) this.motion("bounce");
+        else if (r < .55) { this.motion("squish"); this.motion("float"); }
+        else if (r < .7) { this.spawn("note"); this.motion("wiggle"); this.setEmotion("happy"); this.calm(1.6, "happy"); }
+        else if (r < .82) { this.motion("tilt"); this.setEmotion("thinking"); this.calm(1.6, "thinking"); }
+        else if (r < .92) { this.setEmotion("smug"); this.calm(1.8, "smug"); }
+        else if (this.state === "idle") this.say(pick(SAY.idle), 2000);
+      }
+    }
+
     frame(now) {
       const dt = clamp((now - this.last) / 1000, 0.001, 0.05);
       this.last = now; this.t += dt;
-      this.update(dt); this.draw();
+      this.update(dt); this.draw(dt); this.updateFx(dt); this.behave(dt);
       this.raf = requestAnimationFrame((n) => this.frame(n));
     }
     update(dt) {
-      const s = this.s, t = this.t;
+      const s = this.s, t = this.t, d = this.dg;
       const spring = (pos, vel, rest, k, c) => { vel += (-k * (pos - rest) - c * vel) * dt; return [pos + vel * dt, vel]; };
       [s.x, s.vx] = spring(s.x, s.vx, 0, 110, 13);
       [s.y, s.vy] = spring(s.y, s.vy, 0, 120, 12);
       [s.sx, s.vsx] = spring(s.sx, s.vsx, 1, 210, 11);
       [s.sy, s.vsy] = spring(s.sy, s.vsy, 1, 210, 11);
       [s.r, s.vr] = spring(s.r, s.vr, 0, 90, 9);
+      // seretan: badan ditarik jari seperti karet, lepas = memantul
+      [d.x, d.vx] = spring(d.x, d.vx, d.on ? d.tx : 0, d.on ? 260 : 120, d.on ? 22 : 7);
+      [d.y, d.vy] = spring(d.y, d.vy, d.on ? d.ty : 0, d.on ? 260 : 120, d.on ? 22 : 7);
       this.off = { x: 0, y: 0, r: 0, sx: 1, sy: 1 };
       this.effects = this.effects.filter((e) => {
         const u = (t - e.t0) / e.dur;
@@ -118,6 +320,17 @@
       const k = 1 - Math.exp(-dt * 10);
       for (const key in this.target) this.p[key] = lerp(this.p[key], this.target[key], k);
       this.mouthLevel = this.level > this.mouthLevel ? lerp(this.mouthLevel, this.level, 1 - Math.exp(-dt * 28)) : lerp(this.mouthLevel, this.level, 1 - Math.exp(-dt * 12));
+      // suara masuk (mikrofon)
+      this.inS = this.input > this.inS ? lerp(this.inS, this.input, 1 - Math.exp(-dt * 22)) : lerp(this.inS, this.input, 1 - Math.exp(-dt * 6));
+      if (this.state === "listening" && this.input > .18 && this.prevInput <= .18) this.ring("#7fd6ff");
+      this.prevInput = this.input;
+      // detak suara balasan: lompatan kecil di setiap suku kata keras
+      if (this.state === "speaking") {
+        if (this.level - this.prevLevel > .2 && t - this.lastBeat > .2) {
+          this.lastBeat = t; s.vy -= 90 + this.level * 200; s.vsy += .6 + this.level; s.vsx -= .3; if (this.level > .55) this.ring(`rgb(${AURA[this.emotion].join(",")})`);
+        }
+      }
+      this.prevLevel = this.level;
       const b = this.blink;
       b.next -= dt;
       if (b.next <= 0 && b.t < 0) { b.t = 0; b.next = 2 + Math.random() * 4.2; if (Math.random() < .18) b.next = .25; }
@@ -131,61 +344,111 @@
       else if (this.state === "listening") { tx = g.tx * .3; ty = g.ty * .3; }
       else if (this.state === "speaking") { tx = g.tx * .5; ty = g.ty * .4; }
       else if (this.pointer) { tx = this.pointer.x; ty = this.pointer.y * .8; }
+      if (this.press) { const pr = this.press; tx = clamp((pr.lx - pr.x0) / 90, -1, 1) * .5; ty = clamp((pr.ly - pr.y0) / 90, -1, 1) * .5; }
       if (this.emotion === "shy") { tx = -.7; ty = .5; } else if (this.emotion === "sad") ty = .6; else if (this.emotion === "smug") tx = .6;
       g.x = lerp(g.x, tx, 1 - Math.exp(-dt * 9)); g.y = lerp(g.y, ty, 1 - Math.exp(-dt * 9));
+      // condong ke arah kursor / kemiringan HP
+      const lt = this.pointer && this.state === "idle" ? this.pointer.x : this.devTilt * .6;
+      this.lean = lerp(this.lean, lt, 1 - Math.exp(-dt * 4));
     }
-    draw() {
-      const s = this.s, o = this.off, p = this.p, t = this.t, E = this.el;
+    draw(dt) {
+      const s = this.s, o = this.off, p = this.p, t = this.t, E = this.el, d = this.dg;
       const talk = this.state === "speaking" ? this.mouthLevel : 0;
       const breathe = Math.sin(t * 2.1) * 0.012;
       const idleY = Math.sin(t * 1.3) * 4;
       const laughing = t < this.laughUntil;
       const lbounce = laughing ? Math.abs(Math.sin(t * 13)) * -14 : 0;
-      const X = s.x + o.x;
-      const Y = s.y + o.y + idleY - talk * 9 + lbounce + (this.state === "listening" ? -6 : 0);
-      const R = s.r + o.r + (this.state === "speaking" ? Math.sin(t * 3.1) * 1.6 : 0) + (this.state === "thinking" ? Math.sin(t * 1.4) * 3 : 0);
-      const SX = s.sx * o.sx * (1 + breathe) * (1 + talk * .02), SY = s.sy * o.sy * (1 - breathe) * (1 + talk * .035);
+      const X = s.x + o.x + d.x + this.lean * 12 + (this.state === "speaking" ? Math.sin(t * 5.2) * talk * 5 : 0);
+      const Y = s.y + o.y + d.y + idleY - talk * 9 + lbounce + (this.state === "listening" ? -6 - this.inS * 10 : 0);
+      const R = s.r + o.r + d.x * .1 + this.lean * 4 + (this.state === "speaking" ? Math.sin(t * 3.1) * 1.6 + Math.sin(t * 7) * talk * 2 : 0) + (this.state === "thinking" ? Math.sin(t * 1.4) * 3 : 0);
+      const stX = Math.abs(d.x) * .0016, stY = Math.abs(d.y) * .0016;
+      const SX = s.sx * o.sx * (1 + breathe) * (1 + talk * .02) * (1 + stX - stY * .6), SY = s.sy * o.sy * (1 - breathe) * (1 + talk * .035) * (1 + stY - stX * .6);
+      this.bx = X; this.by = Y;
       E.body.setAttribute("transform", `translate(${X.toFixed(2)} ${Y.toFixed(2)}) translate(0 140) scale(${SX.toFixed(4)} ${SY.toFixed(4)}) translate(0 -140) rotate(${R.toFixed(2)})`);
       const lift = clamp(-(Y) / 160, -0.2, 1);
       E.shadow.setAttribute("rx", (108 * (1 - lift * .35)).toFixed(1));
       E.shadow.setAttribute("opacity", (.38 * (1 - lift * .5)).toFixed(3));
       E.shadow.setAttribute("cx", (X * .6).toFixed(1));
-      // cuping bodi (seperti sayap kecil) melambai saat bicara, tertawa, atau senang
+      // aura: warna ikut emosi, denyut ikut suara (masuk saat mendengar, keluar saat bicara)
+      const pulse = this.state === "speaking" ? talk : this.state === "listening" ? this.inS : 0;
+      const col = AURA[this.emotion] || AURA.neutral;
+      this.auraStops.forEach((st) => st.setAttribute("stop-color", `rgb(${col[0]},${col[1]},${col[2]})`));
+      this.auraStops[1]?.setAttribute("stop-opacity", (.12 + pulse * .45 - (this.sleeping ? .06 : 0)).toFixed(3));
+      E.aura.setAttribute("rx", (206 + pulse * 26).toFixed(1)); E.aura.setAttribute("ry", (196 + pulse * 24).toFixed(1));
+      E.aura.setAttribute("cx", (X * .5).toFixed(1)); E.aura.setAttribute("cy", (Y * .4).toFixed(1));
+      // cuping bodi melambai saat bicara/tertawa/senang, dan menegak saat mendengar suara masuk
+      const surprised = t < this.surprise ? 1 : 0;
       const flap = (talk * 22 + (laughing ? 16 : 0) + p.happy * 5) * Math.sin(t * (laughing ? 20 : 11));
-      E.lobeL.setAttribute("transform", `rotate(${(22 + flap).toFixed(2)} -100 40)`);
-      E.lobeR.setAttribute("transform", `rotate(${(-18 - flap * .7).toFixed(2)} 112 30)`);
+      const perk = this.state === "listening" ? this.inS * 20 + 5 : 0;
+      E.lobeL.setAttribute("transform", `rotate(${(22 + flap + perk + surprised * 12).toFixed(2)} -100 40)`);
+      E.lobeR.setAttribute("transform", `rotate(${(-18 - flap * .7 - perk * .8 - surprised * 10).toFixed(2)} 112 30)`);
+      // jambul: pegas yang tertinggal saat badan bergerak
+      const vxBody = (X - this.prevX) / Math.max(dt, .001); this.prevX = X;
+      const ah = this.ah;
+      const aTarget = clamp(-vxBody * .02, -55, 55) + Math.sin(t * 1.7) * 4 + (this.state === "speaking" ? Math.sin(t * 9) * 5 * talk : 0) + (this.sleeping ? 18 : 0) + (p.happy > .5 ? Math.sin(t * 8) * 6 : 0) - this.s.vy * .01;
+      ah.v += (-90 * (ah.a - aTarget) - 7 * ah.v) * dt; ah.a += ah.v * dt;
+      E.ahoge.setAttribute("transform", `rotate(${ah.a.toFixed(2)} 8 -118) scale(1 ${(1 + clamp(-s.vy * .0004, -.2, .25)).toFixed(3)})`);
 
       // wajah sedikit condong ke kanan atas, ikut arah pandang
       E.face.setAttribute("transform", `translate(${(10 + this.gaze.x * 11).toFixed(2)} ${(-16 + this.gaze.y * 9).toFixed(2)})`);
       const happy = p.happy > .5;
       const blinkK = 1 - this.blinkAmt * .93;
+      const widen = 1 + this.inS * .12 + surprised * .2;
       this.eyes.forEach((eye, i) => {
         const left = i === 0;
         const rot = -7 + (left ? -p.tilt : p.tilt);
-        eye.g.setAttribute("transform", `translate(${left ? -46 : 46} ${(-6 + p.eyeY).toFixed(1)}) rotate(${rot.toFixed(1)}) scale(${p.eyeW.toFixed(3)} ${(p.eyeH * blinkK).toFixed(3)})`);
+        eye.g.setAttribute("transform", `translate(${left ? -46 : 46} ${(-6 + p.eyeY).toFixed(1)}) rotate(${rot.toFixed(1)}) scale(${p.eyeW.toFixed(3)} ${(p.eyeH * blinkK * widen).toFixed(3)})`);
         eye.pill.style.display = happy ? "none" : "";
+        eye.glint.style.display = happy ? "none" : "";
+        eye.glint.setAttribute("transform", `translate(${(this.gaze.x * 4).toFixed(2)} ${(this.gaze.y * 5).toFixed(2)})`);
         eye.arc.setAttribute("opacity", happy ? "1" : "0");
       });
-      E.blushL.setAttribute("opacity", p.blush.toFixed(3)); E.blushR.setAttribute("opacity", p.blush.toFixed(3));
+      const bl = clamp(p.blush + (this.press?.pet || this.press?.petting ? .5 : 0), 0, 1);
+      E.blushL.setAttribute("opacity", bl.toFixed(3)); E.blushR.setAttribute("opacity", bl.toFixed(3));
 
       // mulut
       let open = p.open, w = p.mw, smile = p.smile, vis = p.mouthA;
       if (laughing) open = .45 + .45 * Math.abs(Math.sin(t * 13));
       if (this.state === "speaking") { open = clamp(open * .3 + talk * 1.15, 0, 1); w = lerp(w, 12 + (1 - talk) * 6, .5); smile *= .5; vis = Math.max(vis, clamp(talk * 4, 0, 1)); }
       const base = 52, cornerY = -smile * 6;
-      let d;
+      let dstr;
       if (open < .07) {
-        d = `M${-w} ${(base + cornerY).toFixed(1)}Q0 ${(base + cornerY + smile * 18 + 2).toFixed(1)} ${w} ${(base + cornerY).toFixed(1)}`;
+        dstr = `M${-w} ${(base + cornerY).toFixed(1)}Q0 ${(base + cornerY + smile * 18 + 2).toFixed(1)} ${w} ${(base + cornerY).toFixed(1)}`;
         E.mouth.setAttribute("fill", "none");
       } else {
         const lo = open * 38;
-        d = `M${-w} ${(base + cornerY).toFixed(1)}Q0 ${(base + smile * 6 - 2).toFixed(1)} ${w} ${(base + cornerY).toFixed(1)}Q0 ${(base + lo + smile * 6).toFixed(1)} ${-w} ${(base + cornerY).toFixed(1)}Z`;
+        dstr = `M${-w} ${(base + cornerY).toFixed(1)}Q0 ${(base + smile * 6 - 2).toFixed(1)} ${w} ${(base + cornerY).toFixed(1)}Q0 ${(base + lo + smile * 6).toFixed(1)} ${-w} ${(base + cornerY).toFixed(1)}Z`;
         E.mouth.setAttribute("fill", NAVY);
       }
-      E.mouth.setAttribute("d", d);
+      E.mouth.setAttribute("d", dstr);
       E.mouthG.setAttribute("opacity", vis.toFixed(3));
       E.tongue.setAttribute("cy", (base + open * 30).toFixed(1));
       E.tongue.setAttribute("opacity", open > .35 ? (clamp((open - .35) * 3, 0, 1) * vis).toFixed(3) : "0");
+      this.drawBubble();
+    }
+    drawBubble() {
+      const E = this.el, b = this.bubble, t = this.t;
+      if (!b) { E.bub.setAttribute("opacity", "0"); return; }
+      const age = t - b.t0;
+      if (age > b.dur) { this.bubble = null; E.bub.setAttribute("opacity", "0"); return; }
+      const dots = b.mode === "dots";
+      if (b.shown !== (dots ? "dots" : b.text)) {
+        b.shown = dots ? "dots" : b.text;
+        const w = dots ? 88 : clamp(b.text.length * 11.4 + 40, 70, 360);
+        E.bubRect.setAttribute("x", (-w / 2).toFixed(1)); E.bubRect.setAttribute("width", w.toFixed(1));
+        E.bubText.textContent = dots ? "" : b.text;
+        E.bubDots.style.display = dots ? "" : "none";
+        E.bubTail.setAttribute("transform", `translate(${(-w / 2 + 34).toFixed(1)} 0)`);
+        b.w = w;
+      }
+      const inK = clamp(age / .28, 0, 1), outK = clamp((b.dur - age) / .25, 0, 1);
+      const pop = 1 + Math.sin(inK * Math.PI) * .12 - (1 - inK) * .6;
+      const sc = Math.max(.01, pop * (.85 + .15 * outK));
+      const bw = b.w || 100;
+      const bx = clamp(95 + this.bx * .5 - bw * .16, -222 + bw / 2, 222 - bw / 2), by = -228 + this.by * .5;
+      E.bub.setAttribute("transform", `translate(${bx.toFixed(1)} ${by.toFixed(1)}) scale(${sc.toFixed(3)})`);
+      E.bub.setAttribute("opacity", Math.min(inK * 1.5, outK).toFixed(3));
+      if (dots) this.dots.forEach((c, i) => c.setAttribute("cy", (Math.sin(t * 7 - i * .9) * -5).toFixed(2)));
     }
     destroy() { cancelAnimationFrame(this.raf); }
   }
@@ -360,7 +623,11 @@
   const avatar = new Avatar($("#esd"));
   const hostChat = $("#avatarHostChat"), hostCall = $("#avatarHostCall"), svgEl = $("#esd");
   // level suara pemutar -> mulut
-  (function tick() { avatar.setLevel(Speaker.level()); requestAnimationFrame(tick); })();
+  (function tick() {
+    avatar.setLevel(Speaker.level());
+    avatar.setInput(Mic.active && !Mic.muted && !Speaker.playing ? clamp(Mic.level * 7, 0, 1) : 0); // suara masuk -> telinga/aura avatar
+    requestAnimationFrame(tick);
+  })();
   // mata mengikuti kursor (mode chat)
   window.addEventListener("pointermove", (e) => {
     if (callActive) return;
@@ -384,6 +651,7 @@
         notice = res.voiceError ? `Suara gagal: ${res.voiceError}` : callActive ? "Esdeath tidak mengirim audio. Coba bicara lagi." : "";
       } else {
         applyTurn(res, { speaking: true }); avatar.setState("speaking");
+        if (res.audio.source === "openrouter" && !window.__fallbackVoiceNoted) { window.__fallbackVoiceNoted = true; if (!callActive) addMsg("sys", "Suara Gemini sedang tidak tersedia (kuota habis), jadi memakai suara cadangan seperti di bot."); }
         await Speaker.play(res.audio.wav);
       }
     } catch (e) {
@@ -606,10 +874,11 @@
 
   function beginUtterance() {
     if (Mic.capturing || busy || Speaker.playing || Date.now() < ignoreUntil || Mic.muted) return;
-    Mic.begin(true); setSensor(srOk ? "Sensor kata aktif" : "Sensor suara aktif", true); setCallState("Mendengarkan…");
+    avatar.cue("hear"); Mic.begin(true); setSensor(srOk ? "Sensor kata aktif" : "Sensor suara aktif", true); setCallState("Mendengarkan…");
   }
   async function endUtterance() {
     if (!Mic.capturing) return;
+    avatar.cue("ack");
     const out = Mic.finish(lastWordAt + 900); // hening di ujung dibuang
     lastTranscript = "";
     setSensor(srOk ? "Sensor kata aktif" : "Sensor suara aktif", false);
