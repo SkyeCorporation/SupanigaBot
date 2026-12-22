@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#05070d" />
   <title>Esdeath AI</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="esdeath.css" />
+  <link rel="stylesheet" href="esdeath.css?v=2" />
 </head>
 <body>
   <!-- Ikon SVG (stroke, rounded) -->
@@ -50,27 +50,24 @@
       <section class="stage" id="stage">
         <div class="avatar-host" id="avatarHostChat">
           <svg id="esd" class="esd" viewBox="-220 -230 440 450" role="img" aria-label="Esdeath AI">
+            <defs>
+              <linearGradient id="orbGrad" gradientUnits="userSpaceOnUse" x1="115" y1="-135" x2="-125" y2="135">
+                <stop offset="0" stop-color="#3d5af1"/><stop offset=".5" stop-color="#6b8bf8"/><stop offset="1" stop-color="#b6c7ff"/>
+              </linearGradient>
+              <radialGradient id="orbShine" cx="-.35" cy="-.45" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+            </defs>
             <ellipse id="esdShadow" cx="0" cy="178" rx="108" ry="13" fill="#000" opacity=".38"/>
             <g id="esdBody">
-              <circle id="esdOrb" r="140" fill="#3b82f6"/>
+              <ellipse id="lobeL" cx="-128" cy="62" rx="46" ry="31" fill="url(#orbGrad)"/>
+              <ellipse id="lobeR" cx="134" cy="42" rx="28" ry="24" fill="url(#orbGrad)"/>
+              <ellipse id="esdOrb" rx="139" ry="133" fill="url(#orbGrad)"/>
+              <ellipse rx="139" ry="133" fill="url(#orbShine)"/>
               <g id="esdFace">
-                <g id="eyeL" transform="translate(-52,-16)">
-                  <g class="eyeopen"><ellipse rx="24" ry="30" fill="#fff"/><circle class="pup" r="13" fill="#0b1b4a"/><circle class="glint" cx="4" cy="-5" r="4.2" fill="#fff"/></g>
-                  <ellipse class="lid" rx="27" ry="32" fill="#3b82f6"/>
-                  <path class="closed" d="M-23 4q23 11 46 0" fill="none" stroke="#0b1b4a" stroke-width="8" stroke-linecap="round" opacity="0"/>
-                  <path class="happyarc" d="M-26 8q26-38 52 0" fill="none" stroke="#0b1b4a" stroke-width="9" stroke-linecap="round" opacity="0"/>
-                </g>
-                <g id="eyeR" transform="translate(52,-16)">
-                  <g class="eyeopen"><ellipse rx="24" ry="30" fill="#fff"/><circle class="pup" r="13" fill="#0b1b4a"/><circle class="glint" cx="4" cy="-5" r="4.2" fill="#fff"/></g>
-                  <ellipse class="lid" rx="27" ry="32" fill="#3b82f6"/>
-                  <path class="closed" d="M-23 4q23 11 46 0" fill="none" stroke="#0b1b4a" stroke-width="8" stroke-linecap="round" opacity="0"/>
-                  <path class="happyarc" d="M-26 8q26-38 52 0" fill="none" stroke="#0b1b4a" stroke-width="9" stroke-linecap="round" opacity="0"/>
-                </g>
-                <path id="browL" d="M-24 0H24" stroke="#0b1b4a" stroke-width="9" stroke-linecap="round" fill="none"/>
-                <path id="browR" d="M-24 0H24" stroke="#0b1b4a" stroke-width="9" stroke-linecap="round" fill="none"/>
-                <ellipse id="blushL" cx="-92" cy="30" rx="19" ry="10" fill="#ff8fb1" opacity="0"/>
-                <ellipse id="blushR" cx="92" cy="30" rx="19" ry="10" fill="#ff8fb1" opacity="0"/>
-                <path id="mouth" d="M-20 62Q0 72 20 62" fill="none" stroke="#0b1b4a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+                <g id="eyeL"><rect class="pill" x="-15" y="-31" width="30" height="62" rx="15" fill="#fff"/><path class="arc" d="M-23 12Q0 -28 23 12" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" opacity="0"/></g>
+                <g id="eyeR"><rect class="pill" x="-15" y="-31" width="30" height="62" rx="15" fill="#fff"/><path class="arc" d="M-23 12Q0 -28 23 12" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" opacity="0"/></g>
+                <ellipse id="blushL" cx="-84" cy="34" rx="20" ry="11" fill="#ff9ec0" opacity="0"/>
+                <ellipse id="blushR" cx="84" cy="34" rx="20" ry="11" fill="#ff9ec0" opacity="0"/>
+                <g id="mouthG"><path id="mouth" d="M-14 50Q0 58 14 50" fill="none" stroke="#1b2a86" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><ellipse id="tongue" cx="0" cy="66" rx="10" ry="6" fill="#ff8fb1" opacity="0"/></g>
               </g>
             </g>
           </svg>
@@ -117,6 +114,6 @@
     </div>
   </div>
 
-  <script src="esdeath.js" defer></script>
+  <script src="esdeath.js?v=2" defer></script>
 </body>
 </html>

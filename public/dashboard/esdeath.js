@@ -25,32 +25,27 @@
   }
 
   /* ================= AVATAR ================= */
+  // tilt>0: marah ("\ /"), tilt<0: sedih ("/ \"). eyeH/eyeW: skala mata. mouthA: seberapa terlihat mulut.
   const EMO = {
-    neutral:   { lid: 0,   bLy: 0,   bLr: 0,   bRy: 0,   bRr: 0,   smile: .15, mw: 24, open: 0,   blush: 0,   happy: 0, eye: 1,    pup: 1 },
-    happy:     { lid: 0,   bLy: -8,  bLr: -4,  bRy: -8,  bRr: 4,   smile: .95, mw: 36, open: .12, blush: .45, happy: 1, eye: 1,    pup: 1 },
-    laugh:     { lid: 0,   bLy: -10, bLr: -6,  bRy: -10, bRr: 6,   smile: .7,  mw: 40, open: .8,  blush: .55, happy: 1, eye: 1,    pup: 1 },
-    angry:     { lid: .32, bLy: 6,   bLr: 20,  bRy: 6,   bRr: -20, smile: -.55, mw: 26, open: 0,  blush: 0,   happy: 0, eye: .95,  pup: .8 },
-    shy:       { lid: .14, bLy: -4,  bLr: -9,  bRy: -4,  bRr: 9,   smile: .25, mw: 16, open: 0,   blush: 1,   happy: 0, eye: 1,    pup: 1 },
-    sad:       { lid: .22, bLy: -2,  bLr: -17, bRy: -2,  bRr: 17,  smile: -.8, mw: 22, open: 0,   blush: 0,   happy: 0, eye: 1,    pup: 1.1 },
-    surprised: { lid: 0,   bLy: -20, bLr: 0,   bRy: -20, bRr: 0,   smile: 0,   mw: 13, open: .7,  blush: 0,   happy: 0, eye: 1.16, pup: .7 },
-    smug:      { lid: .45, bLy: 4,   bLr: 10,  bRy: -8,  bRr: 6,   smile: .75, mw: 32, open: 0,   blush: .1,  happy: 0, eye: 1,    pup: 1 },
-    sleepy:    { lid: .7,  bLy: 4,   bLr: -4,  bRy: 4,   bRr: 4,   smile: .05, mw: 18, open: .2,  blush: 0,   happy: 0, eye: .96,  pup: 1 },
-    thinking:  { lid: .08, bLy: 0,   bLr: 0,   bRy: -12, bRr: 6,   smile: -.05, mw: 16, open: 0,  blush: 0,   happy: 0, eye: 1,    pup: 1 },
+    neutral:   { eyeH: 1,   eyeW: 1,    tilt: 0,   eyeY: 0,  smile: .35,  mw: 13, open: 0,   blush: 0,   happy: 0, mouthA: 0 },
+    happy:     { eyeH: 1,   eyeW: 1,    tilt: 0,   eyeY: 0,  smile: 1,    mw: 21, open: .1,  blush: .6,  happy: 1, mouthA: 1 },
+    laugh:     { eyeH: 1,   eyeW: 1,    tilt: 0,   eyeY: 0,  smile: .7,   mw: 26, open: .85, blush: .7,  happy: 1, mouthA: 1 },
+    angry:     { eyeH: .78, eyeW: 1.06, tilt: 24,  eyeY: 2,  smile: -.7,  mw: 17, open: 0,   blush: 0,   happy: 0, mouthA: 1 },
+    shy:       { eyeH: .8,  eyeW: .92,  tilt: -7,  eyeY: 4,  smile: .35,  mw: 11, open: 0,   blush: 1,   happy: 0, mouthA: 1 },
+    sad:       { eyeH: .95, eyeW: .96,  tilt: -22, eyeY: 6,  smile: -.85, mw: 14, open: 0,   blush: 0,   happy: 0, mouthA: 1 },
+    surprised: { eyeH: 1.2, eyeW: 1.12, tilt: 0,   eyeY: -2, smile: 0,    mw: 10, open: .75, blush: 0,   happy: 0, mouthA: 1 },
+    smug:      { eyeH: .5,  eyeW: 1.05, tilt: 9,   eyeY: 6,  smile: .85,  mw: 19, open: 0,   blush: .15, happy: 0, mouthA: 1 },
+    sleepy:    { eyeH: .24, eyeW: 1.04, tilt: -3,  eyeY: 8,  smile: 0,    mw: 11, open: .22, blush: 0,   happy: 0, mouthA: 1 },
+    thinking:  { eyeH: .95, eyeW: .96,  tilt: 6,   eyeY: 0,  smile: -.1,  mw: 9,  open: 0,   blush: 0,   happy: 0, mouthA: .7 },
   };
-  const NAVY = "#0b1b4a";
+  const NAVY = "#1b2a86";
 
   class Avatar {
     constructor(svg) {
       this.svg = svg;
       const q = (s) => svg.querySelector(s);
-      this.el = {
-        body: q("#esdBody"), shadow: q("#esdShadow"), mouth: q("#mouth"), browL: q("#browL"), browR: q("#browR"),
-        blushL: q("#blushL"), blushR: q("#blushR"), eyeL: q("#eyeL"), eyeR: q("#eyeR"),
-      };
-      this.eyes = ["eyeL", "eyeR"].map((k) => {
-        const g = this.el[k];
-        return { g, open: g.querySelector(".eyeopen"), pup: g.querySelector(".pup"), glint: g.querySelector(".glint"), lid: g.querySelector(".lid"), closed: g.querySelector(".closed"), arc: g.querySelector(".happyarc") };
-      });
+      this.el = { body: q("#esdBody"), shadow: q("#esdShadow"), face: q("#esdFace"), mouth: q("#mouth"), tongue: q("#tongue"), mouthG: q("#mouthG"), blushL: q("#blushL"), blushR: q("#blushR"), lobeL: q("#lobeL"), lobeR: q("#lobeR") };
+      this.eyes = ["eyeL", "eyeR"].map((k) => { const g = q(`#${k}`); return { g, pill: g.querySelector(".pill"), arc: g.querySelector(".arc") }; });
       this.s = { x: 0, y: 0, vx: 0, vy: 0, sx: 1, sy: 1, vsx: 0, vsy: 0, r: 0, vr: 0 };
       this.p = { ...EMO.neutral };
       this.target = EMO.neutral;
@@ -105,7 +100,6 @@
       [s.sx, s.vsx] = spring(s.sx, s.vsx, 1, 210, 11);
       [s.sy, s.vsy] = spring(s.sy, s.vsy, 1, 210, 11);
       [s.r, s.vr] = spring(s.r, s.vr, 0, 90, 9);
-      // efek terjadwal
       this.off = { x: 0, y: 0, r: 0, sx: 1, sy: 1 };
       this.effects = this.effects.filter((e) => {
         const u = (t - e.t0) / e.dur;
@@ -114,26 +108,19 @@
         this.off.x += o.x || 0; this.off.y += o.y || 0; this.off.r += o.r || 0; this.off.sx *= o.sx || 1; this.off.sy *= o.sy || 1;
         return true;
       });
-      // ekspresi menuju target
       const k = 1 - Math.exp(-dt * 10);
       for (const key in this.target) this.p[key] = lerp(this.p[key], this.target[key], k);
-      // level suara (lip-sync) dengan attack cepat, release lambat
       this.mouthLevel = this.level > this.mouthLevel ? lerp(this.mouthLevel, this.level, 1 - Math.exp(-dt * 28)) : lerp(this.mouthLevel, this.level, 1 - Math.exp(-dt * 12));
-      // berkedip
       const b = this.blink;
       b.next -= dt;
       if (b.next <= 0 && b.t < 0) { b.t = 0; b.next = 2 + Math.random() * 4.2; if (Math.random() < .18) b.next = .25; }
       if (b.t >= 0) { b.t += dt; if (b.t > .2) b.t = -1; }
       this.blinkAmt = b.t < 0 ? 0 : Math.sin((b.t / .2) * Math.PI);
-      // pandangan
       const g = this.gaze;
       g.next -= dt;
-      if (g.next <= 0) {
-        g.next = 1 + Math.random() * 2.4;
-        g.tx = (Math.random() - .5) * .7; g.ty = (Math.random() - .5) * .4;
-      }
+      if (g.next <= 0) { g.next = 1 + Math.random() * 2.4; g.tx = (Math.random() - .5) * .7; g.ty = (Math.random() - .5) * .4; }
       let tx = g.tx, ty = g.ty;
-      if (this.state === "thinking") { tx = .55; ty = -.7; }
+      if (this.state === "thinking") { tx = .6; ty = -.7; }
       else if (this.state === "listening") { tx = g.tx * .3; ty = g.ty * .3; }
       else if (this.state === "speaking") { tx = g.tx * .5; ty = g.ty * .4; }
       else if (this.pointer) { tx = this.pointer.x; ty = this.pointer.y * .8; }
@@ -147,7 +134,7 @@
       const idleY = Math.sin(t * 1.3) * 4;
       const laughing = t < this.laughUntil;
       const lbounce = laughing ? Math.abs(Math.sin(t * 13)) * -14 : 0;
-      const X = s.x + o.x + (this.state === "listening" ? 0 : 0);
+      const X = s.x + o.x;
       const Y = s.y + o.y + idleY - talk * 9 + lbounce + (this.state === "listening" ? -6 : 0);
       const R = s.r + o.r + (this.state === "speaking" ? Math.sin(t * 3.1) * 1.6 : 0) + (this.state === "thinking" ? Math.sin(t * 1.4) * 3 : 0);
       const SX = s.sx * o.sx * (1 + breathe) * (1 + talk * .02), SY = s.sy * o.sy * (1 - breathe) * (1 + talk * .035);
@@ -156,43 +143,42 @@
       E.shadow.setAttribute("rx", (108 * (1 - lift * .35)).toFixed(1));
       E.shadow.setAttribute("opacity", (.38 * (1 - lift * .5)).toFixed(3));
       E.shadow.setAttribute("cx", (X * .6).toFixed(1));
+      // cuping bodi (seperti sayap kecil) melambai saat bicara, tertawa, atau senang
+      const flap = (talk * 22 + (laughing ? 16 : 0) + p.happy * 5) * Math.sin(t * (laughing ? 20 : 11));
+      E.lobeL.setAttribute("transform", `rotate(${(22 + flap).toFixed(2)} -100 40)`);
+      E.lobeR.setAttribute("transform", `rotate(${(-18 - flap * .7).toFixed(2)} 112 30)`);
 
-      // mata
+      // wajah sedikit condong ke kanan atas, ikut arah pandang
+      E.face.setAttribute("transform", `translate(${(10 + this.gaze.x * 11).toFixed(2)} ${(-16 + this.gaze.y * 9).toFixed(2)})`);
       const happy = p.happy > .5;
-      const close = clamp(p.lid + this.blinkAmt * (1 - p.lid), 0, 1);
+      const blinkK = 1 - this.blinkAmt * .93;
       this.eyes.forEach((eye, i) => {
-        eye.g.setAttribute("transform", `translate(${i ? 52 : -52} -16) scale(${p.eye.toFixed(3)})`);
-        eye.open.style.display = happy ? "none" : "";
-        eye.lid.style.display = happy || close < .015 ? "none" : "";
+        const left = i === 0;
+        const rot = -7 + (left ? -p.tilt : p.tilt);
+        eye.g.setAttribute("transform", `translate(${left ? -46 : 46} ${(-6 + p.eyeY).toFixed(1)}) rotate(${rot.toFixed(1)}) scale(${p.eyeW.toFixed(3)} ${(p.eyeH * blinkK).toFixed(3)})`);
+        eye.pill.style.display = happy ? "none" : "";
         eye.arc.setAttribute("opacity", happy ? "1" : "0");
-        eye.closed.setAttribute("opacity", !happy && close > .88 ? "1" : "0");
-        eye.lid.setAttribute("cy", (-60 + close * 60).toFixed(1));
-        eye.pup.setAttribute("cx", (this.gaze.x * 9).toFixed(2));
-        eye.pup.setAttribute("cy", (this.gaze.y * 8).toFixed(2));
-        eye.pup.setAttribute("r", (13 * p.pup).toFixed(2));
-        eye.glint.setAttribute("cx", (this.gaze.x * 9 + 4).toFixed(2));
-        eye.glint.setAttribute("cy", (this.gaze.y * 8 - 5).toFixed(2));
       });
-      // alis
-      E.browL.setAttribute("transform", `translate(-52 ${-62 + p.bLy}) rotate(${p.bLr})`);
-      E.browR.setAttribute("transform", `translate(52 ${-62 + p.bRy}) rotate(${p.bRr})`);
       E.blushL.setAttribute("opacity", p.blush.toFixed(3)); E.blushR.setAttribute("opacity", p.blush.toFixed(3));
 
       // mulut
-      let open = p.open, w = p.mw, smile = p.smile;
+      let open = p.open, w = p.mw, smile = p.smile, vis = p.mouthA;
       if (laughing) open = .45 + .45 * Math.abs(Math.sin(t * 13));
-      if (this.state === "speaking") { open = clamp(open * .35 + talk * 1.15, 0, 1); w = lerp(w, 22 + (1 - talk) * 8, .5); smile = smile * .6; }
-      const cornerY = -smile * 7;
+      if (this.state === "speaking") { open = clamp(open * .3 + talk * 1.15, 0, 1); w = lerp(w, 12 + (1 - talk) * 6, .5); smile *= .5; vis = Math.max(vis, clamp(talk * 4, 0, 1)); }
+      const base = 52, cornerY = -smile * 6;
       let d;
       if (open < .07) {
-        d = `M${-w} ${(62 + cornerY).toFixed(1)}Q0 ${(62 + cornerY + smile * 22 + 2).toFixed(1)} ${w} ${(62 + cornerY).toFixed(1)}`;
+        d = `M${-w} ${(base + cornerY).toFixed(1)}Q0 ${(base + cornerY + smile * 18 + 2).toFixed(1)} ${w} ${(base + cornerY).toFixed(1)}`;
         E.mouth.setAttribute("fill", "none");
       } else {
-        const lo = open * 44;
-        d = `M${-w} ${(62 + cornerY).toFixed(1)}Q0 ${(62 + smile * 7 - 2).toFixed(1)} ${w} ${(62 + cornerY).toFixed(1)}Q0 ${(62 + lo + smile * 8).toFixed(1)} ${-w} ${(62 + cornerY).toFixed(1)}Z`;
+        const lo = open * 38;
+        d = `M${-w} ${(base + cornerY).toFixed(1)}Q0 ${(base + smile * 6 - 2).toFixed(1)} ${w} ${(base + cornerY).toFixed(1)}Q0 ${(base + lo + smile * 6).toFixed(1)} ${-w} ${(base + cornerY).toFixed(1)}Z`;
         E.mouth.setAttribute("fill", NAVY);
       }
       E.mouth.setAttribute("d", d);
+      E.mouthG.setAttribute("opacity", vis.toFixed(3));
+      E.tongue.setAttribute("cy", (base + open * 30).toFixed(1));
+      E.tongue.setAttribute("opacity", open > .35 ? (clamp((open - .35) * 3, 0, 1) * vis).toFixed(3) : "0");
     }
     destroy() { cancelAnimationFrame(this.raf); }
   }
@@ -233,7 +219,7 @@
     get active() { return !!this.stream; },
     async start() {
       if (this.stream) return;
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error("Browser ini tidak mendukung mikrofon (butuh HTTPS atau localhost).");
+      if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error("no-mediadevices"), { name: "InsecureContext" });
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       const ctx = audioCtx();
       this.rate = ctx.sampleRate;
@@ -314,7 +300,12 @@
 
   const showText = (s) => String(s || "").replace(/<\s*[a-z][a-z ,'-]{1,24}\s*>/gi, "").replace(/[ \t]{2,}/g, " ").trim();
   function addMsg(kind, html, { raw } = {}) {
+    if (kind === "sys") {
+      const last = log.lastElementChild;
+      if (last && last.classList.contains("sys") && last.dataset.src === html) { last.animate([{ transform: "scale(1.03)" }, { transform: "none" }], { duration: 220 }); return last; }
+    }
     const d = document.createElement("div");
+    if (kind === "sys") d.dataset.src = html;
     d.className = `msg ${kind}`;
     d.innerHTML = raw ? html : md(html);
     log.appendChild(d);
@@ -431,7 +422,11 @@
   $("#recCancel").addEventListener("click", () => stopRecording(false));
   $("#recSend").addEventListener("click", () => stopRecording(true));
 
+  function insecureHelp() {
+    return `Mikrofon diblokir browser karena halaman ini dibuka lewat HTTP biasa (${location.origin}). Chrome hanya mengizinkan mikrofon di HTTPS atau localhost.\n\n**Cara cepat (Chrome):** buka \`chrome://flags/#unsafely-treat-insecure-origin-as-secure\`, isi kolomnya dengan \`${location.origin}\`, ubah ke **Enabled**, lalu tekan **Relaunch**.\n\n**Cara permanen:** buka dashboard lewat alamat HTTPS.`;
+  }
   function micError(e) {
+    if (e?.name === "InsecureContext" || !window.isSecureContext) return insecureHelp();
     if (e?.name === "NotAllowedError") return "Izin mikrofon ditolak. Aktifkan izin mikrofon di browser lalu coba lagi.";
     if (e?.name === "NotFoundError") return "Mikrofon tidak ditemukan.";
     return e?.message || "Mikrofon tidak bisa dipakai.";
@@ -601,6 +596,7 @@
       }
       if (!log.children.length) addMsg("her", "*Hmph.* Akhirnya kamu menghubungiku juga, Luxion. Mau ngobrol atau telepon?");
       setStatus("online");
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) addMsg("sys", insecureHelp());
       avatar.setEmotion("smug"); setTimeout(() => avatar.setEmotion("neutral"), 1800); avatar.motion("bounce");
     } catch (e) {
       if (e.status === 401) { $("#lock").hidden = false; setStatus("terkunci", "off"); } else { setStatus("offline", "off"); addMsg("sys", e.message); }

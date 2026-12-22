@@ -52,7 +52,8 @@ body { background: var(--bg); color: var(--text); font-family: var(--ui); -webki
 .msg { max-width: 86%; padding: 10px 14px; border-radius: 18px; font-size: .94rem; line-height: 1.5; word-wrap: break-word; overflow-wrap: anywhere; animation: rise .25s ease; }
 .msg.user { align-self: flex-end; color: #04121a; background: var(--grad); border-bottom-right-radius: 6px; }
 .msg.her { align-self: flex-start; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
-.msg.sys { align-self: center; max-width: 94%; color: #fca5a5; background: rgba(239, 68, 68, .1); border: 1px solid rgba(239, 68, 68, .3); font-size: .84rem; text-align: center; }
+.msg.sys { align-self: center; max-width: 94%; color: #fca5a5; background: rgba(239, 68, 68, .1); border: 1px solid rgba(239, 68, 68, .3); font-size: .84rem; text-align: left; line-height: 1.55; }
+.msg.sys code { word-break: break-all; color: #fde68a; }
 .msg .vtag { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 4px; font-size: .72rem; font-weight: 600; opacity: .75; }
 .msg .vtag .i { width: 14px; height: 14px; }
 .msg em { opacity: .8; } .msg code { padding: 1px 5px; border-radius: 6px; background: rgba(0, 0, 0, .3); font-family: var(--mono); font-size: .85em; }
