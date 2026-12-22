@@ -5,6 +5,7 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
+    "Dashboard: tombol Hubungi Esdeath AI (chat, pesan suara, telepon dengan sensor kata, avatar bulatan biru animasi, suara Gemini tsundere, ingatan teks saja)",
     "setav jadi task (kirim/balas foto); avatar status dari ImgBB",
     "Ras + .rein (race.json); total chat/command di status",
     "Achievement 0001-0005 + notif gambar di grup; .setach <id>",

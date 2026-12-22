@@ -1,0 +1,611 @@
+/* Halaman "Hubungi Esdeath AI": chat, pesan suara, dan telepon. Rekaman tidak disimpan di server. */
+(() => {
+  "use strict";
+  const $ = (s, r = document) => r.querySelector(s);
+  const TOKEN_KEY = "penguin_dashboard_token";
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  /* ================= API ================= */
+  const token = () => { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } };
+  function authHeaders(extra = {}) {
+    const t = token();
+    return { ...(t ? { Authorization: `Bearer ${t}`, "X-Dashboard-Token": t } : {}), ...extra };
+  }
+  async function api(url, { method = "GET", json, body, headers } = {}) {
+    const res = await fetch(url, {
+      method, credentials: "same-origin",
+      headers: authHeaders({ ...(json ? { "Content-Type": "application/json" } : {}), ...headers }),
+      body: json ? JSON.stringify(json) : body,
+    });
+    const type = res.headers.get("content-type") || "";
+    const data = type.includes("application/json") ? await res.json().catch(() => null) : null;
+    if (!res.ok) throw Object.assign(new Error(data?.error || `Server membalas HTTP ${res.status}`), { status: res.status });
+    return data;
+  }
+
+  /* ================= AVATAR ================= */
+  const EMO = {
+    neutral:   { lid: 0,   bLy: 0,   bLr: 0,   bRy: 0,   bRr: 0,   smile: .15, mw: 24, open: 0,   blush: 0,   happy: 0, eye: 1,    pup: 1 },
+    happy:     { lid: 0,   bLy: -8,  bLr: -4,  bRy: -8,  bRr: 4,   smile: .95, mw: 36, open: .12, blush: .45, happy: 1, eye: 1,    pup: 1 },
+    laugh:     { lid: 0,   bLy: -10, bLr: -6,  bRy: -10, bRr: 6,   smile: .7,  mw: 40, open: .8,  blush: .55, happy: 1, eye: 1,    pup: 1 },
+    angry:     { lid: .32, bLy: 6,   bLr: 20,  bRy: 6,   bRr: -20, smile: -.55, mw: 26, open: 0,  blush: 0,   happy: 0, eye: .95,  pup: .8 },
+    shy:       { lid: .14, bLy: -4,  bLr: -9,  bRy: -4,  bRr: 9,   smile: .25, mw: 16, open: 0,   blush: 1,   happy: 0, eye: 1,    pup: 1 },
+    sad:       { lid: .22, bLy: -2,  bLr: -17, bRy: -2,  bRr: 17,  smile: -.8, mw: 22, open: 0,   blush: 0,   happy: 0, eye: 1,    pup: 1.1 },
+    surprised: { lid: 0,   bLy: -20, bLr: 0,   bRy: -20, bRr: 0,   smile: 0,   mw: 13, open: .7,  blush: 0,   happy: 0, eye: 1.16, pup: .7 },
+    smug:      { lid: .45, bLy: 4,   bLr: 10,  bRy: -8,  bRr: 6,   smile: .75, mw: 32, open: 0,   blush: .1,  happy: 0, eye: 1,    pup: 1 },
+    sleepy:    { lid: .7,  bLy: 4,   bLr: -4,  bRy: 4,   bRr: 4,   smile: .05, mw: 18, open: .2,  blush: 0,   happy: 0, eye: .96,  pup: 1 },
+    thinking:  { lid: .08, bLy: 0,   bLr: 0,   bRy: -12, bRr: 6,   smile: -.05, mw: 16, open: 0,  blush: 0,   happy: 0, eye: 1,    pup: 1 },
+  };
+  const NAVY = "#0b1b4a";
+
+  class Avatar {
+    constructor(svg) {
+      this.svg = svg;
+      const q = (s) => svg.querySelector(s);
+      this.el = {
+        body: q("#esdBody"), shadow: q("#esdShadow"), mouth: q("#mouth"), browL: q("#browL"), browR: q("#browR"),
+        blushL: q("#blushL"), blushR: q("#blushR"), eyeL: q("#eyeL"), eyeR: q("#eyeR"),
+      };
+      this.eyes = ["eyeL", "eyeR"].map((k) => {
+        const g = this.el[k];
+        return { g, open: g.querySelector(".eyeopen"), pup: g.querySelector(".pup"), glint: g.querySelector(".glint"), lid: g.querySelector(".lid"), closed: g.querySelector(".closed"), arc: g.querySelector(".happyarc") };
+      });
+      this.s = { x: 0, y: 0, vx: 0, vy: 0, sx: 1, sy: 1, vsx: 0, vsy: 0, r: 0, vr: 0 };
+      this.p = { ...EMO.neutral };
+      this.target = EMO.neutral;
+      this.emotion = "neutral";
+      this.state = "idle";
+      this.effects = [];
+      this.t = 0;
+      this.gaze = { x: 0, y: 0, tx: 0, ty: 0, next: 1 };
+      this.pointer = null;
+      this.level = 0; this.mouthLevel = 0;
+      this.blink = { next: 2.2, t: -1 };
+      this.laughUntil = 0;
+      this.last = performance.now();
+      this.raf = requestAnimationFrame((n) => this.frame(n));
+      svg.addEventListener("pointerdown", () => this.poke());
+    }
+    setEmotion(name) {
+      const key = EMO[name] ? name : "neutral";
+      this.emotion = key; this.target = EMO[key];
+      if (key === "laugh") { this.laughUntil = this.t + 1.9; this.motion("shake"); }
+    }
+    setState(st) { this.state = st; }
+    setLevel(v) { this.level = clamp(v, 0, 1); }
+    lookAt(x, y) { this.pointer = x === null ? null : { x: clamp(x, -1, 1), y: clamp(y, -1, 1) }; }
+    poke() { this.setEmotion("surprised"); this.motion("jump"); clearTimeout(this._pk); this._pk = setTimeout(() => { if (this.emotion === "surprised") this.setEmotion("neutral"); }, 1100); }
+    motion(name) {
+      const s = this.s, add = (dur, f) => this.effects.push({ t0: this.t, dur, f });
+      switch (name) {
+        case "bounce": s.vy -= 520; s.vsy -= 2.4; s.vsx += 1.6; break;
+        case "jump": s.vy -= 900; s.vsy += 3; s.vsx -= 1.6; break;
+        case "squish": s.vsx += 4.6; s.vsy -= 4.6; break;
+        case "shake": add(0.9, (u) => ({ r: Math.sin(u * 46) * 7 * (1 - u), x: Math.sin(u * 46 + 1) * 6 * (1 - u) })); break;
+        case "wiggle": add(1.1, (u) => ({ x: Math.sin(u * 40) * 16 * (1 - u), r: Math.sin(u * 40) * 4 * (1 - u) })); break;
+        case "nod": add(1.0, (u) => ({ y: Math.sin(u * 24) * 15 * (1 - u), sy: 1 - Math.abs(Math.sin(u * 24)) * 0.05 * (1 - u) })); break;
+        case "tilt": add(1.8, (u) => ({ r: Math.sin(u * Math.PI) * 13 })); break;
+        case "spin": add(1.0, (u) => ({ r: (u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2) * 360, y: -Math.sin(u * Math.PI) * 26 })); break;
+        case "float": add(2.4, (u) => ({ y: -Math.sin(u * Math.PI) * 34 + Math.sin(u * 20) * 4 })); break;
+        default: break;
+      }
+    }
+    frame(now) {
+      const dt = clamp((now - this.last) / 1000, 0.001, 0.05);
+      this.last = now; this.t += dt;
+      this.update(dt); this.draw();
+      this.raf = requestAnimationFrame((n) => this.frame(n));
+    }
+    update(dt) {
+      const s = this.s, t = this.t;
+      const spring = (pos, vel, rest, k, c) => { vel += (-k * (pos - rest) - c * vel) * dt; return [pos + vel * dt, vel]; };
+      [s.x, s.vx] = spring(s.x, s.vx, 0, 110, 13);
+      [s.y, s.vy] = spring(s.y, s.vy, 0, 120, 12);
+      [s.sx, s.vsx] = spring(s.sx, s.vsx, 1, 210, 11);
+      [s.sy, s.vsy] = spring(s.sy, s.vsy, 1, 210, 11);
+      [s.r, s.vr] = spring(s.r, s.vr, 0, 90, 9);
+      // efek terjadwal
+      this.off = { x: 0, y: 0, r: 0, sx: 1, sy: 1 };
+      this.effects = this.effects.filter((e) => {
+        const u = (t - e.t0) / e.dur;
+        if (u >= 1) return false;
+        const o = e.f(u);
+        this.off.x += o.x || 0; this.off.y += o.y || 0; this.off.r += o.r || 0; this.off.sx *= o.sx || 1; this.off.sy *= o.sy || 1;
+        return true;
+      });
+      // ekspresi menuju target
+      const k = 1 - Math.exp(-dt * 10);
+      for (const key in this.target) this.p[key] = lerp(this.p[key], this.target[key], k);
+      // level suara (lip-sync) dengan attack cepat, release lambat
+      this.mouthLevel = this.level > this.mouthLevel ? lerp(this.mouthLevel, this.level, 1 - Math.exp(-dt * 28)) : lerp(this.mouthLevel, this.level, 1 - Math.exp(-dt * 12));
+      // berkedip
+      const b = this.blink;
+      b.next -= dt;
+      if (b.next <= 0 && b.t < 0) { b.t = 0; b.next = 2 + Math.random() * 4.2; if (Math.random() < .18) b.next = .25; }
+      if (b.t >= 0) { b.t += dt; if (b.t > .2) b.t = -1; }
+      this.blinkAmt = b.t < 0 ? 0 : Math.sin((b.t / .2) * Math.PI);
+      // pandangan
+      const g = this.gaze;
+      g.next -= dt;
+      if (g.next <= 0) {
+        g.next = 1 + Math.random() * 2.4;
+        g.tx = (Math.random() - .5) * .7; g.ty = (Math.random() - .5) * .4;
+      }
+      let tx = g.tx, ty = g.ty;
+      if (this.state === "thinking") { tx = .55; ty = -.7; }
+      else if (this.state === "listening") { tx = g.tx * .3; ty = g.ty * .3; }
+      else if (this.state === "speaking") { tx = g.tx * .5; ty = g.ty * .4; }
+      else if (this.pointer) { tx = this.pointer.x; ty = this.pointer.y * .8; }
+      if (this.emotion === "shy") { tx = -.7; ty = .5; } else if (this.emotion === "sad") ty = .6; else if (this.emotion === "smug") tx = .6;
+      g.x = lerp(g.x, tx, 1 - Math.exp(-dt * 9)); g.y = lerp(g.y, ty, 1 - Math.exp(-dt * 9));
+    }
+    draw() {
+      const s = this.s, o = this.off, p = this.p, t = this.t, E = this.el;
+      const talk = this.state === "speaking" ? this.mouthLevel : 0;
+      const breathe = Math.sin(t * 2.1) * 0.012;
+      const idleY = Math.sin(t * 1.3) * 4;
+      const laughing = t < this.laughUntil;
+      const lbounce = laughing ? Math.abs(Math.sin(t * 13)) * -14 : 0;
+      const X = s.x + o.x + (this.state === "listening" ? 0 : 0);
+      const Y = s.y + o.y + idleY - talk * 9 + lbounce + (this.state === "listening" ? -6 : 0);
+      const R = s.r + o.r + (this.state === "speaking" ? Math.sin(t * 3.1) * 1.6 : 0) + (this.state === "thinking" ? Math.sin(t * 1.4) * 3 : 0);
+      const SX = s.sx * o.sx * (1 + breathe) * (1 + talk * .02), SY = s.sy * o.sy * (1 - breathe) * (1 + talk * .035);
+      E.body.setAttribute("transform", `translate(${X.toFixed(2)} ${Y.toFixed(2)}) translate(0 140) scale(${SX.toFixed(4)} ${SY.toFixed(4)}) translate(0 -140) rotate(${R.toFixed(2)})`);
+      const lift = clamp(-(Y) / 160, -0.2, 1);
+      E.shadow.setAttribute("rx", (108 * (1 - lift * .35)).toFixed(1));
+      E.shadow.setAttribute("opacity", (.38 * (1 - lift * .5)).toFixed(3));
+      E.shadow.setAttribute("cx", (X * .6).toFixed(1));
+
+      // mata
+      const happy = p.happy > .5;
+      const close = clamp(p.lid + this.blinkAmt * (1 - p.lid), 0, 1);
+      this.eyes.forEach((eye, i) => {
+        eye.g.setAttribute("transform", `translate(${i ? 52 : -52} -16) scale(${p.eye.toFixed(3)})`);
+        eye.open.style.display = happy ? "none" : "";
+        eye.lid.style.display = happy || close < .015 ? "none" : "";
+        eye.arc.setAttribute("opacity", happy ? "1" : "0");
+        eye.closed.setAttribute("opacity", !happy && close > .88 ? "1" : "0");
+        eye.lid.setAttribute("cy", (-60 + close * 60).toFixed(1));
+        eye.pup.setAttribute("cx", (this.gaze.x * 9).toFixed(2));
+        eye.pup.setAttribute("cy", (this.gaze.y * 8).toFixed(2));
+        eye.pup.setAttribute("r", (13 * p.pup).toFixed(2));
+        eye.glint.setAttribute("cx", (this.gaze.x * 9 + 4).toFixed(2));
+        eye.glint.setAttribute("cy", (this.gaze.y * 8 - 5).toFixed(2));
+      });
+      // alis
+      E.browL.setAttribute("transform", `translate(-52 ${-62 + p.bLy}) rotate(${p.bLr})`);
+      E.browR.setAttribute("transform", `translate(52 ${-62 + p.bRy}) rotate(${p.bRr})`);
+      E.blushL.setAttribute("opacity", p.blush.toFixed(3)); E.blushR.setAttribute("opacity", p.blush.toFixed(3));
+
+      // mulut
+      let open = p.open, w = p.mw, smile = p.smile;
+      if (laughing) open = .45 + .45 * Math.abs(Math.sin(t * 13));
+      if (this.state === "speaking") { open = clamp(open * .35 + talk * 1.15, 0, 1); w = lerp(w, 22 + (1 - talk) * 8, .5); smile = smile * .6; }
+      const cornerY = -smile * 7;
+      let d;
+      if (open < .07) {
+        d = `M${-w} ${(62 + cornerY).toFixed(1)}Q0 ${(62 + cornerY + smile * 22 + 2).toFixed(1)} ${w} ${(62 + cornerY).toFixed(1)}`;
+        E.mouth.setAttribute("fill", "none");
+      } else {
+        const lo = open * 44;
+        d = `M${-w} ${(62 + cornerY).toFixed(1)}Q0 ${(62 + smile * 7 - 2).toFixed(1)} ${w} ${(62 + cornerY).toFixed(1)}Q0 ${(62 + lo + smile * 8).toFixed(1)} ${-w} ${(62 + cornerY).toFixed(1)}Z`;
+        E.mouth.setAttribute("fill", NAVY);
+      }
+      E.mouth.setAttribute("d", d);
+    }
+    destroy() { cancelAnimationFrame(this.raf); }
+  }
+
+  /* ================= AUDIO ================= */
+  let actx = null;
+  function audioCtx() {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume().catch(() => {});
+    return actx;
+  }
+
+  function downsample(data, from, to) {
+    if (to >= from) return data;
+    const ratio = from / to, len = Math.floor(data.length / ratio), out = new Float32Array(len);
+    for (let i = 0; i < len; i++) {
+      const a = Math.floor(i * ratio), b = Math.min(data.length, Math.floor((i + 1) * ratio));
+      let sum = 0; for (let j = a; j < b; j++) sum += data[j];
+      out[i] = sum / Math.max(1, b - a);
+    }
+    return out;
+  }
+  function encodeWav(f32, rate) {
+    const buf = new ArrayBuffer(44 + f32.length * 2), v = new DataView(buf);
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, "RIFF"); v.setUint32(4, 36 + f32.length * 2, true); str(8, "WAVE"); str(12, "fmt ");
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+    v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, f32.length * 2, true);
+    for (let i = 0; i < f32.length; i++) { const x = clamp(f32[i], -1, 1); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+    return new Blob([buf], { type: "audio/wav" });
+  }
+
+  /** Mikrofon: buffer cincin (pra-rekam) + penangkapan ucapan. Semua di memori browser. */
+  const Mic = {
+    stream: null, node: null, sink: null, src: null, ring: [], ringN: 0, utter: [], utterN: 0, capturing: false,
+    muted: false, rate: 48000, level: 0, peak: 0, onChunk: null, onMax: null,
+    PRE_ROLL: 1.3, MAX_SEC: 55,
+    get active() { return !!this.stream; },
+    async start() {
+      if (this.stream) return;
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("Browser ini tidak mendukung mikrofon (butuh HTTPS atau localhost).");
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      const ctx = audioCtx();
+      this.rate = ctx.sampleRate;
+      this.src = ctx.createMediaStreamSource(this.stream);
+      this.node = ctx.createScriptProcessor(2048, 1, 1);
+      this.sink = ctx.createGain(); this.sink.gain.value = 0;
+      this.src.connect(this.node); this.node.connect(this.sink); this.sink.connect(ctx.destination);
+      this.node.onaudioprocess = (e) => {
+        if (this.muted) { this.level = 0; return; }
+        const d = new Float32Array(e.inputBuffer.getChannelData(0));
+        let sum = 0; for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
+        const rms = Math.sqrt(sum / d.length);
+        this.level = rms;
+        if (this.capturing) {
+          this.utter.push(d); this.utterN += d.length; this.peak = Math.max(this.peak, rms);
+          if (this.utterN > this.rate * this.MAX_SEC) this.onMax?.();
+        } else {
+          this.ring.push(d); this.ringN += d.length;
+          while (this.ring.length > 1 && this.ringN - this.ring[0].length > this.rate * this.PRE_ROLL) this.ringN -= this.ring.shift().length;
+        }
+        this.onChunk?.(d, rms);
+      };
+    },
+    stop() {
+      this.capturing = false; this.ring = []; this.ringN = 0; this.utter = []; this.utterN = 0;
+      try { this.node?.disconnect(); this.src?.disconnect(); this.sink?.disconnect(); } catch { /* sudah lepas */ }
+      this.stream?.getTracks().forEach((t) => t.stop());
+      this.stream = this.node = this.src = this.sink = null; this.onChunk = null;
+    },
+    begin(withPreRoll = true) {
+      this.utter = withPreRoll ? [...this.ring] : []; this.utterN = withPreRoll ? this.ringN : 0;
+      this.ring = []; this.ringN = 0; this.peak = 0; this.capturing = true;
+    },
+    cancel() { this.capturing = false; this.utter = []; this.utterN = 0; },
+    /** Hentikan penangkapan dan hasilkan {blob, seconds, peak}. */
+    finish() {
+      this.capturing = false;
+      const all = new Float32Array(this.utterN); let o = 0;
+      for (const c of this.utter) { all.set(c, o); o += c.length; }
+      this.utter = []; this.utterN = 0;
+      const seconds = all.length / this.rate;
+      return { blob: encodeWav(downsample(all, this.rate, 16000), Math.min(16000, this.rate)), seconds, peak: this.peak };
+    },
+  };
+
+  /** Pemutar balasan + level suara untuk lip-sync. */
+  const Speaker = {
+    src: null, analyser: null, volume: 1, gain: null, playing: false,
+    async play(b64) {
+      const ctx = audioCtx();
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const buffer = await ctx.decodeAudioData(bytes.buffer);
+      this.stop();
+      const src = ctx.createBufferSource(); src.buffer = buffer;
+      const an = ctx.createAnalyser(); an.fftSize = 1024;
+      const gain = ctx.createGain(); gain.gain.value = this.volume;
+      src.connect(an); an.connect(gain); gain.connect(ctx.destination);
+      this.src = src; this.analyser = an; this.gain = gain; this.playing = true;
+      return new Promise((resolve) => { src.onended = () => { this.playing = false; resolve(); }; src.start(); });
+    },
+    stop() { try { this.src?.stop(); } catch { /* belum mulai */ } this.playing = false; },
+    setVolume(v) { this.volume = v; if (this.gain) this.gain.gain.value = v; },
+    level() {
+      if (!this.analyser || !this.playing) return 0;
+      const buf = new Uint8Array(this.analyser.fftSize);
+      this.analyser.getByteTimeDomainData(buf);
+      let sum = 0; for (let i = 0; i < buf.length; i++) { const x = (buf[i] - 128) / 128; sum += x * x; }
+      return clamp(Math.sqrt(sum / buf.length) * 3.4, 0, 1);
+    },
+  };
+
+  /* ================= UI ================= */
+  const log = $("#log"), input = $("#input"), statusText = $("#statusText"), statusDot = $("#status .dot");
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const md = (s) => esc(s).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/\*([^*\n]+)\*/g, "<em>$1</em>").replace(/\n/g, "<br>");
+  const MIC_TAG = '<span class="vtag"><svg class="i"><use href="#i-mic"/></svg>Pesan suara</span><br>';
+  const HIDDEN_PREFIX = "(Luxion baru saja menelepon";
+
+  const showText = (s) => String(s || "").replace(/<\s*[a-z][a-z ,'-]{1,24}\s*>/gi, "").replace(/[ \t]{2,}/g, " ").trim();
+  function addMsg(kind, html, { raw } = {}) {
+    const d = document.createElement("div");
+    d.className = `msg ${kind}`;
+    d.innerHTML = raw ? html : md(html);
+    log.appendChild(d);
+    log.scrollTop = log.scrollHeight;
+    return d;
+  }
+  function typingBubble() {
+    const d = document.createElement("div");
+    d.className = "msg her"; d.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
+    log.appendChild(d); log.scrollTop = log.scrollHeight;
+    return d;
+  }
+  function setStatus(text, mode = "ok") {
+    statusText.textContent = text; statusDot.className = `dot${mode === "busy" ? " busy" : mode === "off" ? " off" : ""}`;
+  }
+
+  const avatar = new Avatar($("#esd"));
+  const hostChat = $("#avatarHostChat"), hostCall = $("#avatarHostCall"), svgEl = $("#esd");
+  // level suara pemutar -> mulut
+  (function tick() { avatar.setLevel(Speaker.level()); requestAnimationFrame(tick); })();
+  // mata mengikuti kursor (mode chat)
+  window.addEventListener("pointermove", (e) => {
+    if (callActive) return;
+    const r = svgEl.getBoundingClientRect();
+    avatar.lookAt((e.clientX - (r.left + r.width / 2)) / Math.max(200, window.innerWidth / 2), (e.clientY - (r.top + r.height / 2)) / Math.max(200, window.innerHeight / 2));
+  }, { passive: true });
+  window.addEventListener("pointerleave", () => avatar.lookAt(null));
+
+  let resetTimer = null;
+  function applyTurn(res, { speaking }) {
+    avatar.setEmotion(res.emotion || "neutral");
+    if (res.motion && res.motion !== "none") avatar.motion(res.motion);
+    clearTimeout(resetTimer);
+    if (!speaking) resetTimer = setTimeout(() => avatar.setEmotion("neutral"), 3500);
+  }
+  async function speak(res, { onEnd } = {}) {
+    if (!res.audio?.wav) { applyTurn(res, { speaking: false }); return; }
+    applyTurn(res, { speaking: true });
+    avatar.setState("speaking");
+    try { await Speaker.play(res.audio.wav); } catch (e) { console.warn("Gagal memutar suara", e); }
+    avatar.setState(callActive ? "listening" : "idle");
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => avatar.setEmotion("neutral"), 2200);
+    onEnd?.();
+  }
+
+  /* ---------- chat ---------- */
+  let speakerOn = true, busy = false;
+  const btnSpeaker = $("#btnSpeaker");
+  btnSpeaker.addEventListener("click", () => {
+    speakerOn = !speakerOn;
+    btnSpeaker.setAttribute("aria-pressed", String(speakerOn));
+    btnSpeaker.innerHTML = `<svg class="i"><use href="#i-vol${speakerOn ? "" : "-off"}"/></svg>`;
+    if (!speakerOn) Speaker.stop();
+  });
+
+  async function sendText(text) {
+    if (busy || !text.trim()) return;
+    busy = true; setStatus("berpikir…", "busy"); avatar.setState("thinking"); avatar.setEmotion("thinking");
+    addMsg("user", text);
+    const bubble = typingBubble();
+    try {
+      const res = await api("/api/esdeath/chat", { method: "POST", json: { text, mode: "chat", voice: speakerOn } });
+      bubble.remove();
+      addMsg("her", showText(res.text));
+      $("#caption").textContent = showText(res.text).replace(/\*/g, "").slice(0, 160);
+      if (res.voiceError) addMsg("sys", `Suara gagal: ${res.voiceError}`);
+      avatar.setState("idle");
+      setStatus("online");
+      await speak(res);
+    } catch (e) {
+      bubble.remove(); handleError(e); avatar.setState("idle"); avatar.setEmotion("sad");
+    } finally { busy = false; setStatus("online"); }
+  }
+  function handleError(e) {
+    if (e.status === 401) { $("#lock").hidden = false; return; }
+    addMsg("sys", e.message || "Terjadi kesalahan.");
+  }
+
+  const composer = $("#composer");
+  composer.addEventListener("submit", (e) => { e.preventDefault(); const v = input.value; input.value = ""; autoGrow(); sendText(v); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); composer.requestSubmit(); } });
+  const autoGrow = () => { input.style.height = "auto"; input.style.height = `${Math.min(120, input.scrollHeight)}px`; };
+  input.addEventListener("input", autoGrow);
+
+  /* ---------- pesan suara (chat) ---------- */
+  const rec = { on: false, t0: 0, timer: null };
+  const recbar = $("#recbar"), recTime = $("#recTime"), recMeter = $("#recMeter");
+  async function startRecording() {
+    if (rec.on || busy) return;
+    try { await Mic.start(); } catch (e) { addMsg("sys", micError(e)); return; }
+    Mic.begin(false); rec.on = true; rec.t0 = Date.now();
+    recbar.hidden = false; composer.hidden = true; avatar.setState("listening");
+    rec.timer = setInterval(() => {
+      const s = Math.floor((Date.now() - rec.t0) / 1000);
+      recTime.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      recMeter.style.width = `${clamp(Mic.level * 600, 2, 100)}%`;
+    }, 100);
+    Mic.onMax = () => stopRecording(true);
+  }
+  function endRecordingUi() {
+    clearInterval(rec.timer); rec.on = false; recbar.hidden = true; composer.hidden = false; recMeter.style.width = "0";
+    Mic.onMax = null; Mic.stop(); avatar.setState("idle");
+  }
+  async function stopRecording(send) {
+    if (!rec.on) return;
+    const out = Mic.finish();
+    endRecordingUi();
+    if (!send) return;
+    if (out.seconds < .5 || out.peak < .004) { addMsg("sys", "Rekaman terlalu pendek atau kosong."); return; }
+    await sendVoice(out.blob, { mode: "chat", voice: speakerOn });
+  }
+  $("#btnMic").addEventListener("click", startRecording);
+  $("#recCancel").addEventListener("click", () => stopRecording(false));
+  $("#recSend").addEventListener("click", () => stopRecording(true));
+
+  function micError(e) {
+    if (e?.name === "NotAllowedError") return "Izin mikrofon ditolak. Aktifkan izin mikrofon di browser lalu coba lagi.";
+    if (e?.name === "NotFoundError") return "Mikrofon tidak ditemukan.";
+    return e?.message || "Mikrofon tidak bisa dipakai.";
+  }
+
+  /** Kirim rekaman sebagai LAMPIRAN audio ke Gemini (bukan teks hasil speech-to-text). */
+  async function sendVoice(blob, { mode, voice }) {
+    busy = true; setStatus("berpikir…", "busy"); avatar.setState("thinking"); avatar.setEmotion("thinking");
+    const mine = mode === "chat" ? addMsg("user", `${MIC_TAG}<i>mendengarkan…</i>`, { raw: true }) : null;
+    const bubble = mode === "chat" ? typingBubble() : null;
+    if (mode === "call") { setCallState("Berpikir…", "busy"); }
+    try {
+      const res = await api(`/api/esdeath/voice?mode=${mode}&voice=${voice ? 1 : 0}`, { method: "POST", body: blob, headers: { "Content-Type": "audio/wav" } });
+      if (mine) mine.innerHTML = `${MIC_TAG}${md(res.heard || "(suara)")}`;
+      bubble?.remove();
+      if (mode === "chat") addMsg("her", showText(res.text));
+      if (mode === "call") { $("#subYou").textContent = res.heard ? `Kamu: ${res.heard}` : ""; $("#subHer").textContent = showText(res.text).replace(/\*[^*]*\*/g, "").trim(); }
+      if (res.voiceError) { mode === "chat" ? addMsg("sys", `Suara gagal: ${res.voiceError}`) : $("#sensorText").textContent = `Suara gagal: ${res.voiceError}`; }
+      return res;
+    } catch (e) {
+      bubble?.remove(); mine?.remove();
+      if (mode === "chat") handleError(e); else { $("#subHer").textContent = e.message || "Terjadi kesalahan."; }
+      avatar.setEmotion("sad");
+      return null;
+    } finally { busy = false; setStatus("online"); }
+  }
+
+  /* ---------- telepon ---------- */
+  let callActive = false, callTimerId = null, callT0 = 0, sensorTimer = null, recognizer = null, srOk = false;
+  let lastWordAt = 0, ignoreUntil = 0, outputMuted = false, srFails = 0;
+  const callEl = $("#call");
+  function setCallState(text, mode = "ok") {
+    $("#callStateText").textContent = text; $("#callState .dot").className = `dot${mode === "busy" ? " busy" : mode === "off" ? " off" : ""}`;
+  }
+  function setSensor(text, hot) { $("#sensorText").textContent = text; $("#sensor").classList.toggle("hot", !!hot); }
+
+  async function startCall() {
+    if (callActive) return;
+    try { audioCtx(); await Mic.start(); } catch (e) { addMsg("sys", micError(e)); return; }
+    callActive = true; busy = false;
+    hostCall.appendChild(svgEl); callEl.hidden = false;
+    $("#subYou").textContent = ""; $("#subHer").textContent = "";
+    setCallState("Menghubungkan…", "busy"); avatar.setState("thinking"); avatar.lookAt(null);
+    callT0 = Date.now();
+    callTimerId = setInterval(() => { const s = Math.floor((Date.now() - callT0) / 1000); $("#callTimer").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }, 500);
+    Mic.muted = false; $("#cMute").setAttribute("aria-pressed", "false");
+    startSensor();
+    // Esdeath menyapa lebih dulu.
+    busy = true;
+    try {
+      const res = await api("/api/esdeath/chat", { method: "POST", json: { text: `${HIDDEN_PREFIX}. Sapa dia singkat dan tsundere.)`, mode: "call", voice: true } });
+      if (!callActive) return;
+      $("#subHer").textContent = showText(res.text).replace(/\*[^*]*\*/g, "").trim();
+      setCallState("Berbicara…", "busy");
+      await speak(res, { onEnd: () => armListening() });
+      if (!res.audio) armListening();
+    } catch (e) {
+      $("#subHer").textContent = e.message || "Gagal menghubungi Esdeath.";
+      armListening();
+    } finally { busy = false; }
+  }
+  function armListening() {
+    if (!callActive) return;
+    ignoreUntil = Date.now() + 600;
+    avatar.setState("listening"); setCallState("Mendengarkan…"); setSensor(srOk ? "Sensor kata aktif" : "Sensor suara aktif", false);
+  }
+
+  function beginUtterance() {
+    if (Mic.capturing || busy || Speaker.playing || Date.now() < ignoreUntil || Mic.muted) return;
+    Mic.begin(true); setSensor("Merekam suaramu…", true); setCallState("Mendengarkan…");
+  }
+  async function endUtterance() {
+    if (!Mic.capturing) return;
+    const out = Mic.finish();
+    setSensor(srOk ? "Sensor kata aktif" : "Sensor suara aktif", false);
+    if (out.seconds < .6 || out.peak < .006) return; // pemicu palsu
+    setCallState("Berpikir…", "busy");
+    const res = await sendVoice(out.blob, { mode: "call", voice: true });
+    if (!callActive) return;
+    if (!res) { armListening(); return; }
+    setCallState("Berbicara…", "busy");
+    busy = true;
+    await speak(res, { onEnd: () => {} });
+    busy = false;
+    armListening();
+  }
+
+  function startSensor() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    srOk = false; srFails = 0;
+    // ?sensor=energy memaksa sensor suara (tanpa speech recognition browser).
+    if (SR && new URLSearchParams(location.search).get("sensor") !== "energy") {
+      try {
+        recognizer = new SR();
+        recognizer.continuous = true; recognizer.interimResults = true; recognizer.lang = "id-ID";
+        recognizer.onresult = (e) => {
+          // Hanya sensor: teks hasil pengenalan TIDAK dikirim, hanya menandakan ada orang berbicara.
+          let heard = false;
+          for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i][0]?.transcript?.trim()) heard = true;
+          if (!heard) return;
+          srFails = 0;
+          lastWordAt = Date.now();
+          beginUtterance();
+        };
+        recognizer.onerror = (e) => {
+          const fatal = e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "language-not-supported";
+          if (e.error !== "no-speech" && e.error !== "aborted") srFails += 1;
+          if (fatal || srFails >= 3) { srOk = false; recognizer = null; setSensor("Sensor kata tidak tersedia, memakai sensor suara", false); }
+        };
+        recognizer.onend = () => { setTimeout(() => { if (callActive && recognizer) { try { recognizer.start(); } catch { /* sudah berjalan */ } } }, 400); };
+        recognizer.start(); srOk = true;
+      } catch { recognizer = null; srOk = false; }
+    }
+    // Pemicu cadangan: sensor energi suara bila speech recognition tidak ada.
+    let loud = 0;
+    Mic.onChunk = (_d, rms) => {
+      if (srOk) { if (Mic.capturing && rms > .02) lastWordAt = Math.max(lastWordAt, Date.now() - 500); return; }
+      if (rms > .035) { loud += 1; lastWordAt = Date.now(); if (loud >= 3) beginUtterance(); } else loud = 0;
+    };
+    Mic.onMax = () => endUtterance();
+    sensorTimer = setInterval(() => { if (Mic.capturing && Date.now() - lastWordAt > 1400) endUtterance(); }, 150);
+    setSensor(srOk ? "Sensor kata aktif" : "Sensor suara aktif", false);
+  }
+
+  function hangUp() {
+    if (!callActive) return;
+    callActive = false; busy = false;
+    clearInterval(callTimerId); clearInterval(sensorTimer);
+    try { const r = recognizer; recognizer = null; r?.stop(); } catch { /* sudah berhenti */ }
+    Speaker.stop(); Mic.onMax = null; Mic.stop(); Mic.muted = false;
+    callEl.hidden = true; hostChat.appendChild(svgEl);
+    avatar.setState("idle"); avatar.setEmotion("neutral");
+    setStatus("online");
+  }
+  $("#btnCall").addEventListener("click", startCall);
+  $("#cHang").addEventListener("click", hangUp);
+  $("#cMute").addEventListener("click", (e) => {
+    Mic.muted = !Mic.muted; const b = e.currentTarget;
+    b.setAttribute("aria-pressed", String(Mic.muted));
+    b.innerHTML = `<svg class="i"><use href="#i-mic${Mic.muted ? "-off" : ""}"/></svg><span>${Mic.muted ? "Dibisukan" : "Mikrofon"}</span>`;
+    if (Mic.muted) { Mic.cancel(); setSensor("Mikrofon dibisukan", false); } else setSensor(srOk ? "Sensor kata aktif" : "Sensor suara aktif", false);
+  });
+  $("#cSpk").addEventListener("click", (e) => {
+    outputMuted = !outputMuted; Speaker.setVolume(outputMuted ? 0 : 1);
+    const b = e.currentTarget; b.setAttribute("aria-pressed", String(outputMuted));
+    b.innerHTML = `<svg class="i"><use href="#i-vol${outputMuted ? "-off" : ""}"/></svg><span>${outputMuted ? "Senyap" : "Suara"}</span>`;
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && callActive) hangUp(); });
+  window.addEventListener("pagehide", () => { hangUp(); Mic.stop(); });
+
+  /* ---------- ingatan ---------- */
+  $("#btnClear").addEventListener("click", async () => {
+    if (!confirm("Hapus ingatan percakapan Esdeath? Dia akan lupa semua obrolan sebelumnya.")) return;
+    try { await api("/api/esdeath/clear", { method: "POST" }); log.innerHTML = ""; addMsg("her", "*Hmph.* Ingatanku sudah kosong. Mulai dari awal, ya, Luxion."); avatar.setEmotion("shy"); } catch (e) { handleError(e); }
+  });
+
+  /* ---------- mulai ---------- */
+  (async function init() {
+    try {
+      const s = await api("/api/session");
+      if (!s.authenticated) { $("#lock").hidden = false; setStatus("terkunci", "off"); return; }
+      const h = await api("/api/esdeath/history");
+      for (const m of h.messages || []) {
+        if (m.role === "user" && m.text.startsWith(HIDDEN_PREFIX)) continue;
+        if (m.role === "user") addMsg("user", m.voice ? `${MIC_TAG}${md(m.text)}` : m.text, { raw: !!m.voice });
+        else addMsg("her", showText(m.text));
+      }
+      if (!log.children.length) addMsg("her", "*Hmph.* Akhirnya kamu menghubungiku juga, Luxion. Mau ngobrol atau telepon?");
+      setStatus("online");
+      avatar.setEmotion("smug"); setTimeout(() => avatar.setEmotion("neutral"), 1800); avatar.motion("bounce");
+    } catch (e) {
+      if (e.status === 401) { $("#lock").hidden = false; setStatus("terkunci", "off"); } else { setStatus("offline", "off"); addMsg("sys", e.message); }
+    }
+  })();
+
+  window.__esdeath = { avatar, Mic, Speaker, encodeWav, downsample };
+})();

@@ -15,6 +15,7 @@ import { publicCommands, loadCommands } from "./commands.js";
 import { usersData, groupsData } from "./database.js";
 import { sqliteEngine } from "./sqlite.js";
 import { logoutBot, recoverSession, sessionBackupInfo } from "./bot.js";
+import { esdeathWeb } from "./esdeathWeb.js";
 import { runShell, shellEnabled } from "./shell.js";
 import { updateStatus, pullUpdate, validBranch, RESTART_EXIT_CODE } from "./updater.js";
 import {
@@ -303,6 +304,26 @@ export function startWeb() {
     res.json({ ok: true, ...result });
   });
   app.get("/api/wa/backup", requireAuth, noStore, (_req, res) => res.json({ ok: true, backup: sessionBackupInfo() }));
+  // ---- Esdeath AI (chat dan telepon dari dashboard). Rekaman suara hanya diproses di memori. ----
+  const esdeathError = (res, error) => res.status(error?.status || 500).json({ error: String(error?.message || error).slice(0, 300) });
+  app.get("/api/esdeath/history", requireAuth, noStore, (_req, res) => res.json({ ok: true, messages: esdeathWeb.history(40) }));
+  app.post("/api/esdeath/chat", requireAuth, requireSameOrigin, async (req, res) => {
+    try {
+      const out = await esdeathWeb.turn({ text: req.body?.text, mode: req.body?.mode, wantVoice: !!req.body?.voice });
+      res.json({ ok: true, ...out });
+    } catch (error) { esdeathError(res, error); }
+  });
+  app.post("/api/esdeath/voice", requireAuth, requireSameOrigin, express.raw({ type: ["audio/*", "application/octet-stream"], limit: "12mb" }), async (req, res) => {
+    try {
+      const mime = String(req.get("content-type") || "").split(";")[0];
+      const out = await esdeathWeb.turn({
+        audio: { buffer: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), mime: mime === "application/octet-stream" ? "audio/wav" : mime },
+        mode: req.query?.mode, wantVoice: req.query?.voice !== "0",
+      });
+      res.json({ ok: true, ...out });
+    } catch (error) { esdeathError(res, error); }
+  });
+  app.post("/api/esdeath/clear", requireAuth, requireSameOrigin, (_req, res) => { esdeathWeb.clear(); res.json({ ok: true }); });
   app.post("/api/cmds/reload", requireAuth, (_req, res) => {
     const total = loadCommands();
     res.json({ ok: true, total, commands: publicCommands() });

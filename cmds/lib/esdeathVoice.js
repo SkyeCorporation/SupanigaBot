@@ -48,8 +48,8 @@ function cleanForSpeech(text, { keepTags = false } = {}) {
     .slice(0, 2000);
 }
 
-/** Gemini TTS -> OGG/Opus. keys: daftar API key Gemini (bergiliran bila error). */
-async function geminiSpeechOgg(text, { keys, voice = DEFAULT_GEMINI_VOICE, style = "", keepTags = false, fetchImpl = fetch, ffmpegLib } = {}) {
+/** Gemini TTS -> PCM 16-bit mono mentah. keys: daftar API key Gemini (bergiliran bila error). */
+async function geminiSpeechPcm(text, { keys, voice = DEFAULT_GEMINI_VOICE, style = "", keepTags = false, fetchImpl = fetch } = {}) {
   let input = cleanForSpeech(text, { keepTags });
   const dir0 = String(style || "").replace(/[\r\n]+/g, " ").trim().slice(0, 120);
   if (input && dir0) input = `Say in this style (${dir0}):\n${input}`;
@@ -85,7 +85,22 @@ async function geminiSpeechOgg(text, { keys, voice = DEFAULT_GEMINI_VOICE, style
     }
   }
   if (!pcm?.length) throw new Error(`Gemini TTS gagal (${errors.join(" | ")})`);
+  return { pcm, rate };
+}
 
+/** Bungkus PCM 16-bit mono menjadi file WAV. */
+function pcmToWav(pcm, rate = 24000) {
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0); header.writeUInt32LE(36 + pcm.length, 4); header.write("WAVE", 8);
+  header.write("fmt ", 12); header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(rate, 24); header.writeUInt32LE(rate * 2, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34);
+  header.write("data", 36); header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+/** Gemini TTS -> OGG/Opus. keys: daftar API key Gemini (bergiliran bila error). */
+async function geminiSpeechOgg(text, { keys, voice = DEFAULT_GEMINI_VOICE, style = "", keepTags = false, fetchImpl = fetch, ffmpegLib } = {}) {
+  const { pcm, rate } = await geminiSpeechPcm(text, { keys, voice, style, keepTags, fetchImpl });
   const { findFfmpeg, runFfmpeg } = ffmpegLib || require("./ffmpeg");
   const ffmpeg = await findFfmpeg();
   if (!ffmpeg) throw new Error("ffmpeg tidak tersedia untuk konversi suara.");
@@ -140,4 +155,4 @@ function parseDirected(raw) {
   return tryParse(s) || tryParse((s.match(/\{[\s\S]*\}/) || [""])[0]);
 }
 
-module.exports = { TSUNDERE_PERSONA, parseDirected, PROVIDERS, DEFAULT_GEMINI_VOICE, getVoiceConfig, setVoiceConfig, cleanForSpeech, geminiSpeechOgg };
+module.exports = { geminiSpeechPcm, pcmToWav, TSUNDERE_PERSONA, parseDirected, PROVIDERS, DEFAULT_GEMINI_VOICE, getVoiceConfig, setVoiceConfig, cleanForSpeech, geminiSpeechOgg };

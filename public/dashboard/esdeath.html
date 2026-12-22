@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#05070d" />
+  <title>Esdeath AI</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="esdeath.css" />
+</head>
+<body>
+  <!-- Ikon SVG (stroke, rounded) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="g-brand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+    </defs>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-hangup" viewBox="0 0 24 24"><g transform="rotate(135 12 12)"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></g></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22M8.5 22h7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="M15 9.3V5.5a3 3 0 0 0-5.9-.8M9 9v2.5a3 3 0 0 0 4.6 2.5M5 11.5a7 7 0 0 0 11.2 5.6M19 11.5a7 7 0 0 1-.6 2.8M12 18.5V22M8.5 22h7M3 3l18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M21.5 2.5L10.5 13.5M21.5 2.5l-6.8 19-4.2-8-8-4.2 19-6.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 5L6.5 9H3v6h3.5L11 19V5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.6 5.4a9.4 9.4 0 0 1 0 13.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-vol-off" viewBox="0 0 24 24"><path d="M11 5L6.5 9H3v6h3.5L11 19V5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M22 9l-6 6M16 9l6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3.5 6.5h17M9 6.5V4.2a1.2 1.2 0 0 1 1.2-1.2h3.6A1.2 1.2 0 0 1 15 4.2v2.3M6 6.5l.9 12.6a2 2 0 0 0 2 1.9h6.2a2 2 0 0 0 2-1.9L18 6.5M10 11v5.5M14 11v5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.6" fill="currentColor"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-crystal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/><path d="M9.6 4.4L12 6.6l2.4-2.2M9.6 19.6L12 17.4l2.4 2.2M3.9 10.3l3.1-.7-.4-3.1M20.1 13.7l-3.1.7.4 3.1M3.9 13.7l3.1.7-.4 3.1M20.1 10.3l-3.1-.7.4-3.1"/></g></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.8v2.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 4v16M15 8v8M19 10v4M21.5 12h.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  </svg>
+
+  <div class="bg" aria-hidden="true"></div>
+
+  <div class="shell" id="shell">
+    <header class="bar">
+      <a class="ibtn" href="/dashboard/" aria-label="Kembali ke dashboard" title="Kembali"><svg class="i"><use href="#i-back"/></svg></a>
+      <div class="who">
+        <span class="badge"><svg class="i"><use href="#i-crystal"/></svg></span>
+        <div class="who-text"><b>Esdeath AI</b><small id="status"><i class="dot"></i><span id="statusText">memuat…</span></small></div>
+      </div>
+      <div class="bar-actions">
+        <button class="ibtn" id="btnSpeaker" type="button" aria-pressed="true" aria-label="Balasan suara" title="Balasan suara di chat"><svg class="i"><use href="#i-vol"/></svg></button>
+        <button class="ibtn" id="btnClear" type="button" aria-label="Hapus ingatan" title="Hapus ingatan percakapan"><svg class="i"><use href="#i-trash"/></svg></button>
+        <button class="callbtn" id="btnCall" type="button"><svg class="i"><use href="#i-phone"/></svg><span>Telepon</span></button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="stage" id="stage">
+        <div class="avatar-host" id="avatarHostChat">
+          <svg id="esd" class="esd" viewBox="-220 -230 440 450" role="img" aria-label="Esdeath AI">
+            <ellipse id="esdShadow" cx="0" cy="178" rx="108" ry="13" fill="#000" opacity=".38"/>
+            <g id="esdBody">
+              <circle id="esdOrb" r="140" fill="#3b82f6"/>
+              <g id="esdFace">
+                <g id="eyeL" transform="translate(-52,-16)">
+                  <g class="eyeopen"><ellipse rx="24" ry="30" fill="#fff"/><circle class="pup" r="13" fill="#0b1b4a"/><circle class="glint" cx="4" cy="-5" r="4.2" fill="#fff"/></g>
+                  <ellipse class="lid" rx="27" ry="32" fill="#3b82f6"/>
+                  <path class="closed" d="M-23 4q23 11 46 0" fill="none" stroke="#0b1b4a" stroke-width="8" stroke-linecap="round" opacity="0"/>
+                  <path class="happyarc" d="M-26 8q26-38 52 0" fill="none" stroke="#0b1b4a" stroke-width="9" stroke-linecap="round" opacity="0"/>
+                </g>
+                <g id="eyeR" transform="translate(52,-16)">
+                  <g class="eyeopen"><ellipse rx="24" ry="30" fill="#fff"/><circle class="pup" r="13" fill="#0b1b4a"/><circle class="glint" cx="4" cy="-5" r="4.2" fill="#fff"/></g>
+                  <ellipse class="lid" rx="27" ry="32" fill="#3b82f6"/>
+                  <path class="closed" d="M-23 4q23 11 46 0" fill="none" stroke="#0b1b4a" stroke-width="8" stroke-linecap="round" opacity="0"/>
+                  <path class="happyarc" d="M-26 8q26-38 52 0" fill="none" stroke="#0b1b4a" stroke-width="9" stroke-linecap="round" opacity="0"/>
+                </g>
+                <path id="browL" d="M-24 0H24" stroke="#0b1b4a" stroke-width="9" stroke-linecap="round" fill="none"/>
+                <path id="browR" d="M-24 0H24" stroke="#0b1b4a" stroke-width="9" stroke-linecap="round" fill="none"/>
+                <ellipse id="blushL" cx="-92" cy="30" rx="19" ry="10" fill="#ff8fb1" opacity="0"/>
+                <ellipse id="blushR" cx="92" cy="30" rx="19" ry="10" fill="#ff8fb1" opacity="0"/>
+                <path id="mouth" d="M-20 62Q0 72 20 62" fill="none" stroke="#0b1b4a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+            </g>
+          </svg>
+        </div>
+        <p class="caption" id="caption" aria-live="polite"></p>
+      </section>
+
+      <section class="chat">
+        <div class="log" id="log" aria-live="polite"></div>
+        <div class="lock" id="lock" hidden>
+          <svg class="i big"><use href="#i-lock"/></svg>
+          <b>Masuk dashboard dulu</b>
+          <p>Halaman ini hanya untuk admin. Buka dashboard, masuk, lalu kembali ke sini.</p>
+          <a class="callbtn" href="/dashboard/">Buka dashboard</a>
+        </div>
+        <div class="recbar" id="recbar" hidden>
+          <span class="recdot"></span><span id="recTime" class="mono">0:00</span>
+          <div class="recmeter"><i id="recMeter"></i></div>
+          <button class="ibtn" id="recCancel" type="button" aria-label="Batalkan rekaman"><svg class="i"><use href="#i-x"/></svg></button>
+          <button class="ibtn send" id="recSend" type="button" aria-label="Kirim rekaman"><svg class="i"><use href="#i-send"/></svg></button>
+        </div>
+        <form class="composer" id="composer" autocomplete="off">
+          <button class="ibtn" id="btnMic" type="button" aria-label="Rekam pesan suara" title="Rekam pesan suara"><svg class="i"><use href="#i-mic"/></svg></button>
+          <textarea id="input" rows="1" placeholder="Tulis pesan untuk Esdeath…" maxlength="4000"></textarea>
+          <button class="ibtn send" id="btnSend" type="submit" aria-label="Kirim"><svg class="i"><use href="#i-send"/></svg></button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- Mode telepon -->
+  <div class="call" id="call" hidden>
+    <div class="call-top">
+      <div class="call-name"><b>Esdeath AI</b><span id="callTimer" class="mono">00:00</span></div>
+      <div class="call-state" id="callState"><i class="dot"></i><span id="callStateText">Menghubungkan…</span></div>
+    </div>
+    <div class="avatar-host big" id="avatarHostCall"></div>
+    <div class="subs" id="subs" aria-live="polite"><p class="you" id="subYou"></p><p class="her" id="subHer"></p></div>
+    <p class="sensor" id="sensor"><svg class="i"><use href="#i-wave"/></svg><span id="sensorText">Sensor kata aktif</span></p>
+    <div class="call-controls">
+      <button class="cbtn" id="cMute" type="button" aria-pressed="false"><svg class="i"><use href="#i-mic"/></svg><span>Mikrofon</span></button>
+      <button class="cbtn hang" id="cHang" type="button" aria-label="Tutup telepon"><svg class="i"><use href="#i-hangup"/></svg></button>
+      <button class="cbtn" id="cSpk" type="button" aria-pressed="false"><svg class="i"><use href="#i-vol"/></svg><span>Suara</span></button>
+    </div>
+  </div>
+
+  <script src="esdeath.js" defer></script>
+</body>
+</html>

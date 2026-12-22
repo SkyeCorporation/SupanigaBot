@@ -102,3 +102,16 @@
 .feat b { font-size: .95rem; }
 .feat span:not(.h-ico) { color: var(--muted); font-size: .76rem; line-height: 1.35; }
 @media (max-width: 640px) { .hero-feats { grid-template-columns: 1fr; } }
+
+/* ---- tombol Hubungi Esdeath AI ---- */
+.esd-cta { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; max-width: 460px; margin: 14px 0 6px; padding: 12px 16px; border: 1px solid rgba(34, 211, 238, .35); border-radius: 16px; color: var(--text); text-decoration: none; background: linear-gradient(135deg, rgba(34, 211, 238, .12), rgba(139, 92, 246, .16)); box-shadow: 0 10px 34px rgba(34, 211, 238, .12), inset 0 1px 0 rgba(255, 255, 255, .06); transition: transform .18s, box-shadow .18s, border-color .18s; overflow: hidden; }
+.esd-cta::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .09) 50%, transparent 70%); transform: translateX(-120%); transition: transform .7s; }
+.esd-cta:hover { transform: translateY(-2px); border-color: rgba(34, 211, 238, .65); box-shadow: 0 14px 40px rgba(34, 211, 238, .22), inset 0 1px 0 rgba(255, 255, 255, .08); }
+.esd-cta:hover::after { transform: translateX(120%); }
+.esd-cta:active { transform: scale(.985); }
+.esd-cta-ico { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #22d3ee, #8b5cf6); box-shadow: 0 0 26px rgba(34, 211, 238, .4); }
+.esd-cta-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.esd-cta-text b { font-size: 1rem; letter-spacing: .01em; }
+.esd-cta-text small { color: var(--muted, #8a97ad); font-size: .78rem; }
+.esd-cta-go { flex: none; opacity: .7; transition: transform .18s; }
+.esd-cta:hover .esd-cta-go { transform: translateX(3px); opacity: 1; }
