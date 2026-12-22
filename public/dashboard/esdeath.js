@@ -213,7 +213,7 @@
 
   /** Mikrofon: buffer cincin (pra-rekam) + penangkapan ucapan. Semua di memori browser. */
   const Mic = {
-    stream: null, node: null, sink: null, src: null, ring: [], ringN: 0, utter: [], utterN: 0, capturing: false,
+    stream: null, node: null, sink: null, src: null, analyser: null, ring: [], ringN: 0, utter: [], utterT: [], utterN: 0, capturing: false,
     muted: false, rate: 48000, level: 0, peak: 0, onChunk: null, onMax: null,
     PRE_ROLL: 1.3, MAX_SEC: 55,
     get active() { return !!this.stream; },
@@ -226,6 +226,8 @@
       this.src = ctx.createMediaStreamSource(this.stream);
       this.node = ctx.createScriptProcessor(2048, 1, 1);
       this.sink = ctx.createGain(); this.sink.gain.value = 0;
+      this.analyser = ctx.createAnalyser(); this.analyser.fftSize = 256; this.analyser.smoothingTimeConstant = .7;
+      this.src.connect(this.analyser);
       this.src.connect(this.node); this.node.connect(this.sink); this.sink.connect(ctx.destination);
       this.node.onaudioprocess = (e) => {
         if (this.muted) { this.level = 0; return; }
@@ -234,7 +236,7 @@
         const rms = Math.sqrt(sum / d.length);
         this.level = rms;
         if (this.capturing) {
-          this.utter.push(d); this.utterN += d.length; this.peak = Math.max(this.peak, rms);
+          this.utter.push(d); this.utterT.push(Date.now()); this.utterN += d.length; this.peak = Math.max(this.peak, rms);
           if (this.utterN > this.rate * this.MAX_SEC) this.onMax?.();
         } else {
           this.ring.push(d); this.ringN += d.length;
@@ -244,22 +246,26 @@
       };
     },
     stop() {
-      this.capturing = false; this.ring = []; this.ringN = 0; this.utter = []; this.utterN = 0;
-      try { this.node?.disconnect(); this.src?.disconnect(); this.sink?.disconnect(); } catch { /* sudah lepas */ }
+      this.capturing = false; this.ring = []; this.ringN = 0; this.utter = []; this.utterT = []; this.utterN = 0; this.level = 0;
+      try { this.node?.disconnect(); this.src?.disconnect(); this.sink?.disconnect(); this.analyser?.disconnect(); } catch { /* sudah lepas */ }
       this.stream?.getTracks().forEach((t) => t.stop());
-      this.stream = this.node = this.src = this.sink = null; this.onChunk = null;
+      this.stream = this.node = this.src = this.sink = this.analyser = null; this.onChunk = null;
     },
     begin(withPreRoll = true) {
-      this.utter = withPreRoll ? [...this.ring] : []; this.utterN = withPreRoll ? this.ringN : 0;
+      this.utter = withPreRoll ? [...this.ring] : []; this.utterT = this.utter.map(() => 0); this.utterN = withPreRoll ? this.ringN : 0;
       this.ring = []; this.ringN = 0; this.peak = 0; this.capturing = true;
     },
-    cancel() { this.capturing = false; this.utter = []; this.utterN = 0; },
-    /** Hentikan penangkapan dan hasilkan {blob, seconds, peak}. */
-    finish() {
+    cancel() { this.capturing = false; this.utter = []; this.utterT = []; this.utterN = 0; },
+    /** Hentikan penangkapan dan hasilkan {blob, seconds, peak}. `until` (ms epoch) memangkas hening di ujung rekaman. */
+    finish(until = Infinity) {
       this.capturing = false;
-      const all = new Float32Array(this.utterN); let o = 0;
-      for (const c of this.utter) { all.set(c, o); o += c.length; }
-      this.utter = []; this.utterN = 0;
+      let keep = this.utter.length;
+      while (keep > 1 && this.utterT[keep - 1] > until) keep -= 1;
+      const chunks = this.utter.slice(0, keep);
+      const total = chunks.reduce((n, c) => n + c.length, 0);
+      const all = new Float32Array(total); let o = 0;
+      for (const c of chunks) { all.set(c, o); o += c.length; }
+      this.utter = []; this.utterT = []; this.utterN = 0;
       const seconds = all.length / this.rate;
       return { blob: encodeWav(downsample(all, this.rate, 16000), Math.min(16000, this.rate)), seconds, peak: this.peak };
     },
@@ -391,9 +397,69 @@
   const autoGrow = () => { input.style.height = "auto"; input.style.height = `${Math.min(120, input.scrollHeight)}px`; };
   input.addEventListener("input", autoGrow);
 
+
+  /* ---------- indikator suara masuk ---------- */
+  function makeViz(canvas, { bars = 44, gap = 3 } = {}) {
+    const g = canvas.getContext("2d");
+    const level = new Float32Array(bars);
+    let data = null;
+    const rr = (x, y, w, h, r) => { if (g.roundRect) { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); } else g.fillRect(x, y, w, h); };
+    return {
+      draw(mode) {
+        const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+        if (!w || !h) return;
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+        g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+        const an = Mic.analyser, live = an && !Mic.muted && mode !== "mute";
+        if (live) { data ||= new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(data); }
+        const bw = (w - gap * (bars - 1)) / bars, mid = (bars - 1) / 2;
+        let fill;
+        if (mode === "speech" || mode === "countdown") { fill = g.createLinearGradient(0, 0, w, 0); fill.addColorStop(0, "#22d3ee"); fill.addColorStop(.5, "#8b5cf6"); fill.addColorStop(1, "#22d3ee"); }
+        else if (mode === "sound") fill = "rgba(96,165,250,.9)";
+        else if (mode === "mute") fill = "rgba(239,68,68,.55)";
+        else fill = "rgba(148,163,184,.42)";
+        g.fillStyle = fill;
+        for (let i = 0; i < bars; i++) {
+          const k = Math.abs(i - mid) / mid;               // 0 di tengah (nada rendah) sampai 1 di tepi (nada tinggi)
+          const idx = 1 + Math.floor(Math.pow(k, 1.15) * 26);
+          const raw = live && data ? Math.min(1, Math.pow(data[idx] / 255, .9) * 1.25) : 0;
+          level[i] = Math.max(raw, level[i] * .84);
+          const hh = Math.max(3, level[i] * h * .96);
+          rr(i * (bw + gap), (h - hh) / 2, bw, hh, bw / 2);
+        }
+      },
+    };
+  }
+  const callViz = makeViz($("#viz")), recViz = makeViz($("#recViz"), { bars: 36, gap: 2 });
+  const panel = $("#vpanel"), vLabel = $("#vLabel"), vDb = $("#vDb"), vHint = $("#vHint"), vTimerBar = $("#vTimerBar");
+  let panelState = "";
+  function panelTick() {
+    if (callActive) {
+      const now = Date.now();
+      let st = "idle", label = "Menunggu suara", hint = "", ratio = 1;
+      if (Mic.muted) { st = "mute"; label = "Mikrofon dibisukan"; }
+      else if (busy || Speaker.playing) { st = "busy"; label = Speaker.playing ? "Esdeath sedang berbicara" : "Esdeath sedang berpikir"; }
+      else if (Mic.capturing) {
+        const gapMs = now - lastWordAt, left = endGap() - gapMs;
+        if (gapMs > 600) { st = "countdown"; label = "Kata berhenti, akan dikirim"; hint = `kirim dalam ${Math.max(0, left / 1000).toFixed(1)} dtk`; ratio = clamp(left / endGap(), 0, 1); }
+        else { st = "speech"; label = "Kata terdeteksi, merekam"; hint = "merekam"; }
+      } else if (Mic.level > .012) { st = "sound"; label = "Suara masuk, menunggu kata"; }
+      if (st !== panelState) { panel.dataset.state = st; panelState = st; }
+      if (vLabel.textContent !== label) vLabel.textContent = label;
+      if (vHint.textContent !== hint) vHint.textContent = hint;
+      vTimerBar.style.transform = `scaleX(${ratio.toFixed(3)})`;
+      const db = Mic.muted || Mic.level <= 0 ? null : clamp(Math.round(20 * Math.log10(Mic.level)), -60, 0);
+      vDb.textContent = db === null ? "-- dB" : `${db} dB`;
+      callViz.draw(st);
+    }
+    if (rec.on) recViz.draw(Mic.level > .01 ? "speech" : "idle");
+    requestAnimationFrame(panelTick);
+  }
+  requestAnimationFrame(panelTick);
+
   /* ---------- pesan suara (chat) ---------- */
   const rec = { on: false, t0: 0, timer: null };
-  const recbar = $("#recbar"), recTime = $("#recTime"), recMeter = $("#recMeter");
+  const recbar = $("#recbar"), recTime = $("#recTime");
   async function startRecording() {
     if (rec.on || busy) return;
     try { await Mic.start(); } catch (e) { addMsg("sys", micError(e)); return; }
@@ -402,12 +468,11 @@
     rec.timer = setInterval(() => {
       const s = Math.floor((Date.now() - rec.t0) / 1000);
       recTime.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-      recMeter.style.width = `${clamp(Mic.level * 600, 2, 100)}%`;
     }, 100);
     Mic.onMax = () => stopRecording(true);
   }
   function endRecordingUi() {
-    clearInterval(rec.timer); rec.on = false; recbar.hidden = true; composer.hidden = false; recMeter.style.width = "0";
+    clearInterval(rec.timer); rec.on = false; recbar.hidden = true; composer.hidden = false;
     Mic.onMax = null; Mic.stop(); avatar.setState("idle");
   }
   async function stopRecording(send) {
@@ -456,7 +521,9 @@
 
   /* ---------- telepon ---------- */
   let callActive = false, callTimerId = null, callT0 = 0, sensorTimer = null, recognizer = null, srOk = false;
-  let lastWordAt = 0, ignoreUntil = 0, outputMuted = false, srFails = 0;
+  let lastWordAt = 0, ignoreUntil = 0, outputMuted = false, srFails = 0, lastTranscript = "";
+  const SILENCE_MS = 3200; // STT berhenti selama ini, rekaman dikirim
+  const endGap = () => (srOk ? SILENCE_MS : 1600);
   const callEl = $("#call");
   function setCallState(text, mode = "ok") {
     $("#callStateText").textContent = text; $("#callState .dot").className = `dot${mode === "busy" ? " busy" : mode === "off" ? " off" : ""}`;
@@ -496,11 +563,12 @@
 
   function beginUtterance() {
     if (Mic.capturing || busy || Speaker.playing || Date.now() < ignoreUntil || Mic.muted) return;
-    Mic.begin(true); setSensor("Merekam suaramu…", true); setCallState("Mendengarkan…");
+    Mic.begin(true); setSensor(srOk ? "Sensor kata aktif" : "Sensor suara aktif", true); setCallState("Mendengarkan…");
   }
   async function endUtterance() {
     if (!Mic.capturing) return;
-    const out = Mic.finish();
+    const out = Mic.finish(lastWordAt + 900); // hening di ujung dibuang
+    lastTranscript = "";
     setSensor(srOk ? "Sensor kata aktif" : "Sensor suara aktif", false);
     if (out.seconds < .6 || out.peak < .006) return; // pemicu palsu
     setCallState("Berpikir…", "busy");
@@ -524,10 +592,14 @@
         recognizer.continuous = true; recognizer.interimResults = true; recognizer.lang = "id-ID";
         recognizer.onresult = (e) => {
           // Hanya sensor: teks hasil pengenalan TIDAK dikirim, hanya menandakan ada orang berbicara.
-          let heard = false;
-          for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i][0]?.transcript?.trim()) heard = true;
-          if (!heard) return;
+          let text = "";
+          for (let i = 0; i < e.results.length; i++) text += e.results[i][0]?.transcript || "";
+          text = text.trim();
+          if (!text) return;
           srFails = 0;
+          // hasil akhir yang sama dengan sebelumnya bukan kata baru, jadi tidak memperpanjang rekaman
+          if (text === lastTranscript && Mic.capturing) return;
+          lastTranscript = text;
           lastWordAt = Date.now();
           beginUtterance();
         };
@@ -543,11 +615,11 @@
     // Pemicu cadangan: sensor energi suara bila speech recognition tidak ada.
     let loud = 0;
     Mic.onChunk = (_d, rms) => {
-      if (srOk) { if (Mic.capturing && rms > .02) lastWordAt = Math.max(lastWordAt, Date.now() - 500); return; }
+      if (srOk) return; // dengan sensor kata, hanya kata dari speech recognition yang menentukan
       if (rms > .035) { loud += 1; lastWordAt = Date.now(); if (loud >= 3) beginUtterance(); } else loud = 0;
     };
     Mic.onMax = () => endUtterance();
-    sensorTimer = setInterval(() => { if (Mic.capturing && Date.now() - lastWordAt > 1400) endUtterance(); }, 150);
+    sensorTimer = setInterval(() => { if (Mic.capturing && Date.now() - lastWordAt > endGap()) endUtterance(); }, 100);
     setSensor(srOk ? "Sensor kata aktif" : "Sensor suara aktif", false);
   }
 

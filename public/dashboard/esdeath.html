@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#05070d" />
   <title>Esdeath AI</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="esdeath.css?v=2" />
+  <link rel="stylesheet" href="esdeath.css?v=4" />
 </head>
 <body>
   <!-- Ikon SVG (stroke, rounded) -->
@@ -25,7 +25,7 @@
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3.5 6.5h17M9 6.5V4.2a1.2 1.2 0 0 1 1.2-1.2h3.6A1.2 1.2 0 0 1 15 4.2v2.3M6 6.5l.9 12.6a2 2 0 0 0 2 1.9h6.2a2 2 0 0 0 2-1.9L18 6.5M10 11v5.5M14 11v5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.6" fill="currentColor"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
-    <symbol id="i-crystal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/><path d="M9.6 4.4L12 6.6l2.4-2.2M9.6 19.6L12 17.4l2.4 2.2M3.9 10.3l3.1-.7-.4-3.1M20.1 13.7l-3.1.7.4 3.1M3.9 13.7l3.1.7-.4 3.1M20.1 10.3l-3.1-.7.4-3.1"/></g></symbol>
+    <symbol id="i-esd" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12.4" r="8.1"/><ellipse cx="4.9" cy="14.9" rx="2.7" ry="1.9" transform="rotate(24 4.9 14.9)"/><ellipse cx="19.6" cy="13.3" rx="1.7" ry="1.5"/><rect x="8.5" y="8.9" width="2.1" height="4.5" rx="1.05" fill="#4a5ff0" transform="rotate(-7 9.55 11.15)"/><rect x="13.4" y="8.9" width="2.1" height="4.5" rx="1.05" fill="#4a5ff0" transform="rotate(-7 14.45 11.15)"/><path d="M10.6 16.1q1.4 1.1 2.8 0" fill="none" stroke="#4a5ff0" stroke-width="1.2" stroke-linecap="round"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.8v2.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 4v16M15 8v8M19 10v4M21.5 12h.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   </svg>
@@ -36,7 +36,7 @@
     <header class="bar">
       <a class="ibtn" href="/dashboard/" aria-label="Kembali ke dashboard" title="Kembali"><svg class="i"><use href="#i-back"/></svg></a>
       <div class="who">
-        <span class="badge"><svg class="i"><use href="#i-crystal"/></svg></span>
+        <span class="badge"><svg class="i"><use href="#i-esd"/></svg></span>
         <div class="who-text"><b>Esdeath AI</b><small id="status"><i class="dot"></i><span id="statusText">memuat…</span></small></div>
       </div>
       <div class="bar-actions">
@@ -85,7 +85,7 @@
         </div>
         <div class="recbar" id="recbar" hidden>
           <span class="recdot"></span><span id="recTime" class="mono">0:00</span>
-          <div class="recmeter"><i id="recMeter"></i></div>
+          <canvas id="recViz" class="recviz" aria-label="Indikator suara masuk"></canvas>
           <button class="ibtn" id="recCancel" type="button" aria-label="Batalkan rekaman"><svg class="i"><use href="#i-x"/></svg></button>
           <button class="ibtn send" id="recSend" type="button" aria-label="Kirim rekaman"><svg class="i"><use href="#i-send"/></svg></button>
         </div>
@@ -106,7 +106,12 @@
     </div>
     <div class="avatar-host big" id="avatarHostCall"></div>
     <div class="subs" id="subs" aria-live="polite"><p class="you" id="subYou"></p><p class="her" id="subHer"></p></div>
-    <p class="sensor" id="sensor"><svg class="i"><use href="#i-wave"/></svg><span id="sensorText">Sensor kata aktif</span></p>
+    <div class="vpanel" id="vpanel" data-state="idle" role="status" aria-live="polite">
+      <div class="vhead"><span class="led"></span><span class="vlabel" id="vLabel">Menunggu suara</span><span class="vdb mono" id="vDb">-- dB</span></div>
+      <canvas id="viz" class="viz" aria-label="Indikator suara masuk"></canvas>
+      <div class="vtimer" id="vTimer"><i id="vTimerBar"></i></div>
+      <div class="vfoot"><p class="sensor" id="sensor"><svg class="i"><use href="#i-wave"/></svg><span id="sensorText">Sensor kata aktif</span></p><span class="vhint mono" id="vHint"></span></div>
+    </div>
     <div class="call-controls">
       <button class="cbtn" id="cMute" type="button" aria-pressed="false"><svg class="i"><use href="#i-mic"/></svg><span>Mikrofon</span></button>
       <button class="cbtn hang" id="cHang" type="button" aria-label="Tutup telepon"><svg class="i"><use href="#i-hangup"/></svg></button>
@@ -114,6 +119,6 @@
     </div>
   </div>
 
-  <script src="esdeath.js?v=2" defer></script>
+  <script src="esdeath.js?v=4" defer></script>
 </body>
 </html>
