@@ -193,9 +193,15 @@
   /* ================= AUDIO ================= */
   let actx = null;
   function audioCtx() {
-    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-    if (actx.state === "suspended") actx.resume().catch(() => {});
+    if (!actx || actx.state === "closed") actx = new (window.AudioContext || window.webkitAudioContext)();
     return actx;
+  }
+
+  async function audioReady() {
+    const ctx = audioCtx();
+    if (ctx.state !== "running") await ctx.resume();
+    if (ctx.state !== "running") throw new Error("Audio browser belum aktif. Akhiri telepon lalu tekan Telepon lagi.");
+    return ctx;
   }
 
   function downsample(data, from, to) {
@@ -228,7 +234,7 @@
       if (this.stream) return;
       if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error("no-mediadevices"), { name: "InsecureContext" });
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-      const ctx = audioCtx();
+      const ctx = await audioReady();
       this.rate = ctx.sampleRate;
       this.src = ctx.createMediaStreamSource(this.stream);
       this.node = ctx.createScriptProcessor(2048, 1, 1);
@@ -280,20 +286,36 @@
 
   /** Pemutar balasan + level suara untuk lip-sync. */
   const Speaker = {
-    src: null, analyser: null, volume: 1, gain: null, playing: false,
+    src: null, analyser: null, volume: 1, gain: null, playing: false, generation: 0,
     async play(b64) {
-      const ctx = audioCtx();
+      this.stop();
+      const generation = this.generation;
+      const ctx = await audioReady();
       const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       const buffer = await ctx.decodeAudioData(bytes.buffer);
-      this.stop();
+      if (generation !== this.generation) return;
+      if (ctx.state !== "running") await audioReady();
+      if (generation !== this.generation) return;
       const src = ctx.createBufferSource(); src.buffer = buffer;
       const an = ctx.createAnalyser(); an.fftSize = 1024;
       const gain = ctx.createGain(); gain.gain.value = this.volume;
       src.connect(an); an.connect(gain); gain.connect(ctx.destination);
       this.src = src; this.analyser = an; this.gain = gain; this.playing = true;
-      return new Promise((resolve) => { src.onended = () => { this.playing = false; resolve(); }; src.start(); });
+      return new Promise((resolve, reject) => {
+        const finish = () => {
+          src.disconnect(); an.disconnect(); gain.disconnect();
+          if (this.src === src) { this.src = this.analyser = this.gain = null; this.playing = false; }
+          resolve();
+        };
+        src.onended = finish;
+        try { src.start(); } catch (error) {
+          src.disconnect(); an.disconnect(); gain.disconnect();
+          if (this.src === src) { this.src = this.analyser = this.gain = null; this.playing = false; }
+          reject(error);
+        }
+      });
     },
-    stop() { try { this.src?.stop(); } catch { /* belum mulai */ } this.playing = false; },
+    stop() { this.generation += 1; try { this.src?.stop(); } catch { /* belum mulai */ } this.playing = false; },
     setVolume(v) { this.volume = v; if (this.gain) this.gain.gain.value = v; },
     level() {
       if (!this.analyser || !this.playing) return 0;
@@ -355,14 +377,25 @@
     if (!speaking) resetTimer = setTimeout(() => avatar.setEmotion("neutral"), 3500);
   }
   async function speak(res, { onEnd } = {}) {
-    if (!res.audio?.wav) { applyTurn(res, { speaking: false }); return; }
-    applyTurn(res, { speaking: true });
-    avatar.setState("speaking");
-    try { await Speaker.play(res.audio.wav); } catch (e) { console.warn("Gagal memutar suara", e); }
-    avatar.setState(callActive ? "listening" : "idle");
-    clearTimeout(resetTimer);
-    resetTimer = setTimeout(() => avatar.setEmotion("neutral"), 2200);
-    onEnd?.();
+    let notice = "";
+    try {
+      if (!res.audio?.wav) {
+        applyTurn(res, { speaking: false });
+        notice = res.voiceError ? `Suara gagal: ${res.voiceError}` : callActive ? "Esdeath tidak mengirim audio. Coba bicara lagi." : "";
+      } else {
+        applyTurn(res, { speaking: true }); avatar.setState("speaking");
+        await Speaker.play(res.audio.wav);
+      }
+    } catch (e) {
+      notice = `Suara gagal diputar: ${e.message || e}`;
+      if (!callActive) addMsg("sys", notice);
+    } finally {
+      avatar.setState(callActive ? "listening" : "idle");
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => avatar.setEmotion("neutral"), 2200);
+      onEnd?.();
+    }
+    return notice;
   }
 
   /* ---------- chat ---------- */
@@ -538,9 +571,12 @@
   function setSensor(text, hot) { $("#sensorText").textContent = text; $("#sensor").classList.toggle("hot", !!hot); }
 
   async function startCall() {
-    if (callActive) return;
-    try { audioCtx(); await Mic.start(); } catch (e) { addMsg("sys", micError(e)); return; }
+    if (callActive || busy || rec.on) return;
+    try { await audioReady(); await Mic.start(); } catch (e) { Mic.stop(); addMsg("sys", micError(e)); return; }
     callActive = true; busy = false;
+    outputMuted = false; Speaker.setVolume(1);
+    $("#cSpk").setAttribute("aria-pressed", "false");
+    $("#cSpk").innerHTML = '<svg class="i"><use href="#i-vol"/></svg><span>Suara</span>';
     hostCall.appendChild(svgEl); callEl.hidden = false;
     $("#subYou").textContent = ""; $("#subHer").textContent = "";
     setCallState("Menghubungkan…", "busy"); avatar.setState("thinking"); avatar.lookAt(null);
@@ -555,17 +591,17 @@
       if (!callActive) return;
       $("#subHer").textContent = showText(res.text).replace(/\*[^*]*\*/g, "").trim();
       setCallState("Berbicara…", "busy");
-      await speak(res, { onEnd: () => armListening() });
-      if (!res.audio) armListening();
+      const notice = await speak(res);
+      armListening(notice);
     } catch (e) {
       $("#subHer").textContent = e.message || "Gagal menghubungi Esdeath.";
       armListening();
     } finally { busy = false; }
   }
-  function armListening() {
+  function armListening(notice = "") {
     if (!callActive) return;
     ignoreUntil = Date.now() + 600;
-    avatar.setState("listening"); setCallState("Mendengarkan…"); setSensor(srOk ? "Sensor kata aktif" : "Sensor suara aktif", false);
+    avatar.setState("listening"); setCallState(notice ? "Suara tidak tersedia" : "Mendengarkan…", notice ? "off" : "ok"); setSensor(notice || (srOk ? "Sensor kata aktif" : "Sensor suara aktif"), false);
   }
 
   function beginUtterance() {
@@ -584,9 +620,9 @@
     if (!res) { armListening(); return; }
     setCallState("Berbicara…", "busy");
     busy = true;
-    await speak(res, { onEnd: () => {} });
+    const notice = await speak(res);
     busy = false;
-    armListening();
+    armListening(notice);
   }
 
   function fallbackToEnergy(msg) {
