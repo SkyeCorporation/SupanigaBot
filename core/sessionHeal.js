@@ -72,3 +72,43 @@ export function createHealMonitor({ threshold = 6, windowMs = 180000, cooldownMs
     },
   };
 }
+
+/* ---------- cadangan sesi ---------- */
+
+/** Sesi dianggap sehat bila creds.json terbaca dan nomornya sudah tertaut (ada `me`). */
+export function isSessionLinked(dir) {
+  try {
+    const creds = JSON.parse(fs.readFileSync(path.join(dir, "creds.json"), "utf8"));
+    return !!creds?.me?.id;
+  } catch {
+    return false;
+  }
+}
+
+/** Salin `dir` ke `backupDir` (atomik: tulis ke folder sementara lalu ganti). false bila sesi tidak sehat. */
+export function backupSession(dir, backupDir) {
+  if (!isSessionLinked(dir)) return false;
+  const tmp = `${backupDir}.tmp`;
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.cpSync(dir, tmp, { recursive: true });
+  fs.rmSync(backupDir, { recursive: true, force: true });
+  fs.renameSync(tmp, backupDir);
+  fs.writeFileSync(path.join(backupDir, ".backup-at"), String(Date.now()));
+  return true;
+}
+
+export function backupInfo(backupDir) {
+  if (!isSessionLinked(backupDir)) return null;
+  let at = 0;
+  try { at = Number(fs.readFileSync(path.join(backupDir, ".backup-at"), "utf8")) || 0; } catch { /* tanpa cap waktu */ }
+  return { at };
+}
+
+/** Ganti isi `dir` dengan cadangan. false bila cadangan tidak ada atau rusak. */
+export function restoreSession(dir, backupDir) {
+  if (!backupInfo(backupDir)) return false;
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.cpSync(backupDir, dir, { recursive: true });
+  fs.rmSync(path.join(dir, ".backup-at"), { force: true });
+  return true;
+}

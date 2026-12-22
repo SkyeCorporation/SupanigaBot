@@ -38,3 +38,29 @@ test("createHealMonitor memicu setelah ambang dan menahan selama cooldown", () =
   t = 20000; m.hit(); t = 25000; m.hit(); // di luar jendela, tidak memicu
   assert.equal(healed, 2);
 });
+
+import { isSessionLinked, backupSession, backupInfo, restoreSession } from "../core/sessionHeal.js";
+
+test("backupSession/restoreSession: hanya sesi tertaut yang dicadangkan, restore mengembalikan isi", () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "bk-"));
+  const dir = path.join(base, "session");
+  const bk = path.join(base, "session-backup");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "creds.json"), JSON.stringify({ registered: false }));
+  assert.equal(isSessionLinked(dir), false);
+  assert.equal(backupSession(dir, bk), false);
+  assert.equal(backupInfo(bk), null);
+
+  fs.writeFileSync(path.join(dir, "creds.json"), JSON.stringify({ me: { id: "628@s.whatsapp.net" }, v: 1 }));
+  fs.writeFileSync(path.join(dir, "session-x.json"), "old");
+  assert.equal(backupSession(dir, bk), true);
+  assert.ok(backupInfo(bk).at > 0);
+
+  fs.writeFileSync(path.join(dir, "creds.json"), "rusak");
+  fs.writeFileSync(path.join(dir, "session-y.json"), "baru");
+  assert.equal(restoreSession(dir, bk), true);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "creds.json"), "utf8")).v, 1);
+  assert.equal(fs.existsSync(path.join(dir, "session-y.json")), false);
+  assert.equal(fs.existsSync(path.join(dir, ".backup-at")), false);
+  assert.equal(restoreSession(dir, path.join(base, "tidak-ada")), false);
+});

@@ -7,9 +7,9 @@ import makeWASocket, {
 } from "baileys";
 import pino from "pino";
 import QRCode from "qrcode";
-import { SESSION_DIR } from "./paths.js";
+import { SESSION_DIR, SESSION_BACKUP_DIR } from "./paths.js";
 import { log, rawTerminal, onSignalError } from "./logger.js";
-import { healSessionFiles, createHealMonitor } from "./sessionHeal.js";
+import { healSessionFiles, createHealMonitor, backupSession, backupInfo, restoreSession } from "./sessionHeal.js";
 import { setState, state } from "./state.js";
 import { handleMessage, invalidateGroup, cachedGroupMetadata } from "./handler.js";
 import { pnJidToNumber } from "./number.js";
@@ -21,6 +21,12 @@ let starting = false;
 let failures = 0; // gagal sambung beruntun (untuk jeda bertahap)
 let lastDecryptLog = 0;
 let forbidden = 0; // penolakan 403 beruntun dari WhatsApp
+let lastDecryptFail = 0;
+let backupTimer = null;
+let restoredOn403 = false;
+const BACKUP_FIRST_MS = 3 * 60 * 1000; // setelah tersambung stabil
+const BACKUP_EVERY_MS = 6 * 60 * 60 * 1000;
+const BACKUP_QUIET_MS = 10 * 60 * 1000; // tidak ada gagal dekripsi selama ini
 
 // Versi WhatsApp Web. Versi bawaan Baileys cepat kedaluwarsa; begitu ditolak server
 // (kode 405) QR tidak pernah muncul, jadi versi terbaru diambil saat menyambung.
@@ -134,6 +140,7 @@ function attachEvents(current, gen, saveCreds) {
     if (connection === "open") {
       failures = 0;
       forbidden = 0;
+      scheduleBackup(BACKUP_FIRST_MS, gen);
       const botNumber = pnJidToNumber(current.user?.id) || null;
       setState({
         status: "connected",
@@ -172,6 +179,12 @@ function attachEvents(current, gen, saveCreds) {
         // 403 = WhatsApp menolak nomor/sesi ini (dibatasi sementara atau perangkat tertaut dicabut).
         // Menyambung terus-menerus hanya memperburuk pembatasan, jadi dibatasi dan lalu berhenti.
         forbidden += 1;
+        if (forbidden >= 2 && !restoredOn403 && backupInfo(SESSION_BACKUP_DIR)) {
+          restoredOn403 = true;
+          log.warn("[WA] Sesi sekarang ditolak berulang. Mencoba memulihkan dari cadangan sesi terakhir yang sehat…");
+          recoverSession("otomatis: 403 berulang", { useBackup: true }).catch((e) => log.error(`Pemulihan dari cadangan gagal: ${e.message}`));
+          return;
+        }
         if (forbidden >= 3) {
           log.error("WhatsApp menolak koneksi (kode 403) 3 kali berturut-turut. Bot berhenti mencoba agar nomor tidak makin dibatasi.");
           log.error("Cek di HP bot: apakah nomor dibatasi/diblokir sementara, dan apakah bot masih ada di Perangkat tertaut. Tunggu beberapa jam, lalu Restart. Bila bot sudah tidak tertaut, pakai Logout sesi di dashboard lalu scan QR baru.");
@@ -200,6 +213,7 @@ function attachEvents(current, gen, saveCreds) {
       // Pesan yang gagal didekripsi datang tanpa isi (stub CIPHERTEXT) dan sebelumnya terbuang diam-diam.
       const failed = !m?.message && m?.messageStubType === 2;
       if (failed) {
+        lastDecryptFail = Date.now();
         healMonitor.hit();
         if (Date.now() - lastDecryptLog > 5000) {
           lastDecryptLog = Date.now();
@@ -293,22 +307,53 @@ function attachEvents(current, gen, saveCreds) {
  * Pulihkan sesi enkripsi tanpa logout: hapus file session-* / sender-key-*,
  * tutup socket lama, lalu sambung ulang. creds.json tetap, jadi tidak perlu scan QR.
  */
-export async function recoverSession(reason = "manual") {
+export async function recoverSession(reason = "manual", { useBackup = false } = {}) {
   const old = sock;
   generation += 1; // abaikan semua event dari socket lama
   sock = null;
   clearTimeout(reconnectTimer);
+  clearTimeout(backupTimer);
   setState({ status: "connecting", qr: null, connectedAt: null });
   try {
     old?.end?.(undefined);
   } catch {
     /* sudah tertutup */
   }
-  const removed = healSessionFiles(SESSION_DIR);
   failures = 0;
+  forbidden = 0;
+  if (useBackup && restoreSession(SESSION_DIR, SESSION_BACKUP_DIR)) {
+    log.warn(`[WA] Pemulihan sesi (${reason}): sesi dikembalikan dari cadangan, menyambung ulang…`);
+    scheduleStart(800);
+    return { mode: "backup", removed: 0 };
+  }
+  const removed = healSessionFiles(SESSION_DIR);
   log.warn(`[WA] Pemulihan sesi (${reason}): ${removed} file sesi enkripsi dihapus, menyambung ulang…`);
   scheduleStart(800);
-  return { removed };
+  return { mode: "heal", removed };
+}
+
+/** Info cadangan sesi untuk dashboard: { at } atau null. */
+export function sessionBackupInfo() {
+  return backupInfo(SESSION_BACKUP_DIR);
+}
+
+/** Cadangkan sesi saat sehat: tersambung, dan tidak ada gagal dekripsi belakangan ini. */
+function scheduleBackup(delay, gen) {
+  clearTimeout(backupTimer);
+  backupTimer = setTimeout(() => {
+    if (gen !== generation || state.status !== "connected") return;
+    if (Date.now() - lastDecryptFail < BACKUP_QUIET_MS) {
+      scheduleBackup(BACKUP_FIRST_MS, gen); // belum tenang, coba lagi nanti
+      return;
+    }
+    try {
+      if (backupSession(SESSION_DIR, SESSION_BACKUP_DIR)) log.info("[WA] Cadangan sesi diperbarui.");
+    } catch (error) {
+      log.warn(`[WA] Gagal mencadangkan sesi: ${error.message}`);
+    }
+    scheduleBackup(BACKUP_EVERY_MS, gen);
+  }, delay);
+  backupTimer.unref?.();
 }
 
 // Pemulihan otomatis: banyak error dekripsi beruntun berarti sesi enkripsi rusak.
@@ -318,6 +363,7 @@ onSignalError(() => healMonitor.hit());
 function resetSession() {
   try {
     fs.rmSync(SESSION_DIR, { recursive: true, force: true });
+    fs.rmSync(SESSION_BACKUP_DIR, { recursive: true, force: true }); // cadangan sesi yang sudah dicabut tidak boleh dihidupkan lagi
   } catch (err) {
     log.error(`Gagal menghapus sesi: ${err.message}`);
   }

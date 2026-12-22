@@ -14,7 +14,7 @@ import { systemInfo } from "./system.js";
 import { publicCommands, loadCommands } from "./commands.js";
 import { usersData, groupsData } from "./database.js";
 import { sqliteEngine } from "./sqlite.js";
-import { logoutBot, recoverSession } from "./bot.js";
+import { logoutBot, recoverSession, sessionBackupInfo } from "./bot.js";
 import { runShell, shellEnabled } from "./shell.js";
 import { updateStatus, pullUpdate, validBranch, RESTART_EXIT_CODE } from "./updater.js";
 import {
@@ -299,9 +299,10 @@ export function startWeb() {
   });
   app.post("/api/wa/heal", requireAuth, requireSameOrigin, async (_req, res) => {
     log.warn("Pemulihan sesi WhatsApp diminta dari dashboard");
-    const result = await recoverSession("dashboard");
+    const result = await recoverSession("dashboard", { useBackup: true });
     res.json({ ok: true, ...result });
   });
+  app.get("/api/wa/backup", requireAuth, noStore, (_req, res) => res.json({ ok: true, backup: sessionBackupInfo() }));
   app.post("/api/cmds/reload", requireAuth, (_req, res) => {
     const total = loadCommands();
     res.json({ ok: true, total, commands: publicCommands() });

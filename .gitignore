@@ -6,6 +6,7 @@ node_modules
 .DS_Store
 # Data runtime (jangan di-push)
 session/
+session-backup/
 database/*.db
 database/*.db-*
 historyAI.json
