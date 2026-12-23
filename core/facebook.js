@@ -229,10 +229,11 @@ async function sendFbPayload(api, payload, threadID, messageID, single = false) 
   return enqueueFbSend(async () => {
     // Balasan terkutip: bentuk yang sudah terbukti: sendMessage(msg, threadID, messageID)
     if (messageID) return callFca(api, [payload, threadID, messageID]);
-    // Tanpa kutipan. Parameter ke-5 library adalah isGroup (false = chat satu orang).
+    // Tanpa kutipan. Tanda tangan ws3-fca 3.5.x: sendMessage(msg, threadID, replyToMessage, isSingleUser).
+    // isSingleUser=true wajib untuk DM ke user yang belum punya thread dengan bot (ID user, bukan ID thread).
     const D = undefined;
     const forms = single
-      ? [[payload, threadID, "__cb__", D, false], [payload, threadID, D, D, false], [payload, threadID], [payload, threadID, "__cb__"]]
+      ? [[payload, threadID, D, true], [payload, threadID, "__cb__", D, false], [payload, threadID], [payload, threadID, "__cb__"]]
       : [[payload, threadID], [payload, threadID, "__cb__"]];
     const key = single ? "single" : "plain";
     const order = fbWinningForm[key] != null ? [fbWinningForm[key], ...forms.map((_, i) => i).filter((i) => i !== fbWinningForm[key])] : forms.map((_, i) => i);

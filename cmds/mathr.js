@@ -199,7 +199,7 @@ module.exports = {
       stopTick(s);
       sessions.delete(nomor);
       await usersData.clearTask(nomor);
-      return api.reply(`Gagal mengirim soal ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.\nAlasan: ${String(e?.message || e).slice(0, 120)}`);
+      return api.reply(`Gagal mengirim soal ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.\nAlasan: ${String(e?.message || e).slice(0, 300)}`);
     }
     return api.reply(`Gameplay Mathr ${LEVELS[sub].name} sudah dimulai, silahkan periksa DM bot anda.`);
   },
