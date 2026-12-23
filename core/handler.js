@@ -12,6 +12,7 @@ import { state, bus } from "./state.js";
 import { chargeFor, chargeText } from "./tax.js";
 import { EXP_PER_COMMAND, EXP_PER_MESSAGE, MESSAGE_EXP_COOLDOWN_MS, randomMessageMoney } from "./level.js";
 import { matchMichelleCall, michelleBody } from "./michelleNames.js";
+import { humanDelay } from "./waSafety.js";
 
 const cooldowns = new Map();
 const messageExpAt = new Map();
@@ -368,9 +369,11 @@ export function createApi(sock, msg, chatJid) {
     chatJid,
     async sendMessage(content, to = chatJid, options = {}) {
       const jid = typeof to === "string" && to.includes("@") ? to : numberToJid(to) || chatJid;
+      await humanDelay();
       return sock.sendMessage(jid, toContent(content), options);
     },
     async reply(content) {
+      await humanDelay();
       return sock.sendMessage(chatJid, toContent(content), { quoted: msg });
     },
     async downloadMedia(mediaMessage) {

@@ -224,6 +224,15 @@ export async function notifyAdminsWithAiSummary() {
   if (notifying) return;
   const entries = safeRead();
   if (!entries.length) return;
+  // Anti-banned: tidak mengirim laporan ke WA saat masa pemanasan nomor baru, dan maksimal 1 kali per 6 jam.
+  // Error tetap tercatat di logError.json dan dashboard. Cek dilakukan sebelum memanggil AI agar tidak boros kuota.
+  const safety = await import("./waSafety.js");
+  if (!safety.canProactive("error-report")) {
+    if (notifyTimer) clearTimeout(notifyTimer);
+    notifyTimer = setTimeout(() => { notifyTimer = null; notifyAdminsWithAiSummary().catch(() => {}); }, safety.proactiveWaitMs("error-report"));
+    notifyTimer.unref?.();
+    return;
+  }
   notifying = true;
 
   try {
@@ -252,7 +261,8 @@ export async function notifyAdminsWithAiSummary() {
     const payload = await buildReportPayload(entries, summary, aiFailed, aiError);
 
     const { numberToJid } = await import("./number.js");
-    const targets = recipientNumbers();
+    const { markProactive } = await import("./waSafety.js");
+    const targets = process.env.WA_ERROR_REPORT_ALL === "1" ? recipientNumbers() : [LUXION_NUMBER];
     for (const num of targets) {
       const jid = numberToJid(num);
       if (!jid) continue;
@@ -263,6 +273,7 @@ export async function notifyAdminsWithAiSummary() {
       }
     }
 
+    markProactive("error-report");
     clearErrors();
     try {
       const { log } = await import("./logger.js");

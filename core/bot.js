@@ -8,6 +8,7 @@ import makeWASocket, {
 import pino from "pino";
 import QRCode from "qrcode";
 import { SESSION_DIR, SESSION_BACKUP_DIR } from "./paths.js";
+import { markConnected } from "./waSafety.js";
 import { log, rawTerminal, onSignalError } from "./logger.js";
 import { healSessionFiles, createHealMonitor, backupSession, backupInfo, restoreSession } from "./sessionHeal.js";
 import { setState, state } from "./state.js";
@@ -140,6 +141,7 @@ function attachEvents(current, gen, saveCreds) {
     if (connection === "open") {
       failures = 0;
       forbidden = 0;
+      markConnected();
       scheduleBackup(BACKUP_FIRST_MS, gen);
       const botNumber = pnJidToNumber(current.user?.id) || null;
       setState({

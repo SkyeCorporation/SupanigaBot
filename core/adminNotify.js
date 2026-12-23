@@ -42,7 +42,9 @@ export async function notifyAllAdmins(text, opts = {}) {
   }
 
   let sent = 0;
-  if (sock) {
+  let waAllowed = true;
+  try { waAllowed = !(await import("./waSafety.js")).isWarmingUp(); } catch { /* abaikan */ }
+  if (sock && waAllowed) {
     for (const num of adminNumbers()) {
       const jid = numberToJid(num);
       if (!jid) continue;
