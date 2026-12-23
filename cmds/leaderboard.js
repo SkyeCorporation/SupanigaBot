@@ -10,35 +10,60 @@ const ROW_H = 92;
 const HEAD_H = 250;
 const H = HEAD_H + TOP * ROW_H + 120;
 
+const n0 = (v) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 0 });
+const usd = (v) => `$${Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 })}`;
+const st = (x, key) => Number(x?.stats?.[key]) || 0;
+const asset = (u, x) => (Number(u.money) || 0) + (x?.inventory || 0) + (x?.stock || 0);
+
+// value(u, extras) menentukan urutan; minOne = sembunyikan pemain dengan nilai 0.
 const MODES = {
-  money: { title: "RICHEST", label: "Uang", icon: "coin", color: "#fbbf24", value: (u) => u.money, fmt: (v) => `$${Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 })}` },
-  level: { title: "HIGHEST LEVEL", label: "Level", icon: "level", color: "#67e8f9", value: (u) => u.level * 1e9 + (u.exp || 0), fmt: (_, u) => `Level ${u.level}`, sub: (u) => `${Number(u.exp || 0).toLocaleString("id-ID")} EXP` },
-  chat: { title: "MOST ACTIVE", label: "Chat", icon: "chat", color: "#4ade80", value: (u) => u.totalChat, fmt: (v) => `${Number(v).toLocaleString("id-ID")} chat` },
-  cmd: { title: "COMMAND MASTER", label: "Command", icon: "command", color: "#c4b5fd", value: (u) => u.totalCommand, fmt: (v) => `${Number(v).toLocaleString("id-ID")} cmd` },
+  money: { title: "RICHEST", label: "Dollar", icon: "coin", color: "#fbbf24", value: (u) => u.money, fmt: (v) => usd(v) },
+  asset: { title: "TOTAL ASSETS", label: "Aset", icon: "shield", color: "#f472b6", value: asset, fmt: (v) => usd(v), sub: (u, x) => `UANG ${usd(u.money)} / INV ${usd(x?.inventory || 0)} / SAHAM ${usd(x?.stock || 0)}`, minOne: true },
+  level: { title: "HIGHEST LEVEL", label: "Level", icon: "level", color: "#67e8f9", value: (u) => u.level * 1e9 + (u.exp || 0), fmt: (_, u) => `Level ${u.level}`, sub: (u) => `${n0(u.exp || 0)} EXP` },
+  gacha: { title: "GACHA ADDICT", label: "Gacha", icon: "spark", color: "#a78bfa", value: (u, x) => Math.max(st(x, "gacha"), x?.owned || 0), fmt: (v) => `${n0(v)} pull`, sub: (u, x) => `${n0(x?.owned || 0)} KARTU DIMILIKI`, minOne: true },
+  rps: { title: "RPS STREAK", label: "RPS", icon: "medal", color: "#fb7185", value: (u, x) => st(x, "rps_streak"), fmt: (v) => `${n0(v)} streak`, minOne: true },
+  gsw: { title: "GUEST WORD", label: "GSW", icon: "id", color: "#34d399", value: (u, x) => st(x, "gsw"), fmt: (v) => `${n0(v)} kata`, minOne: true },
+  shiritori: { title: "SHIRITORI", label: "Shiritori", icon: "race", color: "#38bdf8", value: (u, x) => st(x, "shiritori"), fmt: (v) => `${n0(v)} kata`, minOne: true },
+  mathr: { title: "MATHR HARD", label: "Mathr", icon: "command", color: "#fb923c", value: (u, x) => st(x, "mathr_hard"), fmt: (v) => `${n0(v)} benar`, minOne: true },
+  chat: { title: "MOST ACTIVE", label: "Chat", icon: "chat", color: "#4ade80", value: (u) => u.totalChat, fmt: (v) => `${n0(v)} chat`, minOne: true },
+  cmd: { title: "COMMAND MASTER", label: "Command", icon: "command", color: "#c4b5fd", value: (u) => u.totalCommand, fmt: (v) => `${n0(v)} cmd`, minOne: true },
 };
-const MODE_ALIAS = { money: "money", uang: "money", dollar: "money", duit: "money", level: "level", lvl: "level", exp: "level", chat: "chat", pesan: "chat", cmd: "cmd", command: "cmd", perintah: "cmd" };
+const MODE_ALIAS = {
+  money: "money", uang: "money", dollar: "money", duit: "money",
+  asset: "asset", aset: "asset", kekayaan: "asset", networth: "asset", wealth: "asset",
+  level: "level", lvl: "level", exp: "level",
+  gacha: "gacha", pull: "gacha",
+  rps: "rps", streak: "rps",
+  gsw: "gsw", guestword: "gsw",
+  shiritori: "shiritori", sk: "shiritori",
+  mathr: "mathr", mr: "mathr", math: "mathr",
+  chat: "chat", pesan: "chat",
+  cmd: "cmd", command: "cmd", perintah: "cmd",
+};
 
 const MEDAL = ["#fbbf24", "#cbd5e1", "#d28b4f"];
 
-function rank(users, mode) {
+function rank(users, mode, extras) {
   const m = MODES[mode];
   return users
     .filter((u) => !u?.status?.banned)
-    .map((u) => ({ u, v: Number(m.value(u)) || 0 }))
+    .map((u) => ({ u, x: extras?.get?.(u.nomor), v: 0 }))
+    .map((r) => ({ ...r, v: Number(m.value(r.u, r.x)) || 0 }))
+    .filter((r) => !m.minOne || r.v > 0)
     .sort((a, b) => b.v - a.v || a.u.userID - b.u.userID)
     .slice(0, TOP);
 }
 
-async function renderLeaderboard(users, mode, viewerID) {
+async function renderLeaderboard(users, mode, viewerID, extras) {
   const m = MODES[mode];
-  const rows = rank(users, mode);
-  const body = rows.map(({ u, v }, i) => {
+  const rows = rank(users, mode, extras);
+  const body = rows.map(({ u, x, v }, i) => {
     const y = HEAD_H + i * ROW_H;
     const top3 = i < 3;
     const c = top3 ? MEDAL[i] : "#94a3b8";
     const me = viewerID != null && Number(u.userID) === Number(viewerID);
     const name = fontSafe(u.nama, 24, `User ${u.userID}`);
-    const sub = m.sub ? m.sub(u) : `Level ${u.level}`;
+    const sub = m.sub ? m.sub(u, x) : `Level ${u.level}`;
     return `
   <rect x="80" y="${y}" width="${W - 160}" height="${ROW_H - 12}" rx="22" fill="${top3 ? c : "#ffffff"}" fill-opacity="${top3 ? 0.09 : 0.035}" stroke="${me ? m.color : top3 ? c : "#ffffff"}" stroke-opacity="${me ? 0.9 : top3 ? 0.45 : 0.1}" stroke-width="${me ? 2.5 : 1.5}"/>
   <circle cx="156" cy="${y + 40}" r="32" fill="${c}" fill-opacity="${top3 ? 0.2 : 0.1}" stroke="${c}" stroke-opacity="0.6" stroke-width="2"/>
@@ -73,25 +98,29 @@ async function renderLeaderboard(users, mode, viewerID) {
   return svgToPng(svg, { scale: 1.5 });
 }
 
+const LIST = "money, asset, level, gacha, rps, gsw, shiritori, mathr, chat, cmd";
+
 module.exports = {
   config: {
     name: "leaderboard",
     aliases: ["lb", "top", "topboard"],
     cooldown: 10,
-    description: "Papan peringkat user (gambar HD): money, level, chat, cmd",
-    usage: "leaderboard [money|level|chat|cmd]",
+    description: "Papan peringkat (gambar HD): dollar, aset, level, gacha, rps, gsw, shiritori, mathr, chat, cmd",
+    usage: "leaderboard [money|asset|level|gacha|rps|gsw|shiritori|mathr|chat|cmd]",
     category: "Umum",
     price: 0,
     role: 0,
   },
   _rank: rank,
   _render: renderLeaderboard,
+  _modes: MODES,
   async onStart({ api, args, usersData, user, prefix }) {
     const raw = String(args[0] || "money").toLowerCase();
     const mode = MODE_ALIAS[raw];
-    if (!mode) return api.reply(`Gunakan: ${prefix}lb [money|level|chat|cmd]\nContoh: ${prefix}lb level`);
-    const users = await usersData.getAll();
-    const image = await renderLeaderboard(users, mode, user?.userID);
-    return api.reply({ image, caption: `Leaderboard ${MODES[mode].label}` });
+    if (!mode) return api.reply(`Kategori tidak dikenal.\nGunakan: ${prefix}lb <kategori>\nKategori: ${LIST}\nContoh: ${prefix}lb rps`);
+    const [users, extras] = await Promise.all([usersData.getAll(), usersData.leaderboardExtras()]);
+    const image = await renderLeaderboard(users, mode, user?.userID, extras);
+    const note = args[0] ? "" : `\nKategori lain: ${LIST} (contoh ${prefix}lb gacha)`;
+    return api.reply({ image, caption: `Leaderboard ${MODES[mode].label}${note}` });
   },
 };

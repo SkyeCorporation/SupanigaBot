@@ -79,6 +79,7 @@ async function play(s, usersData, me) {
   if (result === "win") {
     s.streak += 1;
     s.wins += 1;
+    usersData.maxStat(s.nomor, "rps_streak", s.streak);
     gain = Math.min(MAX_GAIN, s.streak);
     s.total = r2(s.total + gain);
   } else if (result === "lose") {

@@ -5,6 +5,7 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
+    "Leaderboard: kategori dollar, aset (uang + semua inventory + modal saham), level, gacha (total semua game gacha), streak RPS, jawaban GSW, Shiritori, Mathr hard, chat, command; statistik game mulai dicatat sejak update ini",
     "Command baru: lang (daftar bahasa), leaderboard/lb/top/topboard (kartu HD: money, level, chat, cmd), .c cmoney <ID> <jumlah|+n|-n> (Admin Bot); ban, bangc, unban, unbangc dihapus karena sudah ada di .c",
     "Command baru: rps (Rock Paper Scissors, WhatsApp di DM, Facebook di grup, 45 detik per ronde, maksimal kalah 3), translate/trans/tr (bahasa non-Latin disertai huruf alfabet, 1.2 dollar), upscale (kirim gambar format apa saja, 4 dollar); kode redeem merry-christmas dan achievement Snowy Days! (0007)",
     "AI berganti karakter: Michelle, ilmuwan Laboratorium Skye Corporation (panggil Michelle/Elle/Miche/Michell/Chell tanpa prefix), lembut dan tsundere, bisa marah kasar ke pengguna yang memancing, ingatan grup dipakai bersama, nama berubah di web, Facebook, dan WhatsApp",

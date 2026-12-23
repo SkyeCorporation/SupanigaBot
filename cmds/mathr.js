@@ -145,6 +145,7 @@ module.exports = {
       const gain = LEVELS[s.level].point;
       s.total = r2(s.total + gain);
       s.correct += 1;
+      if (s.level === "hard") usersData.bumpStat(s.nomor, "mathr_hard", 1);
       nextQuestion(s, usersData);
       await post(s, api, "reply", `*Benar* +${fmt(gain)} point`);
       return true;

@@ -20,7 +20,7 @@ test("rps: ronde menang/kalah 3x memakai format dan mengakhiri game", async () =
   const user = { task: null }; let money = 0;
   const usersData = {
     get: async () => user, setTask: async (_, t) => { user.task = t; }, clearTask: async () => { user.task = null; },
-    addMoney: async (_, m) => { money += m; }, getOrCreate: async () => ({}), setGameGroup: async () => {},
+    addMoney: async (_, m) => { money += m; }, maxStat: () => {}, bumpStat: () => {}, getOrCreate: async () => ({}), setGameGroup: async () => {},
     dmThread: async () => null,
   };
   const out = [];
@@ -103,4 +103,21 @@ test("c cmoney: set, tambah, kurang, tolak negatif dan non-admin", async () => {
   await run(["cmoney", "1", "-9999"]); assert.equal(u.money, 510); assert.match(out.at(-1), /negatif/);
   await run(["cmoney", "1", "5"], 2); assert.equal(u.money, 510); assert.match(out.at(-1), /Admin Bot/);
   await run(["cmoney", "9", "5"]); assert.match(out.at(-1), /tidak ditemukan/);
+});
+
+test("leaderboard: kategori game, aset, gacha memakai extras", async () => {
+  const lb = require("../cmds/leaderboard.js");
+  const mk = (id, money) => ({ userID: id, nomor: `n${id}`, nama: `U${id}`, money, level: 1, exp: 0, totalChat: 0, totalCommand: 0, status: { banned: false } });
+  const users = [mk(1, 100), mk(2, 50), mk(3, 10)];
+  const extras = new Map([
+    ["n1", { stats: { rps_streak: 3, gacha: 2 }, inventory: 10, owned: 5, stock: 0 }],
+    ["n2", { stats: { rps_streak: 9, gsw: 4, mathr_hard: 1 }, inventory: 900, owned: 1, stock: 100 }],
+  ]);
+  const ids = (mode) => lb._rank(users, mode, extras).map((r) => r.u.userID);
+  assert.deepEqual(ids("rps"), [2, 1]); // user tanpa nilai disembunyikan
+  assert.deepEqual(ids("asset"), [2, 1, 3]);
+  assert.deepEqual(ids("gsw"), [2]);
+  assert.deepEqual(ids("mathr"), [2]);
+  assert.deepEqual(ids("gacha"), [1, 2]); // max(counter, kartu dimiliki): 5 vs 1
+  for (const m of Object.keys(lb._modes)) await lb._render(users, m, 1, extras);
 });

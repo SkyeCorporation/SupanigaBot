@@ -143,6 +143,7 @@ module.exports = {
 
     s.used.add(word);
     s.correct += 1;
+    usersData.bumpStat(s.nomor, "shiritori", 1);
     s.total = r2(s.total + POINT);
     if (!res.word) {
       s.total = r2(s.total + POINT * 4); // bonus: bot kehabisan kata

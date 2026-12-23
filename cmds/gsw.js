@@ -148,6 +148,7 @@ module.exports = {
       const gain = qPoint(s);
       s.total = r2(s.total + gain);
       s.correct += 1;
+      usersData.bumpStat(s.nomor, "gsw", 1);
       s.qWrong = 0;
       const next = await newWord(s.lang, s.word);
       Object.assign(s, next);

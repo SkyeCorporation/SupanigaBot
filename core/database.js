@@ -184,6 +184,12 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
       updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (nomor, symbol)
     );
+    CREATE TABLE IF NOT EXISTS game_stats (
+      nomor TEXT NOT NULL,
+      stat  TEXT NOT NULL,
+      value REAL NOT NULL DEFAULT 0,
+      PRIMARY KEY (nomor, stat)
+    );
     CREATE TABLE IF NOT EXISTS stock_stat (
       nomor    TEXT PRIMARY KEY,
       realized REAL NOT NULL DEFAULT 0,
@@ -373,6 +379,7 @@ export const usersData = {
       for (const c of cards) up.run(u.nomor, String(c.id), c.charId || null, c.name, Number(c.star) || 1, c.type || null, Number(c.price) || 0, c.image || null);
     });
     run();
+    this.bumpStat(u.nomor, "gacha", cards.length);
     return this.get(u.nomor);
   },
   async arknInventory(nomor) {
@@ -455,6 +462,7 @@ export const usersData = {
       for (const c of cards) up.run(u.nomor, String(c.id), c.charId || null, c.name, Number(c.star) || 1, c.type || null, Number(c.price) || 0, c.image || null);
     });
     run();
+    this.bumpStat(u.nomor, "gacha", cards.length);
     return this.get(u.nomor);
   },
   async giInventory(nomor) {
@@ -536,6 +544,7 @@ export const usersData = {
       for (const c of cards) up.run(u.nomor, String(c.id), c.charId || null, c.name, Number(c.star) || 1, c.type || null, Number(c.price) || 0, c.image || null);
     });
     run();
+    this.bumpStat(u.nomor, "gacha", cards.length);
     return this.get(u.nomor);
   },
   async baInventory(nomor) {
@@ -617,6 +626,7 @@ export const usersData = {
       for (const c of cards) up.run(u.nomor, String(c.id), c.charId || null, c.name, Number(c.star) || 1, c.type || null, Number(c.price) || 0, c.image || null);
     });
     run();
+    this.bumpStat(u.nomor, "gacha", cards.length);
     return this.get(u.nomor);
   },
   async gflInventory(nomor) {
@@ -698,6 +708,7 @@ export const usersData = {
       for (const c of cards) up.run(u.nomor, String(c.id), c.charId || null, c.name, Number(c.star) || 1, c.type || null, Number(c.price) || 0, c.image || null);
     });
     run();
+    this.bumpStat(u.nomor, "gacha", cards.length);
     return this.get(u.nomor);
   },
   async gbfInventory(nomor) {
@@ -833,6 +844,7 @@ export const usersData = {
       for (const c of cards) up.run(u.nomor, String(c.id), c.charId || null, c.name, Number(c.star) || 1, c.type || null, Number(c.price) || 0, c.image || null);
     });
     run();
+    this.bumpStat(u.nomor, "gacha", cards.length);
     return this.get(u.nomor);
   },
   async csgoInventory(nomor) {
@@ -1262,6 +1274,32 @@ export const usersData = {
     log.pop();
     database.prepare("UPDATE users SET warns=?, warnLog=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(Math.max(0, (Number(row?.warns) || 0) - 1), JSON.stringify(log), n);
     return this.get(n);
+  },
+  /** Tambah counter statistik game (sinkron, aman dipanggil di mana saja). */
+  bumpStat(nomor, stat, amount = 1) {
+    const n = normalizeNumber(nomor);
+    if (!n || !stat) return;
+    getDb().prepare("INSERT INTO game_stats (nomor, stat, value) VALUES (?,?,?) ON CONFLICT(nomor, stat) DO UPDATE SET value = value + excluded.value").run(n, String(stat), Number(amount) || 0);
+  },
+  /** Simpan rekor tertinggi statistik game. */
+  maxStat(nomor, stat, value) {
+    const n = normalizeNumber(nomor);
+    if (!n || !stat) return;
+    getDb().prepare("INSERT INTO game_stats (nomor, stat, value) VALUES (?,?,?) ON CONFLICT(nomor, stat) DO UPDATE SET value = MAX(value, excluded.value)").run(n, String(stat), Number(value) || 0);
+  },
+  /** Data tambahan leaderboard per user: statistik game, total aset (saldo + semua inventory + modal saham), jumlah kartu dimiliki. */
+  async leaderboardExtras() {
+    const database = getDb();
+    const out = new Map();
+    const row = (n) => { if (!out.has(n)) out.set(n, { stats: {}, inventory: 0, owned: 0, stock: 0 }); return out.get(n); };
+    for (const r of database.prepare("SELECT nomor, stat, value FROM game_stats").all()) row(r.nomor).stats[r.stat] = Number(r.value) || 0;
+    for (const t of ["arkn_inv", "gi_inv", "ba_inv", "gfl_inv", "gbf_inv", "csgo_inv"]) {
+      for (const r of database.prepare(`SELECT nomor, SUM(price*qty) AS v, SUM(qty) AS q FROM ${t} WHERE qty>0 GROUP BY nomor`).all()) {
+        const e = row(r.nomor); e.inventory += Number(r.v) || 0; e.owned += Number(r.q) || 0;
+      }
+    }
+    for (const r of database.prepare("SELECT nomor, SUM(cost) AS v FROM stock_pos WHERE qty>0 GROUP BY nomor").all()) row(r.nomor).stock += Number(r.v) || 0;
+    return out;
   },
   async getAll() {
     return getDb().prepare("SELECT * FROM users ORDER BY userID").all().map(toUser);
