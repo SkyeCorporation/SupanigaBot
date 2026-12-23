@@ -53,9 +53,27 @@ module.exports = {
     if (r.status === "full") return api.reply("Kuota kode ini sudah habis.");
     const lines = ["*Redeem berhasil*", `*Kode:* ${entry.code}`];
     if (money) lines.push(`*Dollar:* +$${money}`);
-    if (xp) lines.push(`*Experience:* +${xp} Exp${r.leveledUp ? ` (naik ${r.leveledUp} level)` : ""}`);
+    if (xp) lines.push(`*Experience:* +${Math.trunc(xp)} Exp${r.leveledUp ? ` (naik ${r.leveledUp} level)` : ""}`);
     lines.push(`*Saldo:* $${r.user.money} / *Level:* ${r.user.level}`);
     if (exp) lines.push(`Berlaku sampai ${wib(exp)}.`);
-    return api.reply(lines.join("\n"));
+    // Achievement khusus kode ini (mis. merry-christmas -> Snowy Days!)
+    let unlocked = null;
+    if (entry.achievement) {
+      try {
+        const { getAchievement, renderAchievementCard } = require("./lib/achievements");
+        const def = getAchievement(entry.achievement);
+        const added = def ? await usersData.addAchievement(event.senderNumber, def.id) : null;
+        if (added?.added) {
+          lines.push(`*Achievement:* ${def.name} (${def.id})`);
+          unlocked = { def, card: () => renderAchievementCard(def, r.user?.userID ?? 0) };
+        }
+      } catch (e) { console.warn(`[redeem] achievement gagal: ${e.message}`); }
+    }
+    await api.reply(lines.join("\n"));
+    if (unlocked) {
+      try { await api.sendMessage({ image: await unlocked.card(), caption: `*${unlocked.def.id}* ${unlocked.def.name}` }); }
+      catch (e) { console.warn(`[redeem] kartu achievement gagal: ${e.message}`); }
+    }
+    return;
   },
 };

@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+
+test("rps: aturan menang/kalah/seri dan alias", () => {
+  const rps = require("../cmds/rps.js");
+  assert.equal(rps._judge("r", "s"), "win");
+  assert.equal(rps._judge("p", "r"), "win");
+  assert.equal(rps._judge("s", "p"), "win");
+  assert.equal(rps._judge("r", "p"), "lose");
+  assert.equal(rps._judge("s", "s"), "draw");
+  assert.equal(rps._parseChoice("R"), "r");
+  assert.equal(rps._parseChoice("gunting"), "s");
+  assert.equal(rps._parseChoice("x"), null);
+});
+
+test("rps: ronde menang/kalah 3x memakai format dan mengakhiri game", async () => {
+  const rps = require("../cmds/rps.js");
+  const user = { task: null }; let money = 0;
+  const usersData = {
+    get: async () => user, setTask: async (_, t) => { user.task = t; }, clearTask: async () => { user.task = null; },
+    addMoney: async (_, m) => { money += m; }, getOrCreate: async () => ({}), setGameGroup: async () => {},
+    dmThread: async () => null,
+  };
+  const out = [];
+  const api = { platform: "whatsapp", reply: async (t) => out.push(t), sendMessage: async (t) => out.push(t) };
+  const event = { senderNumber: "628111", chatJid: "628111@s.whatsapp.net", isGroup: false, platform: "whatsapp" };
+  await rps.onStart({ api, args: [], event, usersData, prefix: ".", role: 3 });
+  assert.match(out[0], /^# RPS Game\n\n\*Streak\*: 0\n\*Point\*: 0/);
+  const orig = Math.random;
+  try {
+    Math.random = () => 0.99; // bot memilih Scissors
+    await rps.onReply({ api, event, text: "r", usersData }); // menang
+    assert.match(out.at(-1), /Bot: Scissors,\nKamu: Rock,\n\*Streak:\* 1\n\*Point:\*  0\+1\n\nKamu menang/);
+    Math.random = () => 0; // bot memilih Rock
+    await rps.onReply({ api, event, text: "p", usersData }); // Paper vs Rock = menang
+    assert.match(out.at(-1), /Point:\*  1\+2/);
+    for (let i = 1; i <= 3; i++) await rps.onReply({ api, event, text: "s", usersData }); // Scissors vs Rock = kalah
+    assert.match(out.at(-2) ?? out.at(-1), /Kamu kalah/);
+    assert.match(out.at(-1), /Kamu kalah 3\/3[\s\S]*RPS Game selesai/);
+    assert.equal(user.task, null);
+    assert.equal(money, 1.5);
+  } finally { Math.random = orig; }
+});
+
+test("translate: alias bahasa dan parsing romaji", async () => {
+  const tr = require("../cmds/translate.js");
+  assert.equal(tr._langOf("jepang"), "ja");
+  assert.equal(tr._langOf("JA"), "ja");
+  assert.equal(tr._langOf("id"), "id");
+  assert.equal(tr._langOf("zzz"), null);
+  const fake = async () => ({ ok: true, json: async () => [[["米", "Rice", null, null, 1], [null, null, "Kome", "Rice"]], null, "en"] });
+  const r = await tr._googleTranslate("Rice", "ja", fake);
+  assert.equal(r.text, "米");
+  assert.equal(r.romanized, "Kome");
+});
+
+test("upscale: skala dan hasil gambar", async () => {
+  const up = require("../cmds/upscale.js");
+  assert.equal(up._pickScale(100, 100), 4);
+  assert.equal(up._pickScale(1500, 1000), 2);
+  assert.equal(up._pickScale(3000, 2000), 1);
+  const sharp = require("sharp");
+  const src = await sharp({ create: { width: 64, height: 48, channels: 3, background: "#f80" } }).png().toBuffer();
+  const out = await up._upscaleBuffer(src);
+  assert.equal(out.outW, 256);
+  assert.equal(out.outH, 192);
+});
+
+test("redeem: merry-christmas ada dan achievement 0007 bintang 3", () => {
+  const codes = require("../codeRedeem.json");
+  const e = codes.find((c) => c.code === "merry-christmas");
+  assert.equal(e.reward.money, 67);
+  assert.equal(e.achievement, "0007");
+  const { getAchievement } = require("../cmds/lib/achievements.js");
+  const a = getAchievement("0007");
+  assert.equal(a.name, "Snowy Days!");
+  assert.equal(a.stars, 3);
+});

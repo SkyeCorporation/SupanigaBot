@@ -1,8 +1,20 @@
 [
   {
     "code": "supanigaxskyecorp",
-    "reward": { "exp": 1250, "money": 24 },
+    "reward": {
+      "exp": 1250,
+      "money": 24
+    },
     "expired": "2026-12-20T23:59:00+07:00",
+    "batasUser": 100000
+  },
+  {
+    "code": "merry-christmas",
+    "reward": {
+      "exp": 6767.67,
+      "money": 67
+    },
+    "achievement": "0007",
     "batasUser": 100000
   }
 ]
