@@ -247,7 +247,25 @@ async function sendFbPayload(api, payload, threadID, messageID, single = false) 
         errors.push(`#${idx}: ${errorText(err)}`);
       }
     }
-    throw new Error(errors.join(" | "));
+    // Jalur MQTT: membuka/memakai thread 1:1 langsung (HTTP sering ditolak Facebook untuk user tanpa thread)
+    if (typeof api.sendMessageMqtt === "function") {
+      const text = typeof payload === "string" ? payload : payload?.body;
+      const hasAttachment = payload && typeof payload === "object" && payload.attachment;
+      if (text && !hasAttachment) {
+        try {
+          const info = await Promise.race([
+            Promise.resolve(api.sendMessageMqtt(String(text), String(threadID))),
+            new Promise((_, rej) => setTimeout(() => rej(new Error("MQTT timeout (20 detik)")), 20000)),
+          ]);
+          return info;
+        } catch (err) { errors.push(`mqtt: ${errorText(err)}`); }
+      }
+    }
+    const all = errors.join(" | ");
+    const hint = /object Object|split|MessageID should/i.test(all)
+      ? " (Facebook menolak pesan ke thread ini; biasanya user belum pernah chat bot atau pesan masuk di Message Requests.)"
+      : "";
+    throw new Error(all + hint);
   });
 }
 
@@ -932,3 +950,6 @@ export function stopFacebook() {
   }
   apiFB = null;
 }
+
+// Dipakai pengujian
+export { sendFbPayload as __sendFbPayload };

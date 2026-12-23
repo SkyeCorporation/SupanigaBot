@@ -481,6 +481,24 @@ function matchExpression(tag, answer, expressions) {
  return null;
 }
 
+const pngCache = new Map();
+/** Gambar ekspresi untuk Messenger: tampil seperti stiker (persegi 512, PNG transparan tetap transparan). */
+async function expressionPng(item) {
+ const stat = fs.statSync(item.file);
+ const cached = pngCache.get(item.file);
+ if (cached && cached.mtimeMs === stat.mtimeMs) return cached.out;
+ const raw = fs.readFileSync(item.file);
+ let out = { buf: raw, mimetype: /\.png$/i.test(item.file) ? "image/png" : "image/jpeg" };
+ try {
+ const sharp = require("sharp");
+ const buf = await sharp(raw).rotate().resize(512, 512, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+ out = { buf, mimetype: "image/png" };
+ } catch { /* sharp tidak ada: kirim aslinya */ }
+ if (pngCache.size > 100) pngCache.delete(pngCache.keys().next().value);
+ pngCache.set(item.file, { mtimeMs: stat.mtimeMs, out });
+ return out;
+}
+
 async function expressionSticker(item) {
  const stat = fs.statSync(item.file);
  const cached = stickerCache.get(item.file);
@@ -900,8 +918,8 @@ async function respond({ api, event, args = [] }) {
  if (expression) {
  try {
  if (event.platform === "facebook" || api.platform === "facebook") {
- const imgBuf = fs.readFileSync(expression.file);
- await api.sendMessage({ image: imgBuf, mimetype: /\.png$/i.test(expression.file) ? "image/png" : "image/jpeg" });
+ const png = await expressionPng(expression);
+ await api.sendMessage({ image: png.buf, mimetype: png.mimetype });
  } else {
  await api.sendMessage({ sticker: await expressionSticker(expression) });
  }
@@ -942,8 +960,8 @@ async function respond({ api, event, args = [] }) {
  try {
  // Facebook Messenger: kirim gambar ekspresi langsung (bukan stiker WA)
  if (event.platform === "facebook" || api.platform === "facebook") {
- const imgBuf = fs.readFileSync(expression.file);
- await api.sendMessage({ image: imgBuf, mimetype: /\.png$/i.test(expression.file) ? "image/png" : "image/jpeg" });
+ const png = await expressionPng(expression);
+ await api.sendMessage({ image: png.buf, mimetype: png.mimetype });
  } else {
  await api.sendMessage({ sticker: await expressionSticker(expression) });
  }
