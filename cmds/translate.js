@@ -106,6 +106,7 @@ module.exports = {
     role: 0,
   },
   _langOf: langOf,
+  _LANGS: LANGS,
   _googleTranslate: googleTranslate,
   async onStart({ api, args, prefix }) {
     const lang = langOf(args[0]);

@@ -78,3 +78,29 @@ test("redeem: merry-christmas ada dan achievement 0007 bintang 3", () => {
   assert.equal(a.name, "Snowy Days!");
   assert.equal(a.stars, 3);
 });
+
+test("leaderboard: urut, banned dikecualikan, gambar HD", async () => {
+  const lb = require("../cmds/leaderboard.js");
+  const mk = (id, nama, money, banned = false) => ({ userID: id, nama, money, level: 1, exp: 0, totalChat: id, totalCommand: 0, status: { banned } });
+  const users = [mk(1, "A", 10), mk(2, "B", 500), mk(3, "C", 9999, true), mk(4, "D<&>", 50)];
+  assert.deepEqual(lb._rank(users, "money").map((r) => r.u.userID), [2, 4, 1]);
+  const png = await lb._render(users, "money", 2);
+  assert.equal(png.slice(1, 4).toString(), "PNG");
+  assert.ok(png.readUInt32BE(16) >= 2400);
+  await lb._render([], "level", null);
+});
+
+test("c cmoney: set, tambah, kurang, tolak negatif dan non-admin", async () => {
+  const c = require("../cmds/c.js");
+  let u = { userID: 1, nama: "X", nomor: "62811", money: 100 };
+  const usersData = { getByID: async (id) => (id === 1 ? { ...u } : null), set: async (n, d) => { u = { ...u, ...d }; return u; } };
+  const out = [];
+  const api = { reply: async (t) => out.push(t) };
+  const run = (args, role = 3) => c.onStart({ api, event: { senderNumber: "628", chatJid: "x" }, args, groupsData: {}, usersData, config: { admin: [], moderator: [] }, utils: { normalizeNumber: (x) => x }, prefix: ".", role, user: {} });
+  await run(["cmoney", "1", "520"]); assert.equal(u.money, 520);
+  await run(["cmoney", "1", "+10"]); assert.equal(u.money, 530);
+  await run(["cmoney", "1", "-20"]); assert.equal(u.money, 510);
+  await run(["cmoney", "1", "-9999"]); assert.equal(u.money, 510); assert.match(out.at(-1), /negatif/);
+  await run(["cmoney", "1", "5"], 2); assert.equal(u.money, 510); assert.match(out.at(-1), /Admin Bot/);
+  await run(["cmoney", "9", "5"]); assert.match(out.at(-1), /tidak ditemukan/);
+});
