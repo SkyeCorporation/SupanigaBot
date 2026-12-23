@@ -439,10 +439,6 @@ export async function handleFacebookMessage(api, event) {
     if (isDuplicateMessage(event.messageID)) return;
 
     const earlyThread = String(event.threadID || event.senderID);
-    if (!threadReady(earlyThread)) {
-      // jangan spam proses di thread yang sama terlalu cepat
-      return;
-    }
 
     // Ambil teks dari beberapa field FCA (chat pribadi sering beda shape)
     const text = String(
@@ -458,6 +454,8 @@ export async function handleFacebookMessage(api, event) {
     const michelleRest = text.startsWith(prefix) ? null : matchMichelleCall(text);
     const michelleBare = michelleRest !== null;
     const isCommand = text.startsWith(prefix) || michelleBare;
+    // Batas kecepatan hanya untuk command; jawaban game, gambar setav, dll tidak boleh terbuang
+    if (isCommand && !threadReady(earlyThread)) return;
     let body = "";
     if (michelleBare) {
       body = michelleBody(michelleRest);
