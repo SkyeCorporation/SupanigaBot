@@ -128,7 +128,7 @@ module.exports = {
     dmSubs: ["stop", "skip"],
   },
   hasPendingSelection(chatJid, nomor, quotedId, text, event) {
-    if (event?.isGroup) return false;
+    if (!grp.acceptsAnswer(event, quotedId)) return false;
     return sessions.has(String(nomor)) && /^-?\d{1,18}(?:[.,]\d+)?$/.test(String(text || "").trim());
   },
   async onReply({ api, event, text, usersData }) {
@@ -175,7 +175,7 @@ module.exports = {
     const user = await usersData.get(nomor);
     if (user?.task && user.task !== TASK) return api.reply(`Kamu masih dalam task: *${user.task}*.\nKetik ${prefix}cancel untuk membatalkan.`);
     if (sessions.has(nomor)) {
-      if (event.isGroup) return api.reply("Permainan masih berjalan, lanjutkan di DM bot.");
+      if (event.isGroup && !grp.fbGroup(event)) return api.reply("Permainan masih berjalan, lanjutkan di DM bot.");
       return api.reply(`Permainan masih berjalan.\n\n${prompt(sessions.get(nomor))}\n\nKetik ${prefix}mathr stop untuk berhenti dan mengambil reward.`);
     }
     const wait = (role >= 2 ? 0 : await usersData.mrCooldown(nomor)) - Date.now();
@@ -185,12 +185,13 @@ module.exports = {
     }
 
     const dmJid = await grp.dmTarget(usersData, nomor, event);
-    const s = { exempt: role >= 2, nomor, chatJid: event.isGroup ? dmJid : event.chatJid, api, level: sub, wrong: 0, correct: 0, total: 0, q: null, deadline: 0 };
+    const viaDm = event.isGroup && !grp.fbGroup(event);
+    const s = { exempt: role >= 2, nomor, chatJid: viaDm ? dmJid : event.chatJid, api, level: sub, wrong: 0, correct: 0, total: 0, q: null, deadline: 0 };
     nextQuestion(s, usersData);
     sessions.set(nomor, s);
     await usersData.setTask(nomor, TASK);
     const rules = `Balas dengan angka jawabannya. Waktu tiap soal 60 detik. Salah atau waktu habis: soal diganti, point tidak berkurang. Maksimal salah ${MAX_WRONG}.`;
-    if (!event.isGroup) { await post(s, api, "reply", "", rules); return; }
+    if (!viaDm) { await post(s, api, "reply", "", rules + (event.isGroup ? grp.REPLY_HINT : "")); return; }
     try {
       await post(s, api, "send", "", rules);
     } catch (e) {

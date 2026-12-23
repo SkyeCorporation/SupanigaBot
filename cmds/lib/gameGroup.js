@@ -38,4 +38,20 @@ async function announce(api, usersData, nomor, text) {
   } catch (e) { console.warn(`[game] gagal kirim hasil ke grup: ${e.message}`); }
 }
 
-module.exports = { remember, announce, dmJidFor, dmTarget };
+/**
+ * Facebook di grup: DM bot tidak andal (chat pribadi Messenger terenkripsi, bot tidak bisa membaca/mengirim),
+ * jadi game dimainkan langsung di grup. Jawaban hanya diterima bila membalas (reply) pesan.
+ */
+function fbGroup(event) {
+  return event?.platform === "facebook" && !!event?.isGroup;
+}
+
+/** Jawaban game diterima di chat pribadi, atau di grup Facebook bila pesan membalas pesan lain. */
+function acceptsAnswer(event, quotedId) {
+  if (!event?.isGroup) return true;
+  return fbGroup(event) && !!quotedId;
+}
+
+const REPLY_HINT = "\n\nBalas (reply) pesan ini untuk menjawab.";
+
+module.exports = { remember, announce, dmJidFor, dmTarget, fbGroup, acceptsAnswer, REPLY_HINT };

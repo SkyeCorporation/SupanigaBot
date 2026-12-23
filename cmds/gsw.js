@@ -130,7 +130,7 @@ module.exports = {
     dmSubs: ["stop", "skip"],
   },
   hasPendingSelection(chatJid, nomor, quotedId, text, event) {
-    if (event?.isGroup) return false; // jawaban hanya diterima di chat pribadi
+    if (!grp.acceptsAnswer(event, quotedId)) return false; // jawaban di chat pribadi, atau reply di grup Facebook
     const s = sessions.get(key(chatJid, nomor));
     return !!s && /^[\p{L}'-]{1,40}$/u.test(String(text || "").trim());
   },
@@ -169,7 +169,8 @@ module.exports = {
   async onStart({ api, args, event, usersData, prefix, role }) {
     const nomor = event.senderNumber;
     const dmJid = await grp.dmTarget(usersData, nomor, event);
-    const chatJid = event.isGroup ? dmJid : event.chatJid;
+    const viaDm = event.isGroup && !grp.fbGroup(event);
+    const chatJid = viaDm ? dmJid : event.chatJid;
     const k = key(chatJid, nomor);
     const sub = String(args[0] || "").toLowerCase();
     await grp.remember(usersData, event);
@@ -182,7 +183,7 @@ module.exports = {
     if (sub === "skip") {
       const cur = sessions.get(k);
       if (!cur) return api.reply(`Tidak ada permainan Guest Word yang sedang berjalan. Mulai dengan ${prefix}gsw <id|en>`);
-      if (event.isGroup) return api.reply("Skip dilakukan di DM bot.");
+      if (viaDm) return api.reply("Skip dilakukan di DM bot.");
       cur.api = api; cur.chatJid = event.chatJid;
       return doSkip(cur, api, usersData);
     }
@@ -202,7 +203,7 @@ module.exports = {
     await usersData.setTask(nomor, TASK);
     arm(s, usersData);
     const rules = `${prompt(s)}\n\nKetik jawabannya (huruf besar atau kecil bebas). Maksimal salah ${MAX_WRONG}. Ketik skip untuk ganti kata (maksimal ${MAX_SKIP}). Berhenti jika tidak menjawab 15 menit. Reward per kata tanpa salah ${money(RATE * FULL)}.`;
-    if (!event.isGroup) return api.reply(rules);
+    if (!viaDm) return api.reply(rules + (event.isGroup ? grp.REPLY_HINT : ""));
     try {
       await api.sendMessage(rules, dmJid);
     } catch (e) {

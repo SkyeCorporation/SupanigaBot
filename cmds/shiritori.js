@@ -108,7 +108,7 @@ module.exports = {
     dmSubs: ["stop", "skip"],
   },
   hasPendingSelection(chatJid, nomor, quotedId, text, event) {
-    if (event?.isGroup) return false;
+    if (!grp.acceptsAnswer(event, quotedId)) return false;
     return sessions.has(String(nomor)) && /^[\p{L}]{1,30}$/u.test(String(text || "").trim());
   },
   async onReply({ api, event, text, usersData }) {
@@ -168,7 +168,7 @@ module.exports = {
     const user = await usersData.get(nomor);
     if (user?.task && user.task !== TASK) return api.reply(`Kamu masih dalam task: *${user.task}*.\nKetik ${prefix}cancel untuk membatalkan.`);
     if (sessions.has(nomor)) {
-      if (event.isGroup) return api.reply("Permainan masih berjalan, lanjutkan di DM bot.");
+      if (event.isGroup && !grp.fbGroup(event)) return api.reply("Permainan masih berjalan, lanjutkan di DM bot.");
       return api.reply(`Permainan masih berjalan.\n\n${prompt(sessions.get(nomor))}\n\nKetik ${prefix}shiritori stop untuk berhenti dan mengambil reward.`);
     }
     const left = (role >= 2 ? 0 : await usersData.skCooldown(nomor)) - Date.now();
@@ -179,12 +179,13 @@ module.exports = {
 
     const dmJid = await grp.dmTarget(usersData, nomor, event);
     const botWord = await startWord(sub);
-    const s = { exempt: role >= 2, nomor, chatJid: event.isGroup ? dmJid : event.chatJid, api, lang: sub, wrong: 0, correct: 0, total: 0, botWord, used: new Set([botWord]) };
+    const viaDm = event.isGroup && !grp.fbGroup(event);
+    const s = { exempt: role >= 2, nomor, chatJid: viaDm ? dmJid : event.chatJid, api, lang: sub, wrong: 0, correct: 0, total: 0, botWord, used: new Set([botWord]) };
     sessions.set(nomor, s);
     await usersData.setTask(nomor, TASK);
     arm(s, usersData);
     const rules = `${prompt(s)}\n\nBalas dengan satu kata berawalan huruf *${last(botWord).toUpperCase()}*. Kata harus ada di kamus dan belum dipakai. Tidak ada skip. Maksimal salah ${MAX_WRONG}, berhenti jika tidak menjawab dalam 1 menit. Reward ${money(RATE * POINT)} per kata benar.`;
-    if (!event.isGroup) return api.reply(rules);
+    if (!viaDm) return api.reply(rules + (event.isGroup ? grp.REPLY_HINT : ""));
     try {
       await api.sendMessage(rules, dmJid);
     } catch (e) {

@@ -67,7 +67,7 @@ module.exports = {
 
   // Langkah hanya dibaca di chat pribadi, saat ada sesi aktif, contoh: A2 A4
   hasPendingSelection(chatJid, nomor, quotedId, text, event) {
-    if (event?.isGroup) return false;
+    if (!grp.acceptsAnswer(event, quotedId)) return false;
     const s = sessions.get(String(nomor));
     if (s && Date.now() - s.at > IDLE_MS) { drop(s); return false; }
     return !!s && MOVE_RE.test(String(text || "").trim());
@@ -155,7 +155,7 @@ module.exports = {
     const user = await usersData.get(nomor);
     if (user?.task && user.task !== TASK) return api.reply(`Kamu masih dalam task: *${user.task}*.\nKetik ${prefix}cancel untuk membatalkan.`);
     if (sessions.has(nomor)) {
-      return api.reply(event.isGroup ? "Permainan catur masih berjalan, lanjutkan di DM bot." : `Permainan catur masih berjalan. Ketik ${prefix}chess board untuk melihat papan atau ${prefix}chess resign untuk menyerah.`);
+      return api.reply(event.isGroup && !grp.fbGroup(event) ? "Permainan catur masih berjalan, lanjutkan di DM bot." : `Permainan catur masih berjalan. Ketik ${prefix}chess board untuk melihat papan atau ${prefix}chess resign untuk menyerah.`);
     }
 
     let r;
@@ -169,12 +169,13 @@ module.exports = {
 
     const d = r.data;
     const dmJid = await grp.dmTarget(usersData, nomor, event);
-    const s = { room: d.room, nomor, chatJid: event.isGroup ? dmJid : event.chatJid, groupJid: event.isGroup ? event.chatJid : null, levelName: LEVELS[sub], at: Date.now() };
+    const viaDm = event.isGroup && !grp.fbGroup(event);
+    const s = { room: d.room, nomor, chatJid: viaDm ? dmJid : event.chatJid, groupJid: viaDm ? event.chatJid : null, levelName: LEVELS[sub], at: Date.now() };
     sessions.set(nomor, s);
     await usersData.setTask(nomor, TASK);
-    const help = "Kirim langkah seperti *E2 E4*. Menyerah: " + `${prefix}chess resign`;
+    const help = "Kirim langkah seperti *E2 E4*. Menyerah: " + `${prefix}chess resign` + (event.isGroup ? " Di grup, balas (reply) pesan bot saat mengirim langkah." : "");
     try {
-      if (event.isGroup) await sendBoard((c) => api.sendMessage(c, dmJid), d, help);
+      if (viaDm) await sendBoard((c) => api.sendMessage(c, dmJid), d, help);
       else await sendBoard((c) => api.reply(c), d, help);
     } catch (e) {
       console.warn(`[chess] kirim ke DM (${dmJid}) gagal: ${e?.message || e}`);
@@ -182,6 +183,6 @@ module.exports = {
       await usersData.clearTask(nomor).catch(() => {});
       return api.reply(`Gagal mengirim papan ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.\nAlasan: ${String(e?.message || e).slice(0, 120)}`);
     }
-    if (event.isGroup) return api.reply(`Permainan catur melawan Michelle AI (${LEVELS[sub]}) sudah dimulai, silahkan periksa DM bot anda.`);
+    if (viaDm) return api.reply(`Permainan catur melawan Michelle AI (${LEVELS[sub]}) sudah dimulai, silahkan periksa DM bot anda.`);
   },
 };
