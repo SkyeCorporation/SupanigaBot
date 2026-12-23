@@ -9,6 +9,7 @@ import { log } from "./logger.js";
 import { resolveNumber, numberToJid, normalizeNumber, maskNumber } from "./number.js";
 import { getRoleLevel, shouldRespond, hasPermission, isFreeOfCharge, ROLE_NAMES } from "./permissions.js";
 import { state, bus } from "./state.js";
+import { handleTask, startTask, cancelTask } from "./tasks.js";
 
 const cooldowns = new Map(); // `${cmd}:${nomor}` -> timestamp
 const groupCache = new Map(); // groupJid -> { data, at }
@@ -66,13 +67,6 @@ export async function handleMessage(sock, msg) {
   const content = normalizeMessageContent(msg.message);
   const text = getText(content).trim();
   const prefix = config.prefix;
-  if (!text.startsWith(prefix)) return;
-
-  const body = text.slice(prefix.length).trim();
-  if (!body) return;
-  const [rawName, ...args] = body.split(/\s+/);
-  const commandName = rawName.toLowerCase();
-
   const isGroup = chatJid.endsWith("@g.us");
   const groupMeta = isGroup ? await getGroupMeta(sock, chatJid) : null;
   const senderJid = isGroup ? msg.key.participant : chatJid;
@@ -95,6 +89,24 @@ export async function handleMessage(sock, msg) {
 
   const allow = shouldRespond({ roleLevel, user, group, isGroup });
   if (!allow.ok) return; // diam: user dibanned / grup dibanned / belum regist
+
+  const taskApi = createApi(sock, msg, chatJid);
+  const taskHandled = await handleTask({
+    message: msg,
+    content,
+    text,
+    chatJid,
+    senderNumber: nomor,
+    api: taskApi,
+    usersData,
+  });
+  if (taskHandled) return;
+
+  if (!text.startsWith(prefix)) return;
+  const body = text.slice(prefix.length).trim();
+  if (!body) return;
+  const [rawName, ...args] = body.split(/\s+/);
+  const commandName = rawName.toLowerCase();
 
   const ctx = getContextInfo(content);
   const api = createApi(sock, msg, chatJid);
@@ -177,7 +189,7 @@ export async function handleMessage(sock, msg) {
       prefix,
       commandName: cfg.name,
       commands: commandList,
-      utils: { normalizeNumber, maskNumber, numberToJid, ROLE_NAMES, uptime: () => Date.now() - state.startedAt },
+      utils: { normalizeNumber, maskNumber, numberToJid, ROLE_NAMES, startTask, cancelTask, uptime: () => Date.now() - state.startedAt },
     });
   } catch (err) {
     state.stats.errors++;

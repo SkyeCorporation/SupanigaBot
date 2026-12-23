@@ -20,7 +20,8 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
       userID       INTEGER PRIMARY KEY AUTOINCREMENT,
       nomor        TEXT    NOT NULL UNIQUE,
       nama         TEXT    NOT NULL DEFAULT 'Unknown',
-      money        INTEGER NOT NULL DEFAULT 0,
+      money        REAL    NOT NULL DEFAULT 0,
+      exp          REAL    NOT NULL DEFAULT 0,
       banned       INTEGER NOT NULL DEFAULT 0,
       bannedReason TEXT,
       createdAt    TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -36,7 +37,28 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
       createdAt    TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updatedAt    TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS achievements (
+      achievementID TEXT NOT NULL PRIMARY KEY,
+      name          TEXT NOT NULL,
+      tier          TEXT NOT NULL DEFAULT '',
+      rewardMoney   REAL NOT NULL DEFAULT 0,
+      rewardExp     REAL NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS userAchievements (
+      nomor         TEXT NOT NULL,
+      achievementID TEXT NOT NULL,
+      achievedAt    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (nomor, achievementID),
+      FOREIGN KEY (nomor) REFERENCES users(nomor) ON DELETE CASCADE,
+      FOREIGN KEY (achievementID) REFERENCES achievements(achievementID)
+    );
   `);
+  const columns = db.prepare("PRAGMA table_info(users)").all();
+  if (!columns.some((c) => c.name === "exp")) db.exec("ALTER TABLE users ADD COLUMN exp REAL NOT NULL DEFAULT 0");
+  db.prepare(`
+    INSERT OR IGNORE INTO achievements (achievementID, name, tier, rewardMoney, rewardExp)
+    VALUES ('0007', 'Snowy Days!', 'B3', 67, 6767.67)
+  `).run();
   return db;
 }
 
@@ -53,7 +75,8 @@ function toUser(row) {
     nomor: row.nomor,
     nama: row.nama,
     userID: row.userID,
-    money: row.money,
+    money: Number(row.money) || 0,
+    exp: Number(row.exp) || 0,
     status: { banned: !!row.banned, bannedReason: row.bannedReason || null },
     createdAt: row.createdAt,
   };
@@ -90,30 +113,65 @@ export const usersData = {
   async getOrCreate(nomor, nama) {
     return (await this.get(nomor)) || this.create(nomor, nama);
   },
-  /** Update sebagian data: { nama, money, status: { banned, bannedReason } } */
+  /** Update sebagian data: { nama, money, exp, status: { banned, bannedReason } } */
   async set(nomor, data = {}) {
     const n = normalizeNumber(nomor);
     const current = await this.getOrCreate(n);
     const next = {
       nama: data.nama ?? current.nama,
-      money: Math.trunc(Number(data.money ?? current.money)) || 0,
+      money: Number(data.money ?? current.money) || 0,
+      exp: Number(data.exp ?? current.exp) || 0,
       banned: data.status?.banned ?? current.status.banned,
       bannedReason: data.status?.bannedReason !== undefined ? data.status.bannedReason : current.status.bannedReason,
     };
     getDb()
       .prepare(
-        "UPDATE users SET nama=?, money=?, banned=?, bannedReason=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?",
+        "UPDATE users SET nama=?, money=?, exp=?, banned=?, bannedReason=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?",
       )
-      .run(next.nama, next.money, next.banned ? 1 : 0, next.bannedReason || null, n);
+      .run(next.nama, next.money, next.exp, next.banned ? 1 : 0, next.bannedReason || null, n);
     return this.get(n);
   },
   async addMoney(nomor, amount) {
     const u = await this.getOrCreate(nomor);
-    return this.set(u.nomor, { money: u.money + Math.trunc(Number(amount) || 0) });
+    return this.set(u.nomor, { money: u.money + (Number(amount) || 0) });
   },
   async subtractMoney(nomor, amount) {
     const u = await this.getOrCreate(nomor);
-    return this.set(u.nomor, { money: u.money - Math.trunc(Number(amount) || 0) });
+    return this.set(u.nomor, { money: u.money - (Number(amount) || 0) });
+  },
+  async addExp(nomor, amount) {
+    const u = await this.getOrCreate(nomor);
+    return this.set(u.nomor, { exp: u.exp + (Number(amount) || 0) });
+  },
+  async hasAchievement(nomor, achievementID) {
+    return !!getDb()
+      .prepare("SELECT 1 FROM userAchievements WHERE nomor=? AND achievementID=?")
+      .get(normalizeNumber(nomor), achievementID);
+  },
+  async grantAchievement(nomor, achievementID) {
+    const n = normalizeNumber(nomor);
+    if (!n) return null;
+    const achievement = getDb()
+      .prepare("SELECT * FROM achievements WHERE achievementID=?")
+      .get(achievementID);
+    if (!achievement) return null;
+    const already = await this.hasAchievement(n, achievementID);
+    if (already) return { granted: false, achievement };
+    getDb().prepare(
+      "INSERT INTO userAchievements (nomor, achievementID) VALUES (?, ?)",
+    ).run(n, achievementID);
+    await this.addMoney(n, achievement.rewardMoney);
+    await this.addExp(n, achievement.rewardExp);
+    return { granted: true, achievement };
+  },
+  async getAchievements(nomor) {
+    return getDb().prepare(`
+      SELECT a.*, ua.achievedAt
+      FROM userAchievements ua
+      JOIN achievements a ON a.achievementID=ua.achievementID
+      WHERE ua.nomor=?
+      ORDER BY ua.achievedAt
+    `).all(normalizeNumber(nomor));
   },
   async ban(nomor, reason = null) {
     return this.set(nomor, { status: { banned: true, bannedReason: reason } });

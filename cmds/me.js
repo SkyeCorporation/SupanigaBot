@@ -7,7 +7,8 @@ module.exports = {
     price: 0,
     role: 0,
   },
-  onStart: async function ({ api, user, role, utils }) {
+  onStart: async function ({ api, user, role, utils, usersData }) {
+    const achievements = await usersData.getAchievements(user.nomor);
     await api.reply(
       [
         "👤 *Profil Kamu*",
@@ -15,6 +16,8 @@ module.exports = {
         `• Nama: ${user.nama}`,
         `• Nomor: ${user.nomor}`,
         `• Saldo: ${user.money.toLocaleString("id-ID")}`,
+        `• Exp: ${(user.exp || 0).toLocaleString("id-ID")}`,
+        `• Achievement: ${achievements.length ? achievements.map((a) => `${a.name} (${a.achievementID}/${a.tier})`).join(", ") : "-"}`,
         `• Role: ${utils.ROLE_NAMES[role]}`,
       ].join("\n"),
     );
