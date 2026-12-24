@@ -5,6 +5,7 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
+    "Kartu status dan whois dirombak total: sampul kustom (.setbg) di bagian atas, foto profil bulat, warna kartu otomatis mengikuti warna dominan sampul, font baru, serta total achievement, reinkarnasi, dan warning",
     "Gemini: bila kuota harian model utama habis di semua API key, otomatis pindah ke model cadangan (GEMINI_FALLBACK_MODELS, default gemini-4-hydrogen)",
     "Leaderboard: kategori dollar, aset (uang + semua inventory + modal saham), level, gacha (total semua game gacha), streak RPS, jawaban GSW, Shiritori, Mathr hard, chat, command; statistik game mulai dicatat sejak update ini",
     "Command baru: lang (daftar bahasa), leaderboard/lb/top/topboard (kartu HD: money, level, chat, cmd), .c cmoney <ID> <jumlah|+n|-n> (Admin Bot); ban, bangc, unban, unbangc dihapus karena sudah ada di .c",

@@ -27,9 +27,9 @@ test("foto profil terang tidak digelapkan oleh kartu status", async () => {
     avatarUrl: `data:image/png;base64,${brightAvatar.toString("base64")}`,
   });
   const metadata = await sharp(image).metadata();
-  assert.equal(metadata.width, 1400);
-  assert.equal(metadata.height, 840);
-  const avatarCrop = await sharp(image).extract({ left: 130, top: 224, width: 150, height: 150 }).png().toBuffer();
+  assert.equal(metadata.width, 2100);
+  assert.equal(metadata.height, 1260);
+  const avatarCrop = await sharp(image).extract({ left: 235, top: 502, width: 100, height: 100 }).png().toBuffer();
   const { channels } = await sharp(avatarCrop).stats();
   const brightness = channels.slice(0, 3).reduce((sum, channel) => sum + channel.mean, 0) / 3;
   assert.ok(brightness > 220, `Foto menjadi gelap: rata-rata RGB ${brightness}`);

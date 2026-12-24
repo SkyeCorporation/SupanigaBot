@@ -159,3 +159,27 @@ test("c cexp: set, tambah, kurang, naik level, tolak non-admin", async () => {
   await run(["cexp", "1", "5"], 2); assert.match(out.at(-1), /Admin Bot/);
   await run(["cexp", "9", "5"]); assert.match(out.at(-1), /tidak ditemukan/);
 });
+
+test("kartu profil: palet mengikuti warna dominan sampul dan semua data tampil", async () => {
+  const sharp = require("sharp");
+  const { paletteFromImage, renderProfileCard } = require("../cmds/lib/profile-card.js");
+  const hue = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    if (!d) return 0;
+    const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
+  };
+  const blue = await sharp({ create: { width: 200, height: 100, channels: 3, background: "#1e40ff" } }).png().toBuffer();
+  const red = await sharp({ create: { width: 200, height: 100, channels: 3, background: "#ff2a2a" } }).png().toBuffer();
+  const tb = await paletteFromImage(blue);
+  const tr = await paletteFromImage(red);
+  assert.ok(Math.abs(hue(tb.a) - 230) < 25, `biru: ${tb.a}`);
+  assert.ok(hue(tr.a) < 15 || hue(tr.a) > 345, `merah: ${tr.a}`);
+  const gray = await sharp({ create: { width: 50, height: 50, channels: 3, background: "#808080" } }).png().toBuffer();
+  assert.equal((await paletteFromImage(gray)).source, "neutral");
+  const base = { name: "U", userID: 2, money: 5, level: 1, exp: 0, expToNext: 100, totalChat: 1, totalCommand: 1, totalAch: 2, rein: 1, warns: 3 };
+  const img = await renderProfileCard({ ...base, coverBuffer: blue });
+  assert.equal((await sharp(img).metadata()).width, 2100);
+  await renderProfileCard(base);
+});

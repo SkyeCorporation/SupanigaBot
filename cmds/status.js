@@ -5,7 +5,7 @@ module.exports = {
  name: "status",
  aliases: ["profil"],
  cooldown: 60,
- description: "Menampilkan kartu status Anda: foto profil, nama, ID, saldo, level, dan EXP",
+ description: "Menampilkan kartu profil Anda: sampul (.setbg), foto, level, EXP, chat, command, achievement, reinkarnasi, dan warning",
  usage: "status",
  category: "User",
  price: 0,
