@@ -22,25 +22,11 @@ function displayName(user) {
   return nama;
 }
 
-async function resolveAvatarUrl(api, user, { platform } = {}) {
+async function resolveAvatarUrl(api, user) {
+  // Foto kustom (.setav) bila ada; selain itu selalu template (tidak memakai foto profil WhatsApp/Facebook).
   const custom = user?.avatar || (await getAvatar(user.nomor).catch(() => null));
   if (custom) return custom;
-  if (platform === "facebook" || api?.platform === "facebook") {
-    if (fs.existsSync(TEMPLATE_JPG)) return `file://${TEMPLATE_JPG}`;
-    return null;
-  }
-  // PP WA timeout ketat biar status cepat
-  if (typeof api.profilePictureUrl === "function") {
-    try {
-      return await Promise.race([
-        api.profilePictureUrl(user.nomor),
-        new Promise((r) => setTimeout(() => r(null), 2500)),
-      ]);
-    } catch {
-      return null;
-    }
-  }
-  return null;
+  return fs.existsSync(TEMPLATE_JPG) ? `file://${TEMPLATE_JPG}` : null;
 }
 
 /** Total pull + bulk di semua gacha (counter statistik, bukan isi inventory). */

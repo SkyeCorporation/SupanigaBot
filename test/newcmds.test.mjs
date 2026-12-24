@@ -195,3 +195,23 @@ test("vanity: aturan huruf, angka, panjang", () => {
   assert.equal(validateVanity("ab_cd").ok, false);
   assert.equal(validateVanity("abcdefg8").ok, true);
 });
+
+test("setname: batas 14 karakter dan karakter yang diizinkan", () => {
+  const { _validateName } = require("../cmds/setname.js");
+  assert.equal(_validateName("Demian_01-x").ok, true);
+  assert.equal(_validateName("abcdefghijklmn").ok, true); // 14
+  assert.equal(_validateName("abcdefghijklmno").ok, false); // 15
+  assert.equal(_validateName("Luxion Skye").ok, false); // spasi
+  assert.equal(_validateName("Luxion!").ok, false);
+  assert.equal(_validateName("Lúxion").ok, false);
+});
+
+test("status: tanpa foto kustom selalu memakai template, bukan PP WhatsApp", async () => {
+  const { resolveAvatarUrl, TEMPLATE_JPG } = require("../cmds/lib/user-status.js");
+  let called = false;
+  const api = { platform: "whatsapp", profilePictureUrl: async () => { called = true; return "https://x/pp.jpg"; } };
+  const url = await resolveAvatarUrl(api, { nomor: "62800", avatar: null });
+  assert.equal(called, false);
+  assert.equal(url, `file://${TEMPLATE_JPG}`);
+  assert.equal(await resolveAvatarUrl(api, { nomor: "62800", avatar: "https://i.ibb.co/a.jpg" }), "https://i.ibb.co/a.jpg");
+});
