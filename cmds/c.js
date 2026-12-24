@@ -314,7 +314,7 @@ module.exports = {
  aliases: ["cardinal"],
  cooldown: 3,
  description: "Cardinal: registrasi grup, info grup/user (gambar), warn, moderasi. Ketik c help",
- usage: "c help | gr/ugr/gi [GID] | ui <ID user> | warn <ID user> <alasan> | ban/unban | gban/ungban | cmdload | cboost | cmoney | custach | caivoice | udbr | dbr",
+ usage: "c help | gr/ugr/gi [GID] | ui <ID user> | warn <ID user> <alasan> | ban/unban | gban/ungban | cmdload | cboost | cmoney | cexp | custach | caivoice | udbr | dbr",
  category: "Admin",
  price: 0,
  role: 2,
@@ -472,6 +472,20 @@ module.exports = {
  return api.reply(`Boost user #${updated.userID} (${updated.nama}): *${updated.boost ? "true" : "false"}*\nPull dan bulk gacha ${updated.boost ? "memakai" : "tidak memakai"} ?boost=true.`);
  }
 
+ if (action === "cexp") {
+ if (!(role >= 3)) return api.reply("Atur EXP khusus Admin Bot.");
+ const id = botID(target);
+ const raw = String(rest[0] ?? "").trim();
+ if (!id || !/^[+-]?\d+$/.test(raw)) return api.reply(`Gunakan: ${prefix}c cexp <ID user> <jumlah>\nContoh: ${prefix}c cexp 1 500 (EXP jadi 500), ${prefix}c cexp 1 +100 (tambah), ${prefix}c cexp 1 -50 (kurangi)\nEXP dihitung per level; melebihi batas level akan naik level, dan level tidak pernah turun.`);
+ const targetUser = await usersData.getByID(id);
+ if (!targetUser) return api.reply(`User dengan ID ${id} tidak ditemukan.`);
+ const amount = Number(raw);
+ const relative = raw.startsWith("+") || raw.startsWith("-");
+ const next = Math.max(0, relative ? targetUser.exp + amount : amount);
+ const { user: after, leveledUp } = await usersData.setExp(targetUser.nomor, next);
+ return api.reply(`*EXP diubah*\n*User:* #${targetUser.userID} (${targetUser.nama})\n*Sebelum:* Level ${targetUser.level}, ${targetUser.exp} EXP\n*Sesudah:* Level ${after.level}, ${after.exp} EXP${leveledUp ? ` (naik ${leveledUp} level)` : ""}`);
+ }
+
  if (action === "cmoney") {
  if (!(role >= 3)) return api.reply("Atur uang khusus Admin Bot.");
  const id = botID(target);
@@ -554,6 +568,7 @@ module.exports = {
  "*Khusus Admin Bot*",
  `• ${p}c cmdload [nama] — muat ulang command`,
  `• ${p}c cboost <ID user> [on|off] — boost user`,
+ `• ${p}c cexp <ID user> <jumlah|+jumlah|-jumlah> — atur EXP user`,
  `• ${p}c cmoney <ID user> <jumlah|+jumlah|-jumlah> — atur uang user`,
  `• ${p}c custach <bintang> <ID user> <ID ach> <nama> — achievement kustom`,
  `• ${p}c caivoice [nvidia|gemini] — suara Michelle`,

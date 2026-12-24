@@ -141,3 +141,21 @@ test("gemini: kuota habis di semua key -> pindah ke model cadangan", async () =>
   await ai._callGemini({}, fake); // model utama sedang istirahat: langsung ke cadangan
   assert.deepEqual(calls, ["gemini-4-hydrogen"]);
 });
+
+test("c cexp: set, tambah, kurang, naik level, tolak non-admin", async () => {
+  const c = require("../cmds/c.js");
+  const { applyExp } = await import("../core/level.js");
+  let u = { userID: 1, nama: "X", nomor: "62811", level: 2, exp: 50 };
+  const usersData = {
+    getByID: async (id) => (id === 1 ? { ...u } : null),
+    setExp: async (_, e) => { const n = applyExp(u.level, 0, e); u = { ...u, level: n.level, exp: n.exp }; return { user: u, leveledUp: n.leveledUp }; },
+  };
+  const out = [];
+  const api = { reply: async (t) => out.push(t) };
+  const run = (args, role = 3) => c.onStart({ api, event: { senderNumber: "628", chatJid: "x" }, args, groupsData: {}, usersData, config: { admin: [], moderator: [] }, utils: { normalizeNumber: (x) => x }, prefix: ".", role, user: {} });
+  await run(["cexp", "1", "120"]); assert.equal(u.exp, 120); assert.equal(u.level, 2);
+  await run(["cexp", "1", "+100"]); assert.equal(u.level, 3); assert.equal(u.exp, 20); // 220 - 200 (batas level 2)
+  await run(["cexp", "1", "-999"]); assert.equal(u.exp, 0); assert.equal(u.level, 3);
+  await run(["cexp", "1", "5"], 2); assert.match(out.at(-1), /Admin Bot/);
+  await run(["cexp", "9", "5"]); assert.match(out.at(-1), /tidak ditemukan/);
+});

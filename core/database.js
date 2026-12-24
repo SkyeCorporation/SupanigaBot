@@ -1203,6 +1203,13 @@ export const usersData = {
       .run(next.level, next.exp, u.nomor);
     return { user: await this.get(u.nomor), leveledUp: next.leveledUp };
   },
+  /** Atur EXP level saat ini; kelebihan dari batas level naik level otomatis (level tidak pernah turun). */
+  async setExp(nomor, exp) {
+    const u = await this.getOrCreate(nomor);
+    const next = applyExp(u.level, 0, Math.max(0, Math.trunc(Number(exp) || 0)));
+    getDb().prepare("UPDATE users SET level=?, exp=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(next.level, next.exp, u.nomor);
+    return { user: await this.get(u.nomor), leveledUp: next.leveledUp };
+  },
   /** Atur level secara langsung (EXP direset ke 0). */
   async setLevel(nomor, level) {
     const u = await this.getOrCreate(nomor);
