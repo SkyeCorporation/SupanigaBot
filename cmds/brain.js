@@ -3,7 +3,7 @@ const runtime = require("./lib/brain-runtime.cjs");
 function brainDescription(id) {
  const brain = runtime.BRAINS[id];
  if (id === 1) {
- const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+ const model = [process.env.GEMINI_MODEL || "gemini-3.5-flash-lite", ...String(process.env.GEMINI_FALLBACK_MODELS ?? "gemini-4-hydrogen").split(/[,\s]+/).filter(Boolean)].join(" > ");
  return `${brain.name} (model aktif: ${model})`;
  }
  return `${brain.name} (${brain.model})`;

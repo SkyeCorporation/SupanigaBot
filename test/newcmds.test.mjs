@@ -121,3 +121,23 @@ test("leaderboard: kategori game, aset, gacha memakai extras", async () => {
   assert.deepEqual(ids("gacha"), [1, 2]); // max(counter, kartu dimiliki): 5 vs 1
   for (const m of Object.keys(lb._modes)) await lb._render(users, m, 1, extras);
 });
+
+test("gemini: kuota habis di semua key -> pindah ke model cadangan", async () => {
+  const ai = require("../cmds/ai.js");
+  process.env.GEMINI_API_KEY = "k1"; process.env.GEMINI_API_KEY_2 = "k2";
+  delete process.env.GEMINI_MODEL; delete process.env.GEMINI_FALLBACK_MODELS;
+  ai._resetModelCooldown();
+  assert.deepEqual(ai._geminiModels(), ["gemini-3.5-flash-lite", "gemini-4-hydrogen"]);
+  const calls = [];
+  const fake = async (url) => {
+    calls.push(decodeURIComponent(url.match(/models\/([^:]+):/)[1]));
+    if (/flash-lite/.test(url)) return { ok: false, status: 429, json: async () => ({ error: { message: "You exceeded your current quota" } }) };
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: "ok" }] } }] }) };
+  };
+  const r = await ai._callGemini({}, fake);
+  assert.equal(r.candidates[0].content.parts[0].text, "ok");
+  assert.deepEqual(calls, ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-4-hydrogen"]);
+  calls.length = 0;
+  await ai._callGemini({}, fake); // model utama sedang istirahat: langsung ke cadangan
+  assert.deepEqual(calls, ["gemini-4-hydrogen"]);
+});

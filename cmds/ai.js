@@ -59,11 +59,26 @@ function geminiKeys(env = process.env) {
  return keys.filter((key, index) => key && keys.indexOf(key) === index);
 }
 
-/** Kirim permintaan ke Gemini; bila satu key error, otomatis coba key berikutnya. */
+/** Model Gemini berurutan: utama (GEMINI_MODEL), lalu cadangan (GEMINI_FALLBACK_MODELS, default gemini-4-hydrogen yang gratis). */
+function geminiModels(env = process.env) {
+ const main = String(env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
+ const extra = String(env.GEMINI_FALLBACK_MODELS ?? "gemini-4-hydrogen").split(/[,\s]+/).map((m) => m.trim()).filter(Boolean);
+ return [main, ...extra].filter((m, i, all) => m && all.indexOf(m) === i);
+}
+
+const modelCooldown = new Map(); // model -> waktu (ms) boleh dicoba lagi setelah kuota habis
+const isQuotaError = (message) => /quota|exceeded|RESOURCE_EXHAUSTED|rate.?limit|\b429\b/i.test(String(message || ""));
+
+/** Kirim permintaan ke Gemini; tiap model dicoba dengan semua API key, bila kuota semua key habis pindah ke model cadangan. */
 async function callGemini(body, fetchImpl = fetch) {
  const keys = geminiKeys();
- const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
  const errors = [];
+ const models = geminiModels();
+ const now = Date.now();
+ // model yang kuotanya baru saja habis dilewati sementara, kecuali semua model sedang istirahat
+ const ready = models.filter((m) => (modelCooldown.get(m) || 0) <= now);
+ for (const model of ready.length ? ready : models) {
+ let quotaHits = 0;
  for (let i = 0; i < keys.length; i++) {
  try {
  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(keys[i])}`;
@@ -75,10 +90,17 @@ async function callGemini(body, fetchImpl = fetch) {
  });
  const result = await response.json().catch(() => ({}));
  if (!response.ok) throw new Error(result.error?.message || `Gemini API merespons HTTP ${response.status}`);
+ if (modelCooldown.has(model)) modelCooldown.delete(model);
  return result;
  } catch (error) {
- errors.push(`API key ${i + 1}: ${errorDetail(error)}`);
- if (i < keys.length - 1) console.warn(`[michelle] API key ${i + 1} gagal, mencoba API key ${i + 2}...`);
+ if (isQuotaError(error?.message)) quotaHits += 1;
+ errors.push(`${model} key ${i + 1}: ${errorDetail(error)}`);
+ if (i < keys.length - 1) console.warn(`[michelle] ${model} API key ${i + 1} gagal, mencoba API key ${i + 2}...`);
+ }
+ }
+ if (keys.length && quotaHits === keys.length) {
+ modelCooldown.set(model, Date.now() + 10 * 60 * 1000);
+ console.warn(`[michelle] Kuota ${model} habis di semua API key, beralih ke model cadangan (coba lagi dalam 10 menit).`);
  }
  }
  throw new Error(errors.join(" | "));
@@ -1005,6 +1027,8 @@ module.exports = {
  _synthesizeVoiceOgg: synthesizeVoiceOgg,
  _synthesizeOpenRouterOgg: synthesizeOpenRouterOgg,
  _callGemini: callGemini,
+ _geminiModels: geminiModels,
+ _resetModelCooldown: () => modelCooldown.clear(),
  _directTsundere: directTsundere,
  hasPendingReply(chatJid, senderNumber, quotedMessageId) {
  pruneReplies();
