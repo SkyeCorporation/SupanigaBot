@@ -1294,6 +1294,13 @@ export const usersData = {
     if (!n || !stat) return;
     getDb().prepare("INSERT INTO game_stats (nomor, stat, value) VALUES (?,?,?) ON CONFLICT(nomor, stat) DO UPDATE SET value = MAX(value, excluded.value)").run(n, String(stat), Number(value) || 0);
   },
+  /** Baca satu counter statistik game (0 bila belum ada). */
+  getStat(nomor, stat) {
+    const n = normalizeNumber(nomor);
+    if (!n) return 0;
+    const row = getDb().prepare("SELECT value FROM game_stats WHERE nomor = ? AND stat = ?").get(n, String(stat));
+    return Number(row?.value) || 0;
+  },
   /** Data tambahan leaderboard per user: statistik game, total aset (saldo + semua inventory + modal saham), jumlah kartu dimiliki. */
   async leaderboardExtras() {
     const database = getDb();

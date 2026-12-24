@@ -42,6 +42,16 @@ async function resolveAvatarUrl(api, user, { platform } = {}) {
   return null;
 }
 
+/** Total pull + bulk di semua gacha (counter statistik, bukan isi inventory). */
+async function gachaTotal(nomor) {
+  try {
+    const { usersData } = await import("../../core/database.js");
+    return usersData.getStat(nomor, "gacha");
+  } catch {
+    return 0;
+  }
+}
+
 async function sendStatusCard({ api, user, title, config, utils, roleLabel, event }) {
   const platform = event?.platform || api?.platform || "whatsapp";
   const role = roleLabel || roleName(user, config, utils.normalizeNumber);
@@ -63,6 +73,7 @@ async function sendStatusCard({ api, user, title, config, utils, roleLabel, even
       totalAch: Array.isArray(user.achievements) ? user.achievements.length : 0,
       rein: Math.max(0, (Array.isArray(user.raceHistory) ? user.raceHistory.length : 1) - 1),
       warns: user.warns || 0,
+      totalGacha: await gachaTotal(user.nomor),
       since: user.createdAt || null,
       totalChat: user.totalChat || 0,
       totalCommand: user.totalCommand || 0,

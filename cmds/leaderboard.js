@@ -20,7 +20,7 @@ const MODES = {
   money: { title: "RICHEST", label: "Dollar", icon: "coin", color: "#fbbf24", value: (u) => u.money, fmt: (v) => usd(v) },
   asset: { title: "TOTAL ASSETS", label: "Aset", icon: "shield", color: "#f472b6", value: asset, fmt: (v) => usd(v), sub: (u, x) => `UANG ${usd(u.money)} / INV ${usd(x?.inventory || 0)} / SAHAM ${usd(x?.stock || 0)}`, minOne: true },
   level: { title: "HIGHEST LEVEL", label: "Level", icon: "level", color: "#67e8f9", value: (u) => u.level * 1e9 + (u.exp || 0), fmt: (_, u) => `Level ${u.level}`, sub: (u) => `${n0(u.exp || 0)} EXP` },
-  gacha: { title: "GACHA ADDICT", label: "Gacha", icon: "spark", color: "#a78bfa", value: (u, x) => Math.max(st(x, "gacha"), x?.owned || 0), fmt: (v) => `${n0(v)} pull`, sub: (u, x) => `${n0(x?.owned || 0)} KARTU DIMILIKI`, minOne: true },
+  gacha: { title: "GACHA ADDICT", label: "Gacha", icon: "spark", color: "#a78bfa", value: (u, x) => st(x, "gacha"), fmt: (v) => `${n0(v)} pull`, sub: (u, x) => `${n0(x?.owned || 0)} KARTU DIMILIKI`, minOne: true },
   rps: { title: "RPS STREAK", label: "RPS", icon: "medal", color: "#fb7185", value: (u, x) => st(x, "rps_streak"), fmt: (v) => `${n0(v)} streak`, minOne: true },
   gsw: { title: "GUEST WORD", label: "GSW", icon: "id", color: "#34d399", value: (u, x) => st(x, "gsw"), fmt: (v) => `${n0(v)} kata`, minOne: true },
   shiritori: { title: "SHIRITORI", label: "Shiritori", icon: "race", color: "#38bdf8", value: (u, x) => st(x, "shiritori"), fmt: (v) => `${n0(v)} kata`, minOne: true },

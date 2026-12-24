@@ -204,6 +204,7 @@ function overlay(theme, d) {
   // gradasi: scrim atas (agar teks header terbaca) dan fade sampul ke warna kartu
   parts.push(`<rect x="0" y="0" width="${W}" height="150" fill="url(#scrimTop)"/>`);
   parts.push(`<rect x="0" y="${COVER_H - 190}" width="${W}" height="190" fill="url(#fadeBottom)"/>`);
+  parts.push(`<rect x="0" y="${COVER_H}" width="${W}" height="90" fill="url(#fadeOut)"/>`);
   if (!d.hasCover) {
     // tanpa sampul: pita desain bergaya palet
     parts.push(`<rect x="0" y="0" width="${W}" height="${COVER_H}" fill="url(#noCover)"/>`);
@@ -229,12 +230,6 @@ function overlay(theme, d) {
   parts.push(`<circle cx="${AV_CX}" cy="${AV_CY}" r="${AV / 2 + 14}" fill="${theme.base1}"/>`);
   parts.push(`<circle cx="${AV_CX}" cy="${AV_CY}" r="${AV / 2 + 7}" fill="none" stroke="url(#accent)" stroke-width="5"/>`);
   parts.push(`<circle cx="${AV_CX}" cy="${AV_CY}" r="${AV / 2 + 14}" fill="none" stroke="#ffffff" stroke-opacity="0.12"/>`);
-  // lencana level di tepi foto
-  const bx = AV_CX + 86, by = AV_CY + 86;
-  parts.push(`<circle cx="${bx}" cy="${by}" r="35" fill="${theme.base1}"/><circle cx="${bx}" cy="${by}" r="30" fill="url(#accent)"/>`);
-  parts.push(`<text x="${bx}" y="${by - 11}" text-anchor="middle" font-family="${FONTS.code}" font-weight="600" font-size="9" fill="#06101c" letter-spacing="1.5">LV</text>`);
-  parts.push(`<text x="${bx}" y="${by + 14}" text-anchor="middle" font-family="${FONTS.ui}" font-weight="700" font-size="${String(d.level).length > 2 ? 19 : 24}" fill="#06101c">${d.level}</text>`);
-
   // identitas
   const nameSize = Math.round(Math.max(34, Math.min(60, (R - L - 40) / (Math.max(d.name.length, 1) * 0.58))));
   parts.push(`<text x="${L}" y="${COVER_H + 52}" font-family="${FONTS.ui}" font-weight="700" font-size="${nameSize}" fill="#ffffff">${esc(d.name)}</text>`);
@@ -270,9 +265,10 @@ function overlay(theme, d) {
     { label: "TOTAL CHAT", value: compact(d.totalChat), icon: "chat", color: theme.a },
     { label: "TOTAL COMMAND", value: compact(d.totalCommand), icon: "command", color: theme.b },
     { label: "ACHIEVEMENT", value: formatNumber(d.totalAch), icon: "trophy", color: "#fbbf24" },
+    { label: "TOTAL GACHA", value: compact(d.totalGacha), icon: "gem", color: "#f472b6" },
     { label: "REINKARNASI", value: formatNumber(d.rein), icon: "cycle", color: "#c084fc" },
-    { label: "WARNING", value: `${d.warns}/${WARN_LIMIT}`, icon: "warn", color: d.warns >= WARN_LIMIT ? "#ef4444" : d.warns > 0 ? "#fb923c" : "#34d399", sub: d.warns ? "peringatan aktif" : "tidak ada" },
-    { label: "SALDO", value: d.moneyCompact, icon: "coin", color: "#facc15", full: d.money },
+    { label: "WARNING", value: `${d.warns}/${WARN_LIMIT}`, icon: "warn", color: "#ef4444" },
+    { label: "SALDO", value: d.moneyCompact, icon: "coin", color: "#facc15" },
   ];
   const tw = (W - 112 - gap * (tiles.length - 1)) / tiles.length;
   const ty = COVER_H + 190;
@@ -281,12 +277,11 @@ function overlay(theme, d) {
     const x = 56 + i * (tw + gap);
     parts.push(`<rect x="${x}" y="${ty}" width="${tw}" height="${th}" rx="20" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.1"/>`);
     parts.push(`<path d="M${x + 22} ${ty + 1}H${x + tw - 22}" stroke="${t.color}" stroke-width="3" stroke-linecap="round"/>`);
-    parts.push(`<rect x="${x + 16}" y="${ty + 20}" width="40" height="40" rx="12" fill="${t.color}" fill-opacity="0.15" stroke="${t.color}" stroke-opacity="0.4"/>`);
-    parts.push(svgIcon(t.icon, x + 24, ty + 28, 24, t.color, 1.8));
-    parts.push(`<text x="${x + 66}" y="${ty + 44}" font-family="${FONTS.code}" font-size="10.5" fill="#9fb3c5" letter-spacing="1.6">${t.label}</text>`);
-    const size = t.value.length > 8 ? 25 : t.value.length > 6 ? 30 : 36;
-    parts.push(`<text x="${x + 18}" y="${ty + 96}" font-family="${FONTS.ui}" font-weight="700" font-size="${size}" fill="${t.label === "WARNING" ? t.color : "#ffffff"}">${esc(t.value)}</text>`);
-    if (t.sub) parts.push(`<text x="${x + tw - 16}" y="${ty + 96}" text-anchor="end" font-family="${FONTS.body}" font-weight="600" font-size="14" fill="${t.color}" fill-opacity="0.9">${esc(t.sub)}</text>`);
+    parts.push(`<rect x="${x + 14}" y="${ty + 20}" width="38" height="38" rx="12" fill="${t.color}" fill-opacity="0.15" stroke="${t.color}" stroke-opacity="0.4"/>`);
+    parts.push(svgIcon(t.icon, x + 21, ty + 27, 24, t.color, 1.8));
+    parts.push(`<text x="${x + 60}" y="${ty + 44}" font-family="${FONTS.code}" font-size="9.5" fill="#9fb3c5" letter-spacing="1.2">${t.label}</text>`);
+    const size = t.value.length > 8 ? 23 : t.value.length > 6 ? 27 : 33;
+    parts.push(`<text x="${x + 18}" y="${ty + 96}" font-family="${FONTS.ui}" font-weight="700" font-size="${size}" fill="${t.label === "WARNING" ? "#f87171" : "#ffffff"}">${esc(t.value)}</text>`);
   });
 
   // achievement terpasang
@@ -312,6 +307,7 @@ function overlay(theme, d) {
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${theme.a}"/><stop offset="1" stop-color="${theme.b}"/></linearGradient>
     <linearGradient id="scrimTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#030812" stop-opacity="0.62"/><stop offset="1" stop-color="#030812" stop-opacity="0"/></linearGradient>
     <linearGradient id="fadeBottom" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${theme.base2}" stop-opacity="0"/><stop offset="0.55" stop-color="${theme.base2}" stop-opacity="0.72"/><stop offset="1" stop-color="${mixHex(theme.base2, theme.base1, COVER_H / H)}" stop-opacity="1"/></linearGradient>
+    <linearGradient id="fadeOut" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mixHex(theme.base2, theme.base1, COVER_H / H)}" stop-opacity="1"/><stop offset="1" stop-color="${mixHex(theme.base2, theme.base1, COVER_H / H)}" stop-opacity="0"/></linearGradient>
     <linearGradient id="noCover" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${theme.a}" stop-opacity="0.38"/><stop offset="1" stop-color="${theme.b}" stop-opacity="0.3"/></linearGradient>
     ${platinumDefs()}
   </defs>${parts.join("")}</svg>`;
@@ -347,6 +343,7 @@ async function renderProfileCard(data) {
     totalChat: data.totalChat ?? 0,
     totalCommand: data.totalCommand ?? 0,
     totalAch: Number(data.totalAch) || 0,
+    totalGacha: Number(data.totalGacha) || 0,
     rein: Number(data.rein) || 0,
     warns: Math.max(0, Math.trunc(Number(data.warns) || 0)),
     achievement: fontSafe(data.achievement || "NONE", 40, "NONE"),

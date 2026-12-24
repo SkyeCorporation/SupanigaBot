@@ -118,7 +118,7 @@ test("leaderboard: kategori game, aset, gacha memakai extras", async () => {
   assert.deepEqual(ids("asset"), [2, 1, 3]);
   assert.deepEqual(ids("gsw"), [2]);
   assert.deepEqual(ids("mathr"), [2]);
-  assert.deepEqual(ids("gacha"), [1, 2]); // max(counter, kartu dimiliki): 5 vs 1
+  assert.deepEqual(ids("gacha"), [1]); // hanya counter pull/bulk, bukan isi inventory
   for (const m of Object.keys(lb._modes)) await lb._render(users, m, 1, extras);
 });
 
