@@ -226,6 +226,11 @@ function overlay(theme, d) {
   parts.push(`<circle cx="${R - titleW + 22}" cy="67" r="4.5" fill="${theme.a}"/>`);
   parts.push(`<text x="${R - titleW + 38}" y="73" font-family="${FONTS.ui}" font-weight="600" font-size="15" fill="#ffffff" letter-spacing="2.5">${esc(d.title)}</text>`);
 
+  // vanity: abu-abu transparan, kecil, di dalam sampul sisi kanan
+  if (d.vanity) {
+    parts.push(`<text x="${R}" y="${COVER_H - 26}" text-anchor="end" font-family="${FONTS.code}" font-weight="500" font-size="19" fill="#cbd5e1" fill-opacity="0.62" letter-spacing="2.2">@${esc(d.vanity)}</text>`);
+  }
+
   // lingkar foto profil
   parts.push(`<circle cx="${AV_CX}" cy="${AV_CY}" r="${AV / 2 + 14}" fill="${theme.base1}"/>`);
   parts.push(`<circle cx="${AV_CX}" cy="${AV_CY}" r="${AV / 2 + 7}" fill="none" stroke="url(#accent)" stroke-width="5"/>`);
@@ -350,6 +355,7 @@ async function renderProfileCard(data) {
     achColor: data.achColor || null,
     achStars: data.achStars || 0,
     achRarity: fontSafe(data.achRarity || "", 20, ""),
+    vanity: /^[a-z0-9]{1,16}$/i.test(String(data.vanity || "")) ? String(data.vanity).toLowerCase() : null,
     border: data.border || null,
     hasCover: !!cover,
   };

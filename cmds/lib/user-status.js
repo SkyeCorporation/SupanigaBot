@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { getAvatar } = require("./avatar-store.cjs");
 const { getCover } = require("./cover-store.cjs");
+const { getVanity } = require("./vanity-store.cjs");
 const { renderProfileCard } = require("./profile-card");
 const { raceLabel } = require("./race");
 const { getAchievement } = require("./achievements");
@@ -70,6 +71,7 @@ async function sendStatusCard({ api, user, title, config, utils, roleLabel, even
       title,
       race: raceLabel(user.race || "human"),
       coverUrl: await getCover(user.nomor).catch(() => null),
+      vanity: await getVanity(user.nomor).catch(() => null),
       totalAch: Array.isArray(user.achievements) ? user.achievements.length : 0,
       rein: Math.max(0, (Array.isArray(user.raceHistory) ? user.raceHistory.length : 1) - 1),
       warns: user.warns || 0,

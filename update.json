@@ -5,6 +5,7 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
+    "Vanity: username unik (3-8 karakter, huruf dan angka, angka wajib disertai huruf) diatur dengan .setv dan tampil di kartu status/whois; kartu profil juga memuat total gacha",
     "Kartu status dan whois dirombak total: sampul kustom (.setbg) di bagian atas, foto profil bulat, warna kartu otomatis mengikuti warna dominan sampul, font baru, serta total achievement, reinkarnasi, dan warning",
     "Gemini: bila kuota harian model utama habis di semua API key, otomatis pindah ke model cadangan (GEMINI_FALLBACK_MODELS, default gemini-4-hydrogen)",
     "Leaderboard: kategori dollar, aset (uang + semua inventory + modal saham), level, gacha (total semua game gacha), streak RPS, jawaban GSW, Shiritori, Mathr hard, chat, command; statistik game mulai dicatat sejak update ini",

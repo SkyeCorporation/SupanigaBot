@@ -183,3 +183,15 @@ test("kartu profil: palet mengikuti warna dominan sampul dan semua data tampil",
   assert.equal((await sharp(img).metadata()).width, 2100);
   await renderProfileCard(base);
 });
+
+test("vanity: aturan huruf, angka, panjang", () => {
+  const { validateVanity } = require("../cmds/lib/vanity-store.cjs");
+  assert.deepEqual(validateVanity("Luxion1"), { ok: true, value: "luxion1" });
+  assert.deepEqual(validateVanity("@abc"), { ok: true, value: "abc" });
+  assert.equal(validateVanity("12345678").ok, false); // angka saja
+  assert.equal(validateVanity("abcdefghi").ok, false); // 9 karakter
+  assert.equal(validateVanity("ab").ok, false);
+  assert.equal(validateVanity("a b c").ok, false);
+  assert.equal(validateVanity("ab_cd").ok, false);
+  assert.equal(validateVanity("abcdefg8").ok, true);
+});
