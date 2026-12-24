@@ -215,3 +215,26 @@ test("status: tanpa foto kustom selalu memakai template, bukan PP WhatsApp", asy
   assert.equal(url, `file://${TEMPLATE_JPG}`);
   assert.equal(await resolveAvatarUrl(api, { nomor: "62800", avatar: "https://i.ibb.co/a.jpg" }), "https://i.ibb.co/a.jpg");
 });
+
+test("setv: harga 12, refund bila gagal, biaya tetap bila berhasil", async () => {
+  const setv = require("../cmds/setv.js");
+  assert.equal(setv.config.price, 12);
+  const store = require("../cmds/lib/vanity-store.cjs");
+  const taken = new Set(["dipakai1"]);
+  store.setVanity = async (_, v) => { if (v && taken.has(v)) throw new Error("sudah dipakai user lain"); };
+  store.getVanity = async () => null;
+  let money = 0;
+  const usersData = { addMoney: async (_, m) => { money += m; } };
+  const out = [];
+  const run = async (arg) => { const event = { senderNumber: "62800", charged: 13.8 }; await setv.onStart({ api: { reply: async (t) => out.push(t) }, args: arg ? [arg] : [], event, usersData, prefix: "." }); };
+  await run("dipakai1"); assert.equal(money, 13.8); // sudah dipakai -> refund
+  await run("123"); assert.ok(Math.abs(money - 27.6) < 1e-9); // angka saja -> refund
+  await run(""); assert.ok(Math.abs(money - 41.4) < 1e-9); // lihat info -> refund
+  await run("bebas12"); assert.ok(Math.abs(money - 41.4) < 1e-9); // berhasil -> tidak refund
+  assert.match(out.at(-1), /@bebas12.*Biaya: \$13.8/);
+});
+
+test("menu: harga memakai tanda $", () => {
+  const fs = require("node:fs");
+  assert.match(fs.readFileSync(new URL("../cmds/menu.js", import.meta.url), "utf8"), /`\$\$\{command\.price/);
+});

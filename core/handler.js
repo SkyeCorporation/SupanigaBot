@@ -287,6 +287,7 @@ export async function handleMessage(sock, msg) {
     }
   }
   cooldowns.set(cdKey, Date.now());
+  event.charged = charged; // total biaya (termasuk pajak) yang sudah dipotong; command boleh me-refund bila gagal
 
   const mentionNumbers = [];
   for (const jid of ctx?.mentionedJid || []) {

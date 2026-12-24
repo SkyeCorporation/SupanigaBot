@@ -33,7 +33,7 @@ async function runMenu({ api, commands, role, prefix, args }) {
  "*Command Information*",
  "",
  `• *Name*: ${command.name}`,
- `• *Price*: ${command.price > 0 ? `${command.price.toLocaleString("id-ID")} + pajak` : "Gratis"}`,
+ `• *Price*: ${command.price > 0 ? `$${command.price.toLocaleString("en-US", { maximumFractionDigits: 2 })} + pajak` : "Gratis"}`,
  `• *Cooldown*: ${command.cooldown > 0 ? `${command.cooldown} detik` : "Tidak ada"}`,
  `• *Description*: ${command.description || "Tidak ada deskripsi"}`,
  ].join("\n"));
