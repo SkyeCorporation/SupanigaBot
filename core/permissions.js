@@ -60,9 +60,13 @@ export function getRoleLevel({ number, isGroupAdmin = false, config }) {
  * - Admin & moderator bot yang tidak dibanned selalu direspon.
  * - Grup yang dibanned / belum diregist hanya merespon admin & moderator bot.
  */
-export function shouldRespond({ roleLevel, user, group, isGroup }) {
+export function shouldRespond({ roleLevel, user, group, isGroup, botId = "michelle" }) {
   // User banned (termasuk admin/moderator yang terkena 3 warn) tidak direspon.
   if (user?.status?.banned) return { ok: false, reason: "user_banned" };
+  // Grup yang diregistrasi bot lain: bot ini diam (termasuk untuk admin) kecuali .c gr / .c ugr (lihat isRegistCommand).
+  if (isGroup && group?.status?.regist && (group.status.regBot || "michelle") !== botId) {
+    return { ok: false, reason: "group_other_bot", owner: group.status.regBot || "michelle" };
+  }
   if (roleLevel >= ROLE.MODERATOR) return { ok: true };
   if (isGroup) {
     if (!group) return { ok: false, reason: "group_unregistered" };
@@ -77,3 +81,14 @@ export function hasPermission(roleLevel, requiredRole = 0) {
   return Number(roleLevel) >= Number(requiredRole || 0);
 }
 
+
+/** Perintah registrasi (.c gr / .c ugr) tetap diproses bot lain agar bisa menjawab "sudah diregistrasi bot lain". */
+export function isRegistCommand(commandName, args = []) {
+  const a = String(args?.[0] || "").toLowerCase();
+  return String(commandName || "").toLowerCase() === "c" && (a === "gr" || a === "ugr");
+}
+
+/** Pesan resmi saat grup sudah diregistrasi bot lain. */
+export function otherBotRegistMessage(botName) {
+  return `# Group Registration\n\nGroup ini telah masuk kedalam data *${botName}* mohon melakukan unregistrasi menggunakan bot itu terlebih dahulu`;
+}

@@ -421,7 +421,15 @@ module.exports = {
  if (action === "gr" || action === "ugr") {
  const group = await findGroup(context, action, target);
  if (!group) return;
- const updated = await groupsData[action === "gr" ? "regist" : "unregist"](group.groupID);
+ {
+ const { BOT_ID, botName } = await import("../core/identity.js");
+ const { otherBotRegistMessage } = await import("../core/permissions.js");
+ const owner = group.status?.regist ? (group.status.regBot || "michelle") : null;
+ if (owner && owner !== BOT_ID) return api.reply(otherBotRegistMessage(botName(owner)));
+ if (action === "ugr" && !owner) return api.reply(`Grup *${group.groupName}* (GID ${group.gid}) belum diregistrasi.`);
+ }
+ const { BOT_ID: myBot } = await import("../core/identity.js");
+ const updated = await (action === "gr" ? groupsData.regist(group.groupID, myBot) : groupsData.unregist(group.groupID));
  await notifyRegist(context, updated, action === "gr" ? "regist" : "unregist");
  return api.reply(
  `Grup *${updated.groupName}* (GID ${updated.gid}) ${

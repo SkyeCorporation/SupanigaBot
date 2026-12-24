@@ -18,6 +18,9 @@ import { startBot } from "./core/bot.js";
 import { startFacebook } from "./core/facebook.js";
 import { pushError } from "./core/errorLog.js";
 import { sqliteEngine, sqliteFallbackReason } from "./core/sqlite.js";
+import { PERSONA_ID } from "./core/paths.js";
+import { startPersonalities } from "./core/personality.js";
+import { runPersonaChild } from "./core/personaChild.js";
 
 installConsole();
 
@@ -45,9 +48,15 @@ log.success(`Database SQL siap (database/supaniga.db) • engine: ${sqliteEngine
 if (sqliteFallbackReason) log.warn(`better-sqlite3 tidak bisa dimuat (${sqliteFallbackReason}) → memakai node:sqlite bawaan Node.`);
 
 loadCommands();
-startWeb();
-startBot().catch((err) => log.error(`Gagal memulai bot: ${err.message}`));
-startFacebook().catch((err) => log.error(`[FB] Gagal memulai: ${err?.message || err}`));
+if (PERSONA_ID) {
+  // Proses Personality Bot: tanpa dashboard, melapor ke proses utama lewat IPC.
+  runPersonaChild({ startBot, startFacebook });
+} else {
+  startWeb();
+  startBot().catch((err) => log.error(`Gagal memulai bot: ${err.message}`));
+  startFacebook().catch((err) => log.error(`[FB] Gagal memulai: ${err?.message || err}`));
+  startPersonalities();
+}
 
 process.on("unhandledRejection", (err) => {
   pushError(err, { code: "UNHANDLED_REJECTION", source: "process.unhandledRejection" });

@@ -7,7 +7,8 @@ import { commands, commandList } from "./commands.js";
 import { usersData, groupsData } from "./database.js";
 import { log } from "./logger.js";
 import { resolveNumber, numberToJid, normalizeNumber, maskNumber } from "./number.js";
-import { getRoleLevel, shouldRespond, hasPermission, ROLE_NAMES } from "./permissions.js";
+import { getRoleLevel, shouldRespond, hasPermission, isRegistCommand, ROLE_NAMES } from "./permissions.js";
+import { BOT_ID } from "./identity.js";
 import { state, bus } from "./state.js";
 import { chargeFor, chargeText } from "./tax.js";
 import { EXP_PER_COMMAND, EXP_PER_MESSAGE, MESSAGE_EXP_COOLDOWN_MS, randomMessageMoney } from "./level.js";
@@ -139,8 +140,9 @@ export async function handleMessage(sock, msg) {
   const user = await usersData.getOrCreate(nomor, msg.pushName || "Unknown");
   const group = isGroup ? await groupsData.getOrCreate(chatJid, groupMeta?.subject) : null;
   const roleLevel = getRoleLevel({ number: nomor, isGroupAdmin, config });
-  const allow = shouldRespond({ roleLevel, user, group, isGroup });
-  if (!allow.ok) return;
+  const allow = shouldRespond({ roleLevel, user, group, isGroup, botId: BOT_ID });
+  const registAttempt = !allow.ok && allow.reason === "group_other_bot" && roleLevel >= 2 && isCommand && isRegistCommand(commandName, args);
+  if (!allow.ok && !registAttempt) return;
 
   const api = createApi(sock, msg, chatJid);
 

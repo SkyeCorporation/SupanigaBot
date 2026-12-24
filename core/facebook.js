@@ -12,7 +12,8 @@ import { commands, commandList } from "./commands.js";
 import { usersData, groupsData } from "./database.js";
 import { log } from "./logger.js";
 import { maskNumber, normalizeNumber } from "./number.js";
-import { getRoleLevel, shouldRespond, hasPermission, ROLE_NAMES } from "./permissions.js";
+import { getRoleLevel, shouldRespond, hasPermission, isRegistCommand, ROLE_NAMES } from "./permissions.js";
+import { BOT_ID } from "./identity.js";
 import { state, bus } from "./state.js";
 import { chargeFor, chargeText } from "./tax.js";
 import { fbPayload } from "./fbFormat.js";
@@ -20,7 +21,9 @@ import { EXP_PER_COMMAND, EXP_PER_MESSAGE, MESSAGE_EXP_COOLDOWN_MS, randomMessag
 import { matchMichelleCall, michelleBody } from "./michelleNames.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const COOKIE_PATH = path.join(ROOT, "cookieFB.json");
+const COOKIE_PATH = process.env.PERSONA_ID
+  ? path.join(ROOT, "personalities", process.env.PERSONA_ID, "cookieFB.json")
+  : path.join(ROOT, "cookieFB.json");
 
 /* ---------- Anti-ban / humanize Messenger (read · type · send) ----------
  * Tujuan: mengurangi pola bot (cepat, rutin, volume tinggi) yang memicu
@@ -508,8 +511,10 @@ export async function handleFacebookMessage(api, event) {
       user,
       group,
       isGroup: !privateChat,
+      botId: BOT_ID,
     });
-    if (!allow.ok) {
+    const registAttempt = !allow.ok && allow.reason === "group_other_bot" && roleLevel >= 2 && isCommand && isRegistCommand(commandName, args);
+    if (!allow.ok && !registAttempt) {
       if (isCommand) {
         log.warn(`[FB] Command diabaikan (${allow.reason || "deny"}) dari ${nomor} · ${privateChat ? "pribadi" : dbGroupId}`);
       }

@@ -5,6 +5,8 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
+    "Personality Bot: kotak baru di dashboard untuk menambah/menghapus bot tambahan (nama, scan QR WhatsApp, cookie Facebook, personality AI); minimal WhatsApp atau cookie diisi, Michelle bot utama tidak bisa dihapus. Tiap bot berjalan sebagai proses terpisah dengan sesi sendiri dan memakai database yang sama",
+    "Registrasi grup kini per bot: grup yang sudah diregistrasi satu bot tidak direspon bot lain, dan .c gr dari bot lain menjawab Group Registration (mohon unregistrasi lewat bot pemiliknya dulu)",
     "Leaderboard utama (.lb tanpa kategori) menampilkan top 5 semua kategori dalam satu gambar lengkap dengan foto profil dan sampul pemain; detail top 10 lewat .lb <kategori>",
     "Shop: pemilik bisa membatalkan lewat .shop cancel <ID penjualan>, moderator/admin lewat .c shcancel <ID penjualan> [alasan] dan penjual otomatis menerima Shop Information",
     "Vanity tidak membedakan huruf besar kecil saat dicari (whois, pay, trade, .c) dan harus unik; minimal 2 karakter, nama juga minimal 2 karakter",

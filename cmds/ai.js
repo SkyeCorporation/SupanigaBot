@@ -9,7 +9,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const HISTORY_PATH = path.resolve(__dirname, "..", "historyAI.json");
+const personaRt = require("./lib/persona-runtime.cjs");
+const HISTORY_PATH = personaRt.isPersona ? path.join(personaRt.dir, "historyAI.json") : path.resolve(__dirname, "..", "historyAI.json");
 const EXPRESSION_DIR = path.resolve(__dirname, "..", "expressionAI");
 const MAX_HISTORY_MESSAGES = 20; // chat pribadi
 const MAX_GROUP_HISTORY_MESSAGES = 80; // grup: ingatan bersama semua orang
@@ -537,6 +538,7 @@ async function expressionSticker(item) {
  * System instruction berbeda tergantung apakah pengirim adalah Luxion atau bukan.
  */
 function systemInstruction(expressions, isLuxion = false, admin = null, { isGroup = false } = {}) {
+ if (personaRt.isPersona) return personaRt.systemInstruction({ isGroup, expressions });
  // Identitas dan dunia Michelle (sama untuk semua lawan bicara).
  const identity = [
  "Kamu adalah Michelle, seorang ilmuwan di Laboratorium Skye Corporation. Kamu bisa dipanggil Michelle, Elle, Miche, Michell, atau Chell.",
@@ -823,7 +825,7 @@ async function respond({ api, event, args = [] }) {
  const conversation = Array.isArray(conversationAll) ? conversationAll.slice() : [];
  const userName = String(event.senderName || "Pengguna").slice(0, 80);
  const senderNumber = String(event.senderNumber || "").replace(/\D/g, ""); // bersihkan agar hanya angka
- const isLuxion = isLuxionSender(senderNumber) || isLuxionSender(event.senderNumber);
+ const isLuxion = !personaRt.isPersona && (isLuxionSender(senderNumber) || isLuxionSender(event.senderNumber));
 
  const mediaMessage = event.mediaMessage || event.quotedMediaMessage || null;
  let userPrompt = args.join(" ").trim() || (event.body || "").trim();

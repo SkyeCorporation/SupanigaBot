@@ -5,7 +5,16 @@
  */
 export const MICHELLE_NAMES = ["michelle", "michell", "miche", "chell", "elle", "esdeath"];
 
-const CALL_RE = /^(?:michelle|michell|miche|chell|elle|esdeath)(?=$|[\s,.:;!?~-])/i;
+const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Personality Bot dipanggil dengan namanya sendiri (nama lengkap atau kata pertama), bukan nama Michelle. */
+export function callNames(personaName = process.env.PERSONA_NAME || "") {
+  const full = String(personaName).trim().toLowerCase();
+  if (!full) return MICHELLE_NAMES;
+  return [...new Set([full, full.split(/\s+/)[0]])].filter((n) => n.length >= 2).sort((a, b) => b.length - a.length);
+}
+
+const CALL_RE = new RegExp(`^(?:${callNames().map(escapeRe).join("|")})(?=$|[\\s,.:;!?~-])`, "i");
 
 /** Kembalikan sisa pesan setelah nama panggilan, atau null bila pesan tidak diawali nama Michelle. */
 export function matchMichelleCall(text) {

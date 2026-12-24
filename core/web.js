@@ -16,6 +16,7 @@ import { usersData, groupsData } from "./database.js";
 import { sqliteEngine } from "./sqlite.js";
 import { logoutBot, recoverSession, sessionBackupInfo } from "./bot.js";
 import { michelleWeb } from "./michelleWeb.js";
+import { listPersonalities, createPersonality, deletePersonality, restartPersonality, relinkPersonalityWa, personalityLogs, MAX_PERSONALITIES } from "./personality.js";
 import { matchMichelleCall, michelleBody } from "./michelleNames.js";
 import { runShell, shellEnabled } from "./shell.js";
 import { updateStatus, pullUpdate, validBranch, RESTART_EXIT_CODE } from "./updater.js";
@@ -305,6 +306,28 @@ export function startWeb() {
     res.json({ ok: true, ...result });
   });
   app.get("/api/wa/backup", requireAuth, noStore, (_req, res) => res.json({ ok: true, backup: sessionBackupInfo() }));
+  // ---- Personality Bot: banyak bot (WA/FB) dengan karakter sendiri ----
+  app.get("/api/personalities", requireAuth, noStore, (_req, res) => res.json({ ok: true, max: MAX_PERSONALITIES, items: listPersonalities() }));
+  app.post("/api/personalities", requireAuth, requireSameOrigin, async (req, res) => {
+    const b = req.body || {};
+    const out = await createPersonality({ name: b.name, persona: b.persona, cookie: b.cookie, wa: b.wa });
+    if (out.ok) log.success(`[Personality] ${out.name} dibuat dari dashboard`);
+    res.status(out.ok ? 200 : 400).json(out);
+  });
+  app.delete("/api/personalities/:id", requireAuth, requireSameOrigin, async (req, res) => {
+    const out = await deletePersonality(String(req.params.id));
+    if (out.ok) log.warn(`[Personality] ${req.params.id} dihapus dari dashboard`);
+    res.status(out.ok ? 200 : 400).json(out);
+  });
+  app.post("/api/personalities/:id/restart", requireAuth, requireSameOrigin, async (req, res) => {
+    const out = await restartPersonality(String(req.params.id));
+    res.status(out.ok ? 200 : 400).json(out);
+  });
+  app.post("/api/personalities/:id/relink", requireAuth, requireSameOrigin, (req, res) => {
+    const out = relinkPersonalityWa(String(req.params.id));
+    res.status(out.ok ? 200 : 400).json(out);
+  });
+  app.get("/api/personalities/:id/logs", requireAuth, noStore, (req, res) => res.json({ ok: true, lines: personalityLogs(String(req.params.id)) }));
   // ---- Michelle AI (chat dan telepon dari dashboard). Rekaman suara hanya diproses di memori. ----
   const michelleError = (res, error) => res.status(error?.status || 500).json({ error: String(error?.message || error).slice(0, 300) });
   app.get("/api/michelle/history", requireAuth, noStore, (_req, res) => res.json({ ok: true, messages: michelleWeb.history(40) }));

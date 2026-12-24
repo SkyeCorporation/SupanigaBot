@@ -16,6 +16,7 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   db = openSqlite(file);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
+  db.pragma("busy_timeout = 8000"); // beberapa proses (Personality Bot) memakai database yang sama
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       userID       INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,6 +55,22 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   db.exec("DROP INDEX IF EXISTS idx_users_vanity");
   db.exec("UPDATE users SET vanity = NULL WHERE vanity IS NOT NULL AND rowid NOT IN (SELECT MIN(rowid) FROM users WHERE vanity IS NOT NULL GROUP BY lower(vanity))");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_vanity_ci ON users(lower(vanity)) WHERE vanity IS NOT NULL");
+  {
+    const gcols = new Set(db.prepare("PRAGMA table_info(wa_groups)").all().map((c) => c.name));
+    if (!gcols.has("regBot")) db.exec("ALTER TABLE wa_groups ADD COLUMN regBot TEXT");
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS personalities (
+      id        TEXT PRIMARY KEY,
+      name      TEXT NOT NULL,
+      persona   TEXT NOT NULL DEFAULT '',
+      wa        INTEGER NOT NULL DEFAULT 0,
+      fb        INTEGER NOT NULL DEFAULT 0,
+      builtin   INTEGER NOT NULL DEFAULT 0,
+      createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    INSERT OR IGNORE INTO personalities (id, name, builtin, wa, fb) VALUES ('michelle', 'Michelle', 1, 1, 1);
+  `);
   if (!columns.has("equippedAch")) db.exec("ALTER TABLE users ADD COLUMN equippedAch TEXT");
   if (!columns.has("skCd")) db.exec("ALTER TABLE users ADD COLUMN skCd INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("gswCd")) db.exec("ALTER TABLE users ADD COLUMN gswCd INTEGER NOT NULL DEFAULT 0");
@@ -268,7 +285,8 @@ function toGroup(row) {
     groupID: row.groupID,
     groupName: row.groupName,
     gid: row.gid,
-    status: { regist: !!row.regist, banned: !!row.banned, bannedReason: row.bannedReason || null },
+    // regBot: bot (Personality) yang meregistrasi grup ini; data lama tanpa regBot milik Michelle.
+    status: { regist: !!row.regist, regBot: row.regist ? (row.regBot || "michelle") : null, banned: !!row.banned, bannedReason: row.bannedReason || null },
     createdAt: row.createdAt,
   };
 }
@@ -1336,6 +1354,27 @@ export const usersData = {
   },
 };
 
+/* ---------- personalities (Personality Bot) ---------- */
+
+export const personalityData = {
+  list() {
+    return getDb().prepare("SELECT * FROM personalities ORDER BY builtin DESC, createdAt, id").all();
+  },
+  get(id) {
+    return getDb().prepare("SELECT * FROM personalities WHERE id=?").get(String(id || "")) || null;
+  },
+  nameOf(id) {
+    return this.get(id)?.name || (id === "michelle" ? "Michelle" : String(id || "Bot"));
+  },
+  create({ id, name, persona = "", wa = false, fb = false }) {
+    getDb().prepare("INSERT INTO personalities (id, name, persona, wa, fb, builtin) VALUES (?,?,?,?,?,0)").run(id, name, persona, wa ? 1 : 0, fb ? 1 : 0);
+    return this.get(id);
+  },
+  remove(id) {
+    return getDb().prepare("DELETE FROM personalities WHERE id=? AND builtin=0").run(id).changes > 0;
+  },
+};
+
 /* ---------- groupsData ---------- */
 
 export const groupsData = {
@@ -1387,11 +1426,20 @@ export const groupsData = {
       .run(next.groupName, next.regist ? 1 : 0, next.banned ? 1 : 0, next.bannedReason || null, groupID);
     return this.get(groupID);
   },
-  async regist(groupID) {
-    return this.set(groupID, { status: { regist: true } });
+  async regist(groupID, botId = "michelle") {
+    await this.set(groupID, { status: { regist: true } });
+    getDb().prepare("UPDATE wa_groups SET regBot=? WHERE groupID=?").run(botId, groupID);
+    return this.get(groupID);
   },
   async unregist(groupID) {
-    return this.set(groupID, { status: { regist: false } });
+    await this.set(groupID, { status: { regist: false } });
+    getDb().prepare("UPDATE wa_groups SET regBot=NULL WHERE groupID=?").run(groupID);
+    return this.get(groupID);
+  },
+  /** Cabut registrasi semua grup milik satu bot (dipakai saat Personality dihapus). */
+  async unregistAllOf(botId) {
+    const r = getDb().prepare("UPDATE wa_groups SET regist=0, regBot=NULL WHERE regist=1 AND COALESCE(regBot,'michelle')=?").run(botId);
+    return r.changes || 0;
   },
   async ban(groupID, reason = null) {
     return this.set(groupID, { status: { banned: true, bannedReason: reason } });
