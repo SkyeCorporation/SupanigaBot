@@ -1,6 +1,7 @@
 module.exports = {
  config: {
  name: "setname",
+ aliases: ["setn"],
  cooldown: 30,
  description: "Mengubah nama Anda di database bot",
  usage: "setname <nama>",
