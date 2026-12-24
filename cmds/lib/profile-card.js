@@ -355,7 +355,7 @@ async function renderProfileCard(data) {
     achColor: data.achColor || null,
     achStars: data.achStars || 0,
     achRarity: fontSafe(data.achRarity || "", 20, ""),
-    vanity: /^[a-z0-9]{1,16}$/i.test(String(data.vanity || "")) ? String(data.vanity).toLowerCase() : null,
+    vanity: /^[a-z0-9]{1,16}$/i.test(String(data.vanity || "")) ? String(data.vanity) : null,
     border: data.border || null,
     hasCover: !!cover,
   };

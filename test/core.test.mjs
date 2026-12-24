@@ -37,7 +37,8 @@ test("Transfer .pay memindahkan saldo dan menolak saldo kurang", async () => {
 test("Argumen .pay <ID> <jumlah>", () => {
   const pay = require("../cmds/pay.js");
   assert.deepEqual(pay._parsePayArgs(["12", "5.000"]), { id: 12, amount: 5000 });
-  assert.equal(pay._parsePayArgs(["abc", "10"]), null);
+  assert.deepEqual(pay._parsePayArgs(["abc", "10"]), { id: "abc", amount: 10 }); // vanity
+  assert.equal(pay._parsePayArgs(["a b", "x"]), null);
 });
 
 test("Pilihan nomor: angka tunggal atau daftar, pencarian terbaru menggantikan yang lama", () => {

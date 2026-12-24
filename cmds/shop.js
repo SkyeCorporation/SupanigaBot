@@ -1,3 +1,4 @@
+const { shopNotice } = require("./lib/shopNotice");
 const grp = require("./lib/gameGroup");
 
 const FEE_PCT = Number(process.env.SHOP_FEE_PCT) || 20; // biaya admin dari harga, ditanggung pembeli
@@ -130,7 +131,7 @@ module.exports = {
     if (sub === "cancel") {
       try {
         const l = await usersData.shopCancel(args[1], me);
-        return api.reply(`Listing ${l.id} ditarik. Item ${clean(l.name)} dikembalikan ke inventory Anda.`);
+        return api.reply(`${shopNotice(l, { status: "Dibatalkan oleh pemilik" })}\n\nItem dikembalikan ke inventory Anda.`);
       } catch (e) {
         if (e.code === "NOT_FOUND") return api.reply(`Listing ${args[1] || ""} tidak ditemukan atau sudah tidak aktif.`);
         if (e.code === "NOT_SELLER") return api.reply("Itu bukan penjualan Anda.");

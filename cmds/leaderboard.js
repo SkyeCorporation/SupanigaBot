@@ -98,6 +98,117 @@ async function renderLeaderboard(users, mode, viewerID, extras) {
   return svgToPng(svg, { scale: 1.5 });
 }
 
+// ---------- tampilan utama (semua kategori) ----------
+
+const OVERVIEW = ["asset", "money", "level", "chat", "cmd", "gacha", "rps", "gsw", "shiritori", "mathr"];
+const OV_TOP = 5;
+const OW = 2000, PAD = 60, GAP = 40, COL_W = (OW - PAD * 2 - GAP) / 2;
+const OV_ROW = 96, OV_HEAD = 84, OV_SEC_GAP = 36, OV_TOP_H = 220;
+
+async function loadImage(url) {
+  if (!url) return null;
+  try {
+    const text = String(url);
+    if (text.startsWith("file://")) return require("node:fs").readFileSync(text.slice(7));
+    const res = await fetch(text, { signal: AbortSignal.timeout(12000) });
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    return buf.length ? buf : null;
+  } catch { return null; }
+}
+
+/** Potong gambar jadi persegi/bulat bermasker (tanpa clip-path) lalu kembalikan data URI PNG. */
+async function maskedImage(buf, w, h, radius) {
+  if (!buf) return null;
+  try {
+    const sharp = require("sharp");
+    const mask = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" rx="${radius}" fill="#fff"/></svg>`);
+    const out = await sharp(buf).resize(w, h, { fit: "cover" }).composite([{ input: mask, blend: "dest-in" }]).png().toBuffer();
+    return `data:image/png;base64,${out.toString("base64")}`;
+  } catch { return null; }
+}
+
+function templateAvatar() {
+  try {
+    const { TEMPLATE_JPG } = require("./lib/user-status");
+    return require("node:fs").existsSync(TEMPLATE_JPG) ? `file://${TEMPLATE_JPG}` : null;
+  } catch { return null; }
+}
+
+async function renderOverview(users, extras, viewerID) {
+  const sections = OVERVIEW.map((mode) => ({ mode, m: MODES[mode], rows: rank(users, mode, extras).slice(0, OV_TOP) })).filter((s) => s.rows.length);
+  // gambar: unik per user, diambil paralel
+  const uniq = new Map();
+  for (const s of sections) for (const r of s.rows) uniq.set(r.u.nomor, r);
+  const tpl = templateAvatar();
+  const tplBuf = tpl ? await loadImage(tpl) : null;
+  const imgs = new Map();
+  const list = [...uniq.values()];
+  for (let i = 0; i < list.length; i += 6) {
+    await Promise.all(list.slice(i, i + 6).map(async ({ u, x }) => {
+      const [av, cv] = await Promise.all([loadImage(u.avatar), loadImage(x?.cover)]);
+      imgs.set(u.nomor, {
+        avatar: await maskedImage(av || tplBuf, 64, 64, 32),
+        cover: await maskedImage(cv, Math.round(COL_W - 40), OV_ROW - 14, 20),
+      });
+    }));
+  }
+  const cols = [[], []];
+  const heights = [OV_TOP_H, OV_TOP_H];
+  const secH = (s) => OV_HEAD + s.rows.length * OV_ROW + OV_SEC_GAP;
+  for (const s of sections) {
+    const c = heights[0] <= heights[1] ? 0 : 1;
+    cols[c].push({ s, y: heights[c] });
+    heights[c] += secH(s);
+  }
+  const H2 = Math.max(...heights) + 90;
+  const body = cols.map((col, ci) => col.map(({ s, y }) => {
+    const x0 = PAD + ci * (COL_W + GAP);
+    const m = s.m;
+    const head = `
+  <rect x="${x0}" y="${y}" width="${COL_W}" height="${OV_HEAD - 14}" rx="22" fill="${m.color}" fill-opacity="0.12" stroke="${m.color}" stroke-opacity="0.4" stroke-width="1.5"/>
+  ${svgIcon(m.icon, x0 + 22, y + 14, 38, m.color, 1.7)}
+  <text x="${x0 + 76}" y="${y + 46}" font-family="${FONTS.display}" font-size="30" font-weight="800" fill="#eff8fc" letter-spacing="2">${esc(m.title)}</text>
+  <text x="${x0 + COL_W - 24}" y="${y + 45}" text-anchor="end" font-family="${FONTS.mono}" font-size="18" fill="${m.color}" letter-spacing="4">TOP ${s.rows.length}</text>`;
+    const rows = s.rows.map(({ u, x, v }, i) => {
+      const ry = y + OV_HEAD + i * OV_ROW;
+      const img = imgs.get(u.nomor) || {};
+      const me = viewerID != null && Number(u.userID) === Number(viewerID);
+      const c = i < 3 ? MEDAL[i] : "#94a3b8";
+      const name = fontSafe(u.nama, 18, `User ${u.userID}`);
+      const tag = x?.vanity ? `@${x.vanity}` : `#${u.userID}`;
+      return `
+  <rect x="${x0}" y="${ry}" width="${COL_W}" height="${OV_ROW - 12}" rx="22" fill="#ffffff" fill-opacity="0.04" stroke="${me ? m.color : "#ffffff"}" stroke-opacity="${me ? 0.9 : 0.1}" stroke-width="${me ? 2.5 : 1.5}"/>
+  ${img.cover ? `<image x="${x0 + 20}" y="${ry + 0}" width="${COL_W - 40}" height="${OV_ROW - 14}" href="${img.cover}" opacity="0.85"/>` : ""}
+  <rect x="${x0}" y="${ry}" width="${COL_W}" height="${OV_ROW - 12}" rx="22" fill="#050b16" fill-opacity="${img.cover ? 0.55 : 0}"/>
+  <text x="${x0 + 40}" y="${ry + 52}" text-anchor="middle" font-family="${FONTS.display}" font-size="36" font-weight="800" fill="${c}">${i + 1}</text>
+  ${img.avatar ? `<image x="${x0 + 74}" y="${ry + 9}" width="64" height="64" href="${img.avatar}"/>` : `<circle cx="${x0 + 106}" cy="${ry + 41}" r="32" fill="${m.color}" fill-opacity="0.25"/>`}
+  <circle cx="${x0 + 106}" cy="${ry + 41}" r="32" fill="none" stroke="${c}" stroke-opacity="0.8" stroke-width="2"/>
+  <text x="${x0 + 156}" y="${ry + 40}" font-family="${FONTS.body}" font-size="30" font-weight="700" fill="#f8fafc">${esc(name)}</text>
+  <text x="${x0 + 156}" y="${ry + 64}" font-family="${FONTS.mono}" font-size="17" fill="#b6c5d3" letter-spacing="1">${esc(fontSafe(tag, 14, `#${u.userID}`))}</text>
+  <text x="${x0 + COL_W - 28}" y="${ry + 52}" text-anchor="end" font-family="${FONTS.display}" font-size="28" font-weight="800" fill="${i < 3 ? c : m.color}">${esc(m.fmt(v, u))}</text>`;
+    }).join("");
+    return head + rows;
+  }).join("")).join("");
+  const empty = sections.length ? "" : `<text x="${OW / 2}" y="${OV_TOP_H + 100}" text-anchor="middle" font-family="${FONTS.body}" font-size="40" fill="#94a3b8">Belum ada data.</text>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${OW}" height="${H2}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#050b16"/><stop offset="0.55" stop-color="#0b1a2c"/><stop offset="1" stop-color="#07111f"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#67e8f9"/><stop offset="0.5" stop-color="#a78bfa"/><stop offset="1" stop-color="#fbbf24"/></linearGradient>
+  </defs>
+  <rect width="${OW}" height="${H2}" fill="url(#bg)"/>
+  <path d="M${PAD} 120V70h50M${OW - PAD} 70h-50M${OW - PAD} 70v50" fill="none" stroke="url(#accent)" stroke-width="3"/>
+  <rect x="${PAD + 20}" y="62" width="96" height="96" rx="28" fill="#fbbf24" fill-opacity="0.12" stroke="#fbbf24" stroke-opacity="0.5" stroke-width="2"/>
+  ${svgIcon("trophy", PAD + 44, 86, 48, "#fbbf24", 1.6)}
+  <text x="${PAD + 146}" y="118" font-family="${FONTS.display}" font-size="64" font-weight="800" fill="#eff8fc" letter-spacing="4">LEADERBOARD</text>
+  <text x="${PAD + 146}" y="158" font-family="${FONTS.mono}" font-size="22" fill="#67e8f9" letter-spacing="7">SUPANIGA MX / TOP ${OV_TOP} SEMUA KATEGORI</text>
+  <path d="M${PAD} 190H${OW - PAD}" stroke="url(#accent)" stroke-opacity="0.5" stroke-width="2"/>
+  ${body}${empty}
+  <text x="${OW - PAD}" y="${H2 - 36}" text-anchor="end" font-family="${FONTS.body}" font-size="24" font-weight="700" fill="#9db2c2" letter-spacing="3">SUPANIGA MX  /  LEADERBOARD</text>
+</svg>`;
+  return svgToPng(svg, { scale: 1.25 });
+}
+
 const LIST = "money, asset, level, gacha, rps, gsw, shiritori, mathr, chat, cmd";
 
 module.exports = {
@@ -113,9 +224,15 @@ module.exports = {
   },
   _rank: rank,
   _render: renderLeaderboard,
+  _renderOverview: renderOverview,
   _modes: MODES,
   async onStart({ api, args, usersData, user, prefix }) {
-    const raw = String(args[0] || "money").toLowerCase();
+    if (!args[0]) {
+      const [all, ex] = await Promise.all([usersData.getAll(), usersData.leaderboardExtras()]);
+      const img = await renderOverview(all, ex, user?.userID);
+      return api.reply({ image: img, caption: `Leaderboard\nDetail top 10: ${prefix}lb <kategori>\nKategori: ${LIST}` });
+    }
+    const raw = String(args[0]).toLowerCase();
     const mode = MODE_ALIAS[raw];
     if (!mode) return api.reply(`Kategori tidak dikenal.\nGunakan: ${prefix}lb <kategori>\nKategori: ${LIST}\nContoh: ${prefix}lb rps`);
     const [users, extras] = await Promise.all([usersData.getAll(), usersData.leaderboardExtras()]);

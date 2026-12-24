@@ -186,11 +186,12 @@ test("kartu profil: palet mengikuti warna dominan sampul dan semua data tampil",
 
 test("vanity: aturan huruf, angka, panjang", () => {
   const { validateVanity } = require("../cmds/lib/vanity-store.cjs");
-  assert.deepEqual(validateVanity("Luxion1"), { ok: true, value: "luxion1" });
+  assert.deepEqual(validateVanity("Luxion1"), { ok: true, value: "Luxion1" });
   assert.deepEqual(validateVanity("@abc"), { ok: true, value: "abc" });
   assert.equal(validateVanity("12345678").ok, false); // angka saja
   assert.equal(validateVanity("abcdefghi").ok, false); // 9 karakter
-  assert.equal(validateVanity("ab").ok, false);
+  assert.equal(validateVanity("ab").ok, true); // minimal 2
+  assert.equal(validateVanity("a").ok, false);
   assert.equal(validateVanity("a b c").ok, false);
   assert.equal(validateVanity("ab_cd").ok, false);
   assert.equal(validateVanity("abcdefg8").ok, true);
@@ -200,6 +201,7 @@ test("setname: batas 14 karakter dan karakter yang diizinkan", () => {
   const { _validateName } = require("../cmds/setname.js");
   assert.equal(_validateName("Demian_01-x").ok, true);
   assert.equal(_validateName("abcdefghijklmn").ok, true); // 14
+  assert.equal(_validateName("a").ok, false); // minimal 2
   assert.equal(_validateName("abcdefghijklmno").ok, false); // 15
   assert.equal(_validateName("Luxion Skye").ok, false); // spasi
   assert.equal(_validateName("Luxion!").ok, false);
@@ -237,4 +239,14 @@ test("setv: harga 12, refund bila gagal, biaya tetap bila berhasil", async () =>
 test("menu: harga memakai tanda $", () => {
   const fs = require("node:fs");
   assert.match(fs.readFileSync(new URL("../cmds/menu.js", import.meta.url), "utf8"), /`\$\$\{command\.price/);
+});
+
+test("shopNotice: format Shop Information", () => {
+  const { shopNotice } = require("../cmds/lib/shopNotice.js");
+  const t = shopNotice({ id: 7, itemType: "arkn", name: "Exusiai", star: 6 }, { status: "Ditolak!", reason: "Melanggar" });
+  assert.match(t, /# Shop Information/);
+  assert.match(t, /Status: Ditolak!/);
+  assert.match(t, /Type: Arkn/);
+  assert.match(t, /Item: Exusiai ★★★★★★/);
+  assert.match(t, /Alasan: "Melanggar"/);
 });

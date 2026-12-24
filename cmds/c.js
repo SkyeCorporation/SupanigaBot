@@ -1,7 +1,12 @@
+/** ID bot (angka) atau vanity (huruf+angka, awalan @ boleh, tanpa membedakan besar kecil). */
 function botID(value) {
- if (!/^#?[1-9]\d*$/.test(value || "")) return null;
- const id = Number(value.replace("#", ""));
- return Number.isSafeInteger(id) ? id : null;
+ const text = String(value || "").trim();
+ if (/^#?[1-9]\d*$/.test(text)) {
+  const id = Number(text.replace("#", ""));
+  return Number.isSafeInteger(id) ? id : null;
+ }
+ const vanity = text.replace(/^@/, "");
+ return /^[A-Za-z0-9]{2,8}$/.test(vanity) && /[A-Za-z]/.test(vanity) ? vanity : null;
 }
 
 async function findGroup({ api, event, groupsData, prefix }, action, value) {
@@ -314,7 +319,7 @@ module.exports = {
  aliases: ["cardinal"],
  cooldown: 3,
  description: "Cardinal: registrasi grup, info grup/user (gambar), warn, moderasi. Ketik c help",
- usage: "c help | gr/ugr/gi [GID] | ui <ID user> | warn <ID user> <alasan> | ban/unban | gban/ungban | cmdload | cboost | cmoney | cexp | custach | caivoice | udbr | dbr",
+ usage: "c help | gr/ugr/gi [GID] | ui <ID user> | warn <ID user> <alasan> | ban/unban | gban/ungban | cmdload | cboost | cmoney | shcancel | cexp | custach | caivoice | udbr | dbr",
  category: "Admin",
  price: 0,
  role: 2,
@@ -472,6 +477,30 @@ module.exports = {
  return api.reply(`Boost user #${updated.userID} (${updated.nama}): *${updated.boost ? "true" : "false"}*\nPull dan bulk gacha ${updated.boost ? "memakai" : "tidak memakai"} ?boost=true.`);
  }
 
+ if (action === "shcancel") {
+ if (!(role >= 2)) return api.reply("Batalkan penjualan shop khusus Moderator dan Admin Bot.");
+ const listingId = String(target || "").trim();
+ const reason = rest.join(" ").trim().slice(0, 200) || "Dibatalkan oleh admin";
+ if (!listingId) return api.reply(`Gunakan: ${prefix}c shcancel <ID penjualan> [alasan]\nContoh: ${prefix}c shcancel A1B2 Harga tidak wajar`);
+ let listing;
+ try {
+ listing = await usersData.shopCancel(listingId, event.senderNumber, { force: true });
+ } catch (e) {
+ if (e.code === "NOT_FOUND") return api.reply(`Penjualan ${listingId} tidak ditemukan atau sudah tidak aktif.`);
+ throw e;
+ }
+ const { shopNotice } = require("./lib/shopNotice");
+ const grp = require("./lib/gameGroup");
+ const text = shopNotice(listing, { status: "Ditolak!", reason });
+ let sent = false;
+ try {
+ await api.sendMessage(text, await grp.dmTarget(usersData, listing.seller, { platform: /^fb\d+$/i.test(String(listing.seller)) ? "facebook" : event.platform }));
+ sent = true;
+ } catch (e) { console.warn(`[c shcancel] gagal kirim ke penjual: ${e?.message || e}`); }
+ const seller = await usersData.get(listing.seller).catch(() => null);
+ return api.reply(`${text}\n\nItem dikembalikan ke inventory ${seller?.nama || "penjual"} (ID ${seller?.userID ?? "-"}). ${sent ? "Pemberitahuan sudah dikirim ke penjual lewat DM." : "Pemberitahuan DM ke penjual gagal terkirim."}`);
+ }
+
  if (action === "cexp") {
  if (!(role >= 3)) return api.reply("Atur EXP khusus Admin Bot.");
  const id = botID(target);
@@ -568,6 +597,7 @@ module.exports = {
  "*Khusus Admin Bot*",
  `• ${p}c cmdload [nama] — muat ulang command`,
  `• ${p}c cboost <ID user> [on|off] — boost user`,
+ `• ${p}c shcancel <ID penjualan> [alasan] — batalkan penjualan shop user`,
  `• ${p}c cexp <ID user> <jumlah|+jumlah|-jumlah> — atur EXP user`,
  `• ${p}c cmoney <ID user> <jumlah|+jumlah|-jumlah> — atur uang user`,
  `• ${p}c custach <bintang> <ID user> <ID ach> <nama> — achievement kustom`,

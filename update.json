@@ -5,7 +5,10 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
-    "Vanity: username unik (3-8 karakter, huruf dan angka, angka wajib disertai huruf) diatur dengan .setv dan tampil di kartu status/whois; kartu profil juga memuat total gacha",
+    "Leaderboard utama (.lb tanpa kategori) menampilkan top 5 semua kategori dalam satu gambar lengkap dengan foto profil dan sampul pemain; detail top 10 lewat .lb <kategori>",
+    "Shop: pemilik bisa membatalkan lewat .shop cancel <ID penjualan>, moderator/admin lewat .c shcancel <ID penjualan> [alasan] dan penjual otomatis menerima Shop Information",
+    "Vanity tidak membedakan huruf besar kecil saat dicari (whois, pay, trade, .c) dan harus unik; minimal 2 karakter, nama juga minimal 2 karakter",
+    "Vanity: username unik (2-8 karakter, huruf dan angka, angka wajib disertai huruf) diatur dengan .setv dan tampil di kartu status/whois; kartu profil juga memuat total gacha",
     "Kartu status dan whois dirombak total: sampul kustom (.setbg) di bagian atas, foto profil bulat, warna kartu otomatis mengikuti warna dominan sampul, font baru, serta total achievement, reinkarnasi, dan warning",
     "Gemini: bila kuota harian model utama habis di semua API key, otomatis pindah ke model cadangan (GEMINI_FALLBACK_MODELS, default gemini-4-hydrogen)",
     "Leaderboard: kategori dollar, aset (uang + semua inventory + modal saham), level, gacha (total semua game gacha), streak RPS, jawaban GSW, Shiritori, Mathr hard, chat, command; statistik game mulai dicatat sejak update ini",

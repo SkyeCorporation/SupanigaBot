@@ -107,12 +107,13 @@ module.exports = {
     }
 
     // trade <ID user> <jenis> <ID item>
-    const targetID = Math.floor(Number(args[0]));
+    const rawTarget = String(args[0] || "").trim();
+    const targetID = /^#?\d+$/.test(rawTarget) ? Math.floor(Number(rawTarget.replace("#", ""))) : (/^@?[A-Za-z0-9]{2,8}$/.test(rawTarget) && /[A-Za-z]/.test(rawTarget) ? rawTarget.replace(/^@/, "") : NaN);
     const type = TYPES[String(args[1] || "").toLowerCase()];
     const cardId = String(args[2] || "").trim();
-    if (!Number.isFinite(targetID) || targetID < 1 || !type || !cardId) return bail(`Gunakan: ${p} <ID user> <arkn|gi|ba|gfl|gbf|csgo> <ID item>\nContoh: ${p} 2 arkn 44S0`);
+    if ((typeof targetID === "number" && (!Number.isFinite(targetID) || targetID < 1)) || Number.isNaN(targetID) || !type || !cardId) return bail(`Gunakan: ${p} <ID user> <arkn|gi|ba|gfl|gbf|csgo> <ID item>\nContoh: ${p} 2 arkn 44S0`);
     const target = await usersData.getByID(targetID);
-    if (!target) return bail(`User dengan ID ${targetID} tidak ditemukan.`);
+    if (!target) return bail(`User ${typeof targetID === "number" ? `dengan ID ${targetID}` : `@${targetID}`} tidak ditemukan.`);
     if (target.nomor === me) return bail("Tidak bisa trade dengan diri sendiri.");
     const row = await usersData[`${type}Card`](me, cardId);
     if (!row) return bail(`Item ${cardId} tidak ada di inventory ${LABEL[type]} Anda.`);

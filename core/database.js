@@ -49,6 +49,11 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   if (!columns.has("race")) db.exec("ALTER TABLE users ADD COLUMN race TEXT NOT NULL DEFAULT 'human'");
   if (!columns.has("raceHistory")) db.exec("ALTER TABLE users ADD COLUMN raceHistory TEXT NOT NULL DEFAULT '[\"human\"]'");
   if (!columns.has("achievements")) db.exec("ALTER TABLE users ADD COLUMN achievements TEXT NOT NULL DEFAULT '[]'");
+  if (!columns.has("cover")) db.exec("ALTER TABLE users ADD COLUMN cover TEXT");
+  if (!columns.has("vanity")) db.exec("ALTER TABLE users ADD COLUMN vanity TEXT");
+  db.exec("DROP INDEX IF EXISTS idx_users_vanity");
+  db.exec("UPDATE users SET vanity = NULL WHERE vanity IS NOT NULL AND rowid NOT IN (SELECT MIN(rowid) FROM users WHERE vanity IS NOT NULL GROUP BY lower(vanity))");
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_vanity_ci ON users(lower(vanity)) WHERE vanity IS NOT NULL");
   if (!columns.has("equippedAch")) db.exec("ALTER TABLE users ADD COLUMN equippedAch TEXT");
   if (!columns.has("skCd")) db.exec("ALTER TABLE users ADD COLUMN skCd INTEGER NOT NULL DEFAULT 0");
   if (!columns.has("gswCd")) db.exec("ALTER TABLE users ADD COLUMN gswCd INTEGER NOT NULL DEFAULT 0");
@@ -292,8 +297,12 @@ export const usersData = {
     if (!n) return null;
     return toUser(getDb().prepare("SELECT * FROM users WHERE nomor = ?").get(n));
   },
-  async getByID(userID) {
-    return toUser(getDb().prepare("SELECT * FROM users WHERE userID = ?").get(Number(userID)));
+  /** Cari user lewat ID bot (angka) atau vanity (huruf, tanpa membedakan besar kecil; awalan @ atau # diabaikan). */
+  async getByID(ref) {
+    const text = String(ref ?? "").trim().replace(/^[@#]/, "");
+    if (/^\d+$/.test(text)) return toUser(getDb().prepare("SELECT * FROM users WHERE userID = ?").get(Number(text)));
+    if (/^[A-Za-z0-9]{2,16}$/.test(text)) return toUser(getDb().prepare("SELECT * FROM users WHERE lower(vanity) = lower(?)").get(text));
+    return null;
   },
   async create(nomor, nama = "Unknown") {
     const n = normalizeNumber(nomor);
@@ -1313,6 +1322,9 @@ export const usersData = {
       }
     }
     for (const r of database.prepare("SELECT nomor, SUM(cost) AS v FROM stock_pos WHERE qty>0 GROUP BY nomor").all()) row(r.nomor).stock += Number(r.v) || 0;
+    for (const r of database.prepare("SELECT nomor, cover, vanity FROM users WHERE cover IS NOT NULL OR vanity IS NOT NULL").all()) {
+      const e = row(r.nomor); e.cover = r.cover || null; e.vanity = r.vanity || null;
+    }
     return out;
   },
   async getAll() {
