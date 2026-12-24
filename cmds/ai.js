@@ -94,7 +94,7 @@ async function callGemini(body, fetchImpl = fetch) {
  return result;
  } catch (error) {
  if (isQuotaError(error?.message)) quotaHits += 1;
- errors.push(`${model} key ${i + 1}: ${errorDetail(error)}`);
+ errors.push(`[${model}] API key ${i + 1}: ${errorDetail(error)}`);
  if (i < keys.length - 1) console.warn(`[michelle] ${model} API key ${i + 1} gagal, mencoba API key ${i + 2}...`);
  }
  }
