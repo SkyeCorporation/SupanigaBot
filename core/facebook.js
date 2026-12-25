@@ -591,6 +591,7 @@ export async function handleFacebookMessage(api, event) {
 
     if (!isCommand) {
       if (text) await grantMessageExp(botApi, nomor);
+      if (text) { try { await usersData.incTotalChat(nomor); } catch { /* ignore */ } }
       return;
     }
 
@@ -678,6 +679,7 @@ export async function handleFacebookMessage(api, event) {
         },
       });
       await grantExp(botApi, nomor, EXP_PER_COMMAND);
+      try { await usersData.incTotalCommand(nomor); } catch { /* ignore */ }
     } catch (error) {
       state.stats.errors++;
       if (charged) await usersData.addMoney(nomor, charged);
