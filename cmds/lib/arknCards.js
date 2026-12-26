@@ -2,6 +2,8 @@
  * Kartu desain untuk .arkn (pull, bulk, inventory). Semua ikon SVG, tanpa emoji.
  * Font: Chakra Petch (judul/label) + IBM Plex Mono (ID/angka), keduanya bundel di assets/fonts.
  */
+const fs = require("node:fs");
+const path = require("node:path");
 const { svgToPng, esc, fontSafe, FONTS } = require("./render");
 const { icon } = require("./icons");
 const { fantasyStar, sparklePath } = require("./fantasyStar");
@@ -93,13 +95,31 @@ function art(x, y, w, h, r, color, uri, id) {
   return out;
 }
 
+/** Logo Arknights (putih, transparan, 1400 px) sebagai data URI; null bila berkas tidak ada. */
+let logoUri;
+function arknLogo() {
+  if (logoUri !== undefined) return logoUri;
+  try {
+    logoUri = `data:image/png;base64,${fs.readFileSync(path.resolve(__dirname, "..", "..", "assets", "arknights-logo.png")).toString("base64")}`;
+  } catch { logoUri = null; }
+  return logoUri;
+}
+const LOGO_RATIO = 3840 / 1087;
+
 function frame(W, H, accent, header, sub, chip) {
+  // Top bar: logo Arknights setinggi blok judul (y 37-81), pemisah, lalu judul.
+  const LH = 44, LW = Math.round(LH * LOGO_RATIO * 10) / 10, LX = 40, LY = 37;
+  const logo = arknLogo();
+  const titleX = logo ? LX + LW + 36 : 100;
+  const mark = logo
+    ? `<image href="${logo}" x="${LX}" y="${LY}" width="${LW}" height="${LH}" preserveAspectRatio="xMidYMid meet"/>` +
+      `<path d="M${LX + LW + 18} 40V78" stroke="#fff" stroke-opacity="0.18" stroke-width="1.5"/>`
+    : `<rect x="40" y="36" width="44" height="44" rx="13" fill="${accent}" fill-opacity="0.14" stroke="${accent}" stroke-opacity="0.5"/>` + icon("sparkle", 50, 46, 24, accent, { sw: 1.8 });
   return (
     `<rect width="${W}" height="${H}" fill="url(#bg)"/><rect width="${W}" height="${H}" fill="url(#grid)"/>` +
     `<circle cx="${W - 120}" cy="30" r="320" fill="url(#halo)"/>` +
-    `<rect x="40" y="36" width="44" height="44" rx="13" fill="${accent}" fill-opacity="0.14" stroke="${accent}" stroke-opacity="0.5"/>` +
-    icon("sparkle", 50, 46, 24, accent, { sw: 1.8 }) +
-    T(100, 60, header, { size: 22, weight: 700, ls: 3 }) + T(100, 80, sub, { size: 11, font: FONTS.code, fill: "#8fa4ba", ls: 2 }) +
+    mark +
+    T(titleX, 60, header, { size: 22, weight: 700, ls: 3 }) + T(titleX, 80, sub, { size: 11, font: FONTS.code, fill: "#8fa4ba", ls: 2 }) +
     (chip ? `<rect x="${W - 40 - chip.w}" y="42" width="${chip.w}" height="34" rx="17" fill="#fff" fill-opacity="0.05" stroke="#fff" stroke-opacity="0.14"/>` + T(W - 40 - chip.w / 2, 64, chip.text, { size: 12, font: FONTS.code, anchor: "middle", ls: 1.5, fill: "#cfdbe8" }) : "") +
     `<path d="M40 100H${W - 40}" stroke="#fff" stroke-opacity="0.09"/><path d="M40 100H260" stroke="${accent}" stroke-width="2"/>`
   );

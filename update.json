@@ -5,6 +5,7 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
+    "Arknights: logo resmi Arknights (HD, putih transparan) dipasang di top bar kartu inventory dan bulk",
     "Facebook: total chat dan total command kini ikut bertambah (sebelumnya selalu 0)",
     "Personality Bot: kotak baru di dashboard untuk menambah/menghapus bot tambahan (nama, scan QR WhatsApp, cookie Facebook, personality AI); minimal WhatsApp atau cookie diisi, Michelle bot utama tidak bisa dihapus. Tiap bot berjalan sebagai proses terpisah dengan sesi sendiri dan memakai database yang sama",
     "Registrasi grup kini per bot: grup yang sudah diregistrasi satu bot tidak direspon bot lain, dan .c gr dari bot lain menjawab Group Registration (mohon unregistrasi lewat bot pemiliknya dulu)",
