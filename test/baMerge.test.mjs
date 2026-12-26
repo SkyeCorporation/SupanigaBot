@@ -8,23 +8,30 @@ import path from "node:path";
 const require = createRequire(import.meta.url);
 const merge = require("../cmds/lib/baMerge.js");
 
-test("merge BA: peluang turun, harga naik, ID baru, batas 5 bintang", () => {
-  const chances = merge.table().map((t) => t.chance);
+test("merge BA: peluang turun, harga naik pelan, ID <ID>B<bintang>, butuh 3 kartu, batas 5 bintang", () => {
+  const t = merge.table();
+  assert.deepEqual(t.map((x) => x.chance), [0.75, 0.35, 0.2, 0.1]);
+  const chances = t.map((x) => x.chance);
   assert.deepEqual([...chances].sort((a, b) => b - a), chances, "peluang harus menurun");
-  const mult = merge.table().map((t) => t.mult);
-  assert.deepEqual([...mult].sort((a, b) => a - b), mult, "harga harus naik");
+  assert.equal(merge.NEED, 3);
   const p1 = merge.plan({ cardId: "372", star: 1, price: 10 });
   assert.equal(p1.ok, true);
-  assert.equal(p1.newId, "372-M1");
+  assert.equal(p1.newId, "372B2");
   assert.equal(p1.nextStar, 2);
-  assert.equal(p1.newPrice, 25);
-  assert.equal(p1.fee, 2.5);
-  const p2 = merge.plan({ cardId: "372-M1", star: 2, price: 25 });
-  assert.equal(p2.newId, "372-M2");
-  assert.equal(p2.newPrice, 70); // harga dasar 10 x 7
+  assert.equal(p1.newPrice, 15);
+  assert.equal(p1.fee, 0.75);
+  const p2 = merge.plan({ cardId: "372B2", star: 2, price: 15 });
+  assert.equal(p2.newId, "372B3"); // basis tetap 372, bukan 372B2B3
+  assert.equal(p2.newPrice, 22);
   assert.ok(p2.chance < p1.chance);
-  assert.equal(merge.plan({ cardId: "372-M4", star: 5, price: 600 }).ok, false);
-  assert.deepEqual(merge.parseId("abc-m3"), { base: "abc", level: 3 });
+  // kartu asli 2 bintang yang di-merge langsung ke B3; harga ikut bintang, bukan riwayat merge
+  assert.equal(merge.plan({ cardId: "500", star: 2, price: 20 }).newPrice, 29.33);
+  assert.equal(merge.plan({ cardId: "372B5", star: 5, price: 50 }).ok, false);
+  // akhiran B<n> hanya dianggap hasil merge bila n = bintang kartu
+  assert.deepEqual(merge.parseId("abcB3", 3), { base: "abc", merged: true });
+  assert.deepEqual(merge.parseId("abcB3", 1), { base: "abcB3", merged: false });
+  // kenaikan harga per bintang kecil (maks x1,6 per langkah)
+  for (const x of t) assert.ok(x.mult > 1 && x.mult <= 1.6, `mult ${x.mult}`);
 });
 
 test("merge BA di database: sukses/gagal atomik, saldo dan kartu", async () => {
@@ -36,20 +43,23 @@ test("merge BA di database: sukses/gagal atomik, saldo dan kartu", async () => {
   const nomor = "628100000001";
   await usersData.getOrCreate(nomor, "T");
   await usersData.addMoney(nomor, 100);
-  await usersData.baBuy(nomor, [{ id: "372", charId: "c", name: "Aru", star: 1, type: "Striker", price: 10, image: "i" }, { id: "372", charId: "c", name: "Aru", star: 1, type: "Striker", price: 10, image: "i" }], 0);
-  await assert.rejects(usersData.baMerge(nomor, "372", { fee: 500, success: true, result: { cardId: "372-M1", star: 2, price: 25 } }), { code: "INSUFFICIENT_FUNDS" });
+  const c = { id: "372", charId: "c", name: "Aru", star: 1, type: "Striker", price: 10, image: "i" };
+  const res = { cardId: "372B2", star: 2, price: 15 };
+  await usersData.baBuy(nomor, [c, c], 0);
+  await assert.rejects(usersData.baMerge(nomor, "372", { fee: 0.75, success: true, result: res }), { code: "NEED_THREE" });
+  await usersData.baBuy(nomor, [c, c, c], 0); // total 5
+  await assert.rejects(usersData.baMerge(nomor, "372", { fee: 500, success: true, result: res }), { code: "INSUFFICIENT_FUNDS" });
   const m0 = (await usersData.get(nomor)).money;
-  // gagal: -1 kartu, biaya terpotong
-  await usersData.baMerge(nomor, "372", { fee: 2.5, success: false, result: { cardId: "372-M1", star: 2, price: 25 } });
-  assert.equal((await usersData.baCard(nomor, "372")).qty, 1);
-  assert.equal(Math.round(((await usersData.get(nomor)).money - m0) * 100) / 100, -2.5);
-  await assert.rejects(usersData.baMerge(nomor, "372", { fee: 0, success: true, result: { cardId: "372-M1", star: 2, price: 25 } }), { code: "NEED_TWO" });
-  await usersData.baBuy(nomor, [{ id: "372", charId: "c", name: "Aru", star: 1, type: "Striker", price: 10, image: "i" }], 0);
-  await usersData.baMerge(nomor, "372", { fee: 2.5, success: true, result: { cardId: "372-M1", star: 2, price: 25 } });
+  // gagal: 3 kartu menyusut jadi 1 (5 -> 3), biaya terpotong
+  await usersData.baMerge(nomor, "372", { fee: 0.75, success: false, result: res });
+  assert.equal((await usersData.baCard(nomor, "372")).qty, 3);
+  assert.equal(Math.round(((await usersData.get(nomor)).money - m0) * 100) / 100, -0.75);
+  // sukses: 3 kartu jadi 1 kartu hasil
+  await usersData.baMerge(nomor, "372", { fee: 0.75, success: true, result: res });
   assert.equal(await usersData.baCard(nomor, "372"), null);
-  const merged = await usersData.baCard(nomor, "372-m1");
+  const merged = await usersData.baCard(nomor, "372b2");
   assert.equal(merged.star, 2);
-  assert.equal(merged.price, 25);
+  assert.equal(merged.price, 15);
   assert.equal(merged.locked, 1);
   assert.equal(merged.name, "Aru");
 });

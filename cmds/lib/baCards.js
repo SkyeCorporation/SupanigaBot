@@ -22,7 +22,8 @@ const sOf = (n) => STAR[Math.min(MAXS, Math.max(1, Number(n) || 1))];
 const luxDefs = `<linearGradient id="lux4" x1="0" y1="0" x2="1" y2="1">${["#8b5cf6", "#d946ef", "#f2a900"].map((c, i, a) => `<stop offset="${i / (a.length - 1)}" stop-color="${c}"/>`).join("")}</linearGradient>
 <linearGradient id="lux5" x1="0" y1="0" x2="1" y2="1">${["#ff6fa5", "#f2a900", "#4ade80", "#38bdf8", "#8b5cf6"].map((c, i, a) => `<stop offset="${i / (a.length - 1)}" stop-color="${c}"/>`).join("")}</linearGradient>`;
 const edge = (st, n) => (st.lux ? `url(#lux${n})` : st.c);
-const mergeLevel = (id) => { const m = /-M(\d+)$/i.exec(String(id || "")); return m ? Number(m[1]) : 0; };
+/** Hasil merge: ID berakhiran B<bintang> dengan angka sama dengan bintang kartu. */
+const mergeStar = (id, star) => { const m = /B(\d)$/i.exec(String(id || "")); return m && Number(m[1]) === Number(star) ? Number(m[1]) : 0; };
 const stars = (cx, y, n, r, gap, fill = "#ffc830", stroke = "#b07d00") =>
   Array.from({ length: n }, (_, i) => `<path d="${starPath(cx + (i - (n - 1) / 2) * gap, y, r)}" fill="${fill}" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="round"/>`).join("");
 const bgDefs = `<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6ecff"/><stop offset="0.55" stop-color="#f1f9ff"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
@@ -34,7 +35,7 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxSc
   const W = 800, H = 1440;
   const st = sOf(card.star);
   const n = Math.min(MAXS, Number(card.star) || 1);
-  const lvl = mergeLevel(card.id);
+  const lvl = mergeStar(card.id, card.star);
   const uri = await loadArt(card, maxScale && maxScale < 2 ? 1000 : 1400);
   const ax = 56, ay = 140, aw = 688, ah = 900;
   const nameSize = card.name.length > 22 ? 44 : card.name.length > 14 ? 54 : 66;
@@ -65,7 +66,7 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxSc
     </g>
     <rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" rx="34" fill="none" stroke="${edge(st, n)}" stroke-width="${st.lux ? 10 : 6}"/>
     ${st.lux ? `<rect x="${ax + 14}" y="${ay + 14}" width="${aw - 28}" height="${ah - 28}" rx="24" fill="none" stroke="#fff" stroke-opacity="0.75" stroke-width="2.5"/>` : ""}
-    ${lvl ? `<rect x="${ax + aw - 176}" y="${ay + 26}" width="150" height="44" rx="22" fill="${NAVY}" fill-opacity="0.92" stroke="#ffc830" stroke-width="2.5"/>${T(ax + aw - 101, ay + 56, `MERGE +${lvl}`, { size: 20, weight: 700, font: FONTS.code, anchor: "middle", fill: "#ffc830", ls: 1.5 })}` : ""}
+    ${lvl ? `<rect x="${ax + aw - 176}" y="${ay + 26}" width="150" height="44" rx="22" fill="${NAVY}" fill-opacity="0.92" stroke="#ffc830" stroke-width="2.5"/>${T(ax + aw - 101, ay + 56, `MERGE B${lvl}`, { size: 20, weight: 700, font: FONTS.code, anchor: "middle", fill: "#ffc830", ls: 1.5 })}` : ""}
     <path d="M0 ${ay + ah + 20}H${W - 130}L${W - 70} ${ay + ah + 84}H0Z" fill="url(#bar)"/>
     <rect x="0" y="${ay + ah + 20}" width="14" height="64" fill="${edge(st, n)}"/>
     ${T(50, ay + ah + 68, clip(card.name, 600, nameSize * 0.8, 0.56), { size: nameSize * 0.8, weight: 700, fill: "#fff" })}
@@ -99,7 +100,7 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
   const tiles = cards.map((c, i) => {
     const st = sOf(c.star);
     const x = MX + (i % cols) * (TW + GAP), y = top + Math.floor(i / cols) * (TH + GAP);
-    const n = Math.min(MAXS, Number(c.star) || 1), artH = 206, lvl = mergeLevel(c.id);
+    const n = Math.min(MAXS, Number(c.star) || 1), artH = 206, lvl = mergeStar(c.id, c.star);
     return `<rect x="${x + 4}" y="${y + 8}" width="${TW}" height="${TH}" rx="22" fill="${NAVY}" fill-opacity="0.12"/>
     <clipPath id="c${i}"><rect x="${x}" y="${y}" width="${TW}" height="${TH}" rx="22"/></clipPath>
     <g clip-path="url(#c${i})">
@@ -115,7 +116,7 @@ async function renderGrid(cards, { title, sub, chip, cols = 5, footLeft, footRig
     </g>
     <rect x="${x}" y="${y}" width="${TW}" height="${TH}" rx="22" fill="none" stroke="${edge(st, n)}" stroke-width="${st.lux ? 5 : 3}"/>
     ${st.lux ? `<rect x="${x + 6}" y="${y + 6}" width="${TW - 12}" height="${TH - 12}" rx="17" fill="none" stroke="#fff" stroke-opacity="0.8" stroke-width="1.5"/>` : ""}
-    ${lvl ? `<rect x="${x + 10}" y="${y + artH - 34}" width="66" height="24" rx="12" fill="${NAVY}" fill-opacity="0.92" stroke="#ffc830" stroke-width="1.5"/>${T(x + 43, y + artH - 17, `M+${lvl}`, { size: 13, weight: 700, font: FONTS.code, anchor: "middle", fill: "#ffc830" })}` : ""}
+    ${lvl ? `<rect x="${x + 10}" y="${y + artH - 34}" width="66" height="24" rx="12" fill="${NAVY}" fill-opacity="0.92" stroke="#ffc830" stroke-width="1.5"/>${T(x + 43, y + artH - 17, `B${lvl}`, { size: 13, weight: 700, font: FONTS.code, anchor: "middle", fill: "#ffc830" })}` : ""}
     ${showQty && c.qty > 1 ? `<rect x="${x + TW - 58}" y="${y + 8}" width="50" height="28" rx="14" fill="${NAVY}"/>${T(x + TW - 33, y + 28, `x${c.qty}`, { size: 14, weight: 700, font: FONTS.code, anchor: "middle", fill: "#fff" })}` : ""}
     ${c.locked ? `<circle cx="${x + TW - 22}" cy="${y + artH - 22}" r="16" fill="${NAVY}"/>${icon("lock", x + TW - 30, y + artH - 30, 16, "#ffc830", { sw: 2.2 })}` : ""}`;
   }).join("");

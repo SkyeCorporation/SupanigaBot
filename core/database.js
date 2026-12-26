@@ -575,7 +575,7 @@ export const usersData = {
     return this.get(u.nomor);
   },
   /**
-   * Merge Blue Archive (atomik): biaya dipotong, lalu sukses = 2 kartu bahan jadi 1 kartu hasil, gagal = 1 kartu bahan hilang.
+   * Merge Blue Archive (atomik): biaya dipotong, lalu sukses = 3 kartu bahan jadi 1 kartu hasil, gagal = 3 kartu menyusut jadi 1 kartu.
    * `result` = baris kartu hasil {cardId, star, price}; dikunci otomatis bila baru dibuat agar tidak ikut sellall.
    */
   async baMerge(nomor, cardId, { fee, success, result }) {
@@ -585,11 +585,11 @@ export const usersData = {
     const run = database.transaction(() => {
       row = database.prepare("SELECT * FROM ba_inv WHERE nomor=? AND UPPER(cardId)=UPPER(?) AND qty>0").get(n, String(cardId));
       if (!row) throw Object.assign(new Error("Kartu tidak ada di inventory."), { code: "NOT_OWNED" });
-      if (row.qty < 2) throw Object.assign(new Error("Butuh 2 kartu yang sama persis."), { code: "NEED_TWO", card: row });
+      if (row.qty < 3) throw Object.assign(new Error("Butuh 3 kartu yang sama persis."), { code: "NEED_THREE", card: row });
       const value = roundMoney(fee);
       const r = database.prepare("UPDATE users SET money=ROUND(money - ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND ROUND(money, 2) >= ?").run(value, n, value);
       if (!r.changes) throw Object.assign(new Error("Saldo tidak mencukupi."), { code: "INSUFFICIENT_FUNDS" });
-      const take = success ? 2 : 1;
+      const take = success ? 3 : 2; // gagal: 3 kartu menjadi 1 kartu
       if (row.qty > take) database.prepare("UPDATE ba_inv SET qty=qty-?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND cardId=?").run(take, n, row.cardId);
       else database.prepare("DELETE FROM ba_inv WHERE nomor=? AND cardId=?").run(n, row.cardId);
       if (success) {

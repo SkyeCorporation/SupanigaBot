@@ -5,7 +5,7 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
-    "Blue Archive: sistem merge (.ba merge <ID>) - gabung 2 kartu sama jadi 1 kartu bintang lebih tinggi sampai 5 bintang; peluang turun (75%, 55%, 35%, 18%), harga jual naik (x2,5 / x7 / x20 / x60), biaya 10% dari harga hasil; kartu 4 bintang ungu bergradasi dan 5 bintang prismatik emas-pelangi; hasil merge diberi ID <ID>-M<n> dan otomatis terkunci",
+    "Blue Archive: sistem merge (.ba merge <ID>) - gabung 3 kartu sama (ID dan bintang sama) jadi 1 kartu bintang lebih tinggi sampai 5 bintang; peluang turun (75%, 35%, 20%, 10%), harga jual naik pelan (x1,5 / x1,47 / x1,45 / x1,56 per bintang), biaya 5% dari harga hasil; gagal = 3 kartu menyusut jadi 1; hasil merge ber-ID <ID>B<bintang> (contoh 372B2) dan otomatis terkunci; kartu 4 bintang ungu bergradasi dan 5 bintang prismatik emas-pelangi",
     "Arknights: gambar karakter diperbesar 40% di dalam bingkai pada kartu pull, bulk, dan inventory (ukuran kartu tetap); logo Arknights juga dipasang di footer kartu pull",
     "Arknights: logo resmi Arknights (HD, putih transparan) dipasang di top bar kartu inventory dan bulk",
     "Facebook: total chat dan total command kini ikut bertambah (sebelumnya selalu 0)",

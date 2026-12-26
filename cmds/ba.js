@@ -86,7 +86,7 @@ module.exports = {
           `*${p} bulk <1-${MAX_BULK}>* tarik banyak (${money(PULL_COST)} per kartu)`,
           `*${p} inv [halaman]* lihat inventory`,
           `*${p} show <ID>* tampilkan kartu yang dimiliki`,
-          `*${p} merge [ID]* gabung 2 kartu sama jadi 1 kartu bintang lebih tinggi (tanpa ID: lihat peluang)`,
+          `*${p} merge [ID]* gabung 3 kartu sama jadi 1 kartu bintang lebih tinggi (tanpa ID: lihat peluang)`,
           `*${p} lock <ID>* kunci kartu agar tidak terjual`,
           `*${p} unlock <ID>* buka kunci kartu`,
           `*${p} sell <ID>* jual 1 kartu`,
@@ -195,11 +195,11 @@ module.exports = {
       const pct = (v) => `${Math.round(v * 100)}%`;
       const id = String(args[1] || "").trim();
       if (!id) {
-        const lines = ["*Merge Blue Archive*", "Gabungkan 2 kartu dengan ID yang sama persis menjadi 1 kartu dengan 1 bintang lebih tinggi (maks 5 bintang).", ""];
-        for (const t of merge.table()) lines.push(`Bintang ${t.star}: peluang ${pct(t.chance)}, harga jual x${t.mult} dari kartu asli`);
+        const lines = ["*Merge Blue Archive*", "Gabungkan 3 kartu dengan ID dan bintang yang sama persis menjadi 1 kartu dengan 1 bintang lebih tinggi (maks 5 bintang).", ""];
+        for (const t of merge.table()) lines.push(`Ke bintang ${t.star}: peluang ${pct(t.chance)}, harga jual x${t.mult}`);
         lines.push("", `Biaya ${pct(merge.FEE_RATE)} dari harga kartu hasil, tidak kembali bila gagal.`);
-        lines.push("Gagal: 1 kartu bahan hilang, 1 kartu tetap ada.");
-        lines.push("Kartu hasil merge punya ID baru (contoh 372-M1) dan otomatis terkunci.");
+        lines.push("Gagal: 3 kartu menyusut jadi 1 kartu.");
+        lines.push("Kartu hasil merge ber-ID <ID>B<bintang> (contoh 372B2) dan otomatis terkunci.");
         lines.push(`Pakai: ${p} merge <ID>`);
         return bot.reply(lines.join("\n"));
       }
@@ -207,7 +207,7 @@ module.exports = {
       if (!row) return bot.reply(`Kartu dengan ID ${id} tidak ada di inventory. Cek ${p} inv`);
       const plan = merge.plan(row);
       if (!plan.ok) return bot.reply(`${row.name} sudah bintang maksimal (${merge.MAX_STAR}).`);
-      if (row.qty < 2) return bot.reply(`Merge butuh 2 kartu yang sama persis. ${row.name} (ID ${row.cardId}) baru ${row.qty}.`);
+      if (row.qty < merge.NEED) return bot.reply(`Merge butuh ${merge.NEED} kartu yang sama persis. ${row.name} (ID ${row.cardId}) baru ${row.qty}.`);
       const success = Math.random() < plan.chance;
       const result = { cardId: plan.newId, star: plan.nextStar, price: plan.newPrice };
       let out;
@@ -215,7 +215,7 @@ module.exports = {
         out = await usersData.baMerge(nomor, row.cardId, { fee: plan.fee, success, result });
       } catch (e) {
         if (e.code === "INSUFFICIENT_FUNDS") return bot.reply(`Saldo tidak cukup. Biaya merge ${money(plan.fee)}.`);
-        if (e.code === "NEED_TWO") return bot.reply("Merge butuh 2 kartu yang sama persis.");
+        if (e.code === "NEED_THREE") return bot.reply(`Merge butuh ${merge.NEED} kartu yang sama persis.`);
         if (e.code === "NOT_OWNED") return bot.reply(`Kartu dengan ID ${id} tidak ada di inventory.`);
         throw e;
       }
@@ -223,7 +223,7 @@ module.exports = {
         return bot.reply([
           "*Merge gagal*",
           `${row.name} (ID ${row.cardId}) ${plan.star} -> ${plan.nextStar} bintang (peluang ${pct(plan.chance)}).`,
-          "1 kartu bahan hilang, 1 kartu tetap ada.",
+          `${merge.NEED} kartu menyusut jadi 1 kartu.`,
           `Biaya: ${money(plan.fee)}`,
           `Saldo Anda: ${money(out.user.money)}`,
         ].join("\n"));
