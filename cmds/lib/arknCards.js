@@ -88,7 +88,7 @@ function art(x, y, w, h, r, color, uri, id) {
   let out = `<clipPath id="ac${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/></clipPath>`;
   out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="#0a111e"/>`;
   out += `<circle cx="${x + w / 2}" cy="${y + h * 0.45}" r="${w * 0.62}" fill="url(#halo)" clip-path="url(#ac${id})"/>`;
-  if (uri) out += `<image href="${uri}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMin slice" clip-path="url(#ac${id})"/>`;
+  if (uri) out += `<image href="${uri}" x="${x - w * (ART_ZOOM - 1) / 2}" y="${y}" width="${w * ART_ZOOM}" height="${h * ART_ZOOM}" preserveAspectRatio="xMidYMin slice" clip-path="url(#ac${id})"/>`;
   else out += icon("user", x + w / 2 - 30, y + h / 2 - 30, 60, color, { sw: 1.4, opacity: 0.5 });
   out += `<rect x="${x}" y="${y + h * 0.62}" width="${w}" height="${h * 0.38}" fill="#050912" fill-opacity="0.0" clip-path="url(#ac${id})"/>`;
   out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="none" stroke="${color}" stroke-opacity="0.75" stroke-width="2"/>`;
@@ -105,6 +105,16 @@ function arknLogo() {
   return logoUri;
 }
 const LOGO_RATIO = 3840 / 1087;
+/** Karakter diperbesar 40% di dalam bingkai (bingkai/kartu tetap), fokus ke tengah-atas agar kepala tetap terlihat. */
+const ART_ZOOM = 1.4;
+
+/** Logo di footer kartu pull: rata kanan di x = right, tinggi h, sejajar vertikal dengan baris footer (y 1100-1150). */
+function pullLogo(right, y, h) {
+  const logo = arknLogo();
+  if (!logo) return T(right, 1132, "SUPANIGA MX / ARKNIGHTS", { size: 12, font: FONTS.code, anchor: "end", fill: "#6b8197", ls: 2 });
+  const w = Math.round(h * LOGO_RATIO * 10) / 10;
+  return `<image href="${logo}" x="${right - w}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" opacity="0.92"/>`;
+}
 
 function frame(W, H, accent, header, sub, chip) {
   // Top bar: logo Arknights setinggi blok judul (y 37-81), pemisah, lalu judul.
@@ -156,7 +166,7 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxSc
     <rect width="${W}" height="${H}" fill="url(#bg)"/>
     <ellipse cx="400" cy="470" rx="560" ry="560" fill="url(#halo)"/>
     ${rays}
-    ${uri ? `<image href="${uri}" x="0" y="0" width="${W}" height="1000" preserveAspectRatio="xMidYMin slice"/>` : icon("user", 320, 360, 160, c, { sw: 1, opacity: 0.35 })}
+    ${uri ? `<image href="${uri}" x="${-W * (ART_ZOOM - 1) / 2}" y="0" width="${W * ART_ZOOM}" height="${1000 * ART_ZOOM}" preserveAspectRatio="xMidYMin slice"/>` : icon("user", 320, 360, 160, c, { sw: 1, opacity: 0.35 })}
     <rect x="0" y="0" width="${W}" height="220" fill="url(#topfade)"/>
     <rect x="0" y="560" width="${W}" height="440" fill="url(#fade)"/>
     <rect x="0" y="1000" width="${W}" height="200" fill="#04070e"/>
@@ -188,7 +198,7 @@ async function renderPull(card, { balance, cost, owner, mode, qty, locked, maxSc
     ? `${icon("layers", 60, 1116, 20, "#a78bfa", { sw: 1.9 })}${T(88, 1132, `Jumlah x${qty || 1}`, { size: 15, font: FONTS.code, fill: "#cfdbe8" })}
   ${icon("lock", 270, 1116, 20, locked ? "#fbbf24" : "#64748b", { sw: 1.9 })}${T(298, 1132, locked ? "Terkunci" : "Tidak terkunci", { size: 15, font: FONTS.code, fill: locked ? "#fbbf24" : "#9fb4c6" })}`
     : `${icon("bolt", 60, 1116, 20, "#a78bfa", { sw: 1.9 })}${T(88, 1132, `Biaya ${money(cost ?? 0)}`, { size: 15, font: FONTS.code, fill: "#cfdbe8" })}`}
-  ${T(W - 60, 1132, "SUPANIGA MX / ARKNIGHTS", { size: 12, font: FONTS.code, anchor: "end", fill: "#6b8197", ls: 2 })}
+  ${pullLogo(W - 60, 1106, 36)}
   </svg>`;
   return toImage(svg, maxScale);
 }
