@@ -2,6 +2,7 @@ const sellAll = require("./lib/sellAll");
 const { renderPull, renderGrid, money } = require("./lib/baCards");
 
 const store = require("./lib/baStore");
+const merge = require("./lib/baMerge");
 
 const PULL_COST = Number(process.env.BA_PULL_COST) || 12.5;
 const MAX_BULK = 10;
@@ -45,8 +46,8 @@ module.exports = {
     name: "ba",
     aliases: ["bluearchive", "schale"],
     cooldown: 5,
-    description: "Gacha kartu Blue Archive: pull, bulk, inv, show, lock, unlock, sell, sellc, sells, sellall",
-    usage: "ba pull | bulk <1-10> | inv [hal] | show <ID> | lock <ID> | unlock <ID> | sell <ID> | sellc <ID, ID> | sells <bintang, bintang> | sellall",
+    description: "Gacha kartu Blue Archive: pull, bulk, inv, show, merge, lock, unlock, sell, sellc, sells, sellall",
+    usage: "ba pull | bulk <1-10> | inv [hal] | show <ID> | merge <ID> | lock <ID> | unlock <ID> | sell <ID> | sellc <ID, ID> | sells <bintang, bintang> | sellall",
     category: "Gacha",
     price: 0,
     role: 0,
@@ -85,6 +86,7 @@ module.exports = {
           `*${p} bulk <1-${MAX_BULK}>* tarik banyak (${money(PULL_COST)} per kartu)`,
           `*${p} inv [halaman]* lihat inventory`,
           `*${p} show <ID>* tampilkan kartu yang dimiliki`,
+          `*${p} merge [ID]* gabung 2 kartu sama jadi 1 kartu bintang lebih tinggi (tanpa ID: lihat peluang)`,
           `*${p} lock <ID>* kunci kartu agar tidak terjual`,
           `*${p} unlock <ID>* buka kunci kartu`,
           `*${p} sell <ID>* jual 1 kartu`,
@@ -187,6 +189,57 @@ module.exports = {
         { id: row.cardId, name: row.name, star: row.star, type: row.type, price: row.price, rarity: null, image: row.image },
         { owner: user.nama || event.pushName || "User", mode: "show", qty: row.qty, locked: !!row.locked, maxScale },
       ));
+    }
+
+    if (sub === "merge") {
+      const pct = (v) => `${Math.round(v * 100)}%`;
+      const id = String(args[1] || "").trim();
+      if (!id) {
+        const lines = ["*Merge Blue Archive*", "Gabungkan 2 kartu dengan ID yang sama persis menjadi 1 kartu dengan 1 bintang lebih tinggi (maks 5 bintang).", ""];
+        for (const t of merge.table()) lines.push(`Bintang ${t.star}: peluang ${pct(t.chance)}, harga jual x${t.mult} dari kartu asli`);
+        lines.push("", `Biaya ${pct(merge.FEE_RATE)} dari harga kartu hasil, tidak kembali bila gagal.`);
+        lines.push("Gagal: 1 kartu bahan hilang, 1 kartu tetap ada.");
+        lines.push("Kartu hasil merge punya ID baru (contoh 372-M1) dan otomatis terkunci.");
+        lines.push(`Pakai: ${p} merge <ID>`);
+        return bot.reply(lines.join("\n"));
+      }
+      const row = await usersData.baCard(nomor, id);
+      if (!row) return bot.reply(`Kartu dengan ID ${id} tidak ada di inventory. Cek ${p} inv`);
+      const plan = merge.plan(row);
+      if (!plan.ok) return bot.reply(`${row.name} sudah bintang maksimal (${merge.MAX_STAR}).`);
+      if (row.qty < 2) return bot.reply(`Merge butuh 2 kartu yang sama persis. ${row.name} (ID ${row.cardId}) baru ${row.qty}.`);
+      const success = Math.random() < plan.chance;
+      const result = { cardId: plan.newId, star: plan.nextStar, price: plan.newPrice };
+      let out;
+      try {
+        out = await usersData.baMerge(nomor, row.cardId, { fee: plan.fee, success, result });
+      } catch (e) {
+        if (e.code === "INSUFFICIENT_FUNDS") return bot.reply(`Saldo tidak cukup. Biaya merge ${money(plan.fee)}.`);
+        if (e.code === "NEED_TWO") return bot.reply("Merge butuh 2 kartu yang sama persis.");
+        if (e.code === "NOT_OWNED") return bot.reply(`Kartu dengan ID ${id} tidak ada di inventory.`);
+        throw e;
+      }
+      if (!success) {
+        return bot.reply([
+          "*Merge gagal*",
+          `${row.name} (ID ${row.cardId}) ${plan.star} -> ${plan.nextStar} bintang (peluang ${pct(plan.chance)}).`,
+          "1 kartu bahan hilang, 1 kartu tetap ada.",
+          `Biaya: ${money(plan.fee)}`,
+          `Saldo Anda: ${money(out.user.money)}`,
+        ].join("\n"));
+      }
+      const user = out.user;
+      const caption = [
+        "*Merge berhasil*",
+        `${row.name}: ${plan.star} -> ${plan.nextStar} bintang (ID ${plan.newId})`,
+        `Harga jual: ${money(row.price)} -> ${money(plan.newPrice)}`,
+        `Biaya: ${money(plan.fee)} / Saldo Anda: ${money(user.money)}`,
+        "Kartu hasil merge dikunci otomatis.",
+      ].join("\n");
+      return sendCard((maxScale) => renderPull(
+        { id: plan.newId, name: row.name, star: plan.nextStar, type: row.type, price: plan.newPrice, rarity: null, image: row.image },
+        { owner: user.nama || event.pushName || "User", mode: "merge", qty: 1, locked: true, maxScale },
+      ), caption, caption);
     }
 
     if (sub === "lock" || sub === "unlock") {

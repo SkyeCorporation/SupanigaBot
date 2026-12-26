@@ -574,6 +574,33 @@ export const usersData = {
     this.bumpStat(u.nomor, "gacha", cards.length);
     return this.get(u.nomor);
   },
+  /**
+   * Merge Blue Archive (atomik): biaya dipotong, lalu sukses = 2 kartu bahan jadi 1 kartu hasil, gagal = 1 kartu bahan hilang.
+   * `result` = baris kartu hasil {cardId, star, price}; dikunci otomatis bila baru dibuat agar tidak ikut sellall.
+   */
+  async baMerge(nomor, cardId, { fee, success, result }) {
+    const n = normalizeNumber(nomor);
+    const database = getDb();
+    let row = null;
+    const run = database.transaction(() => {
+      row = database.prepare("SELECT * FROM ba_inv WHERE nomor=? AND UPPER(cardId)=UPPER(?) AND qty>0").get(n, String(cardId));
+      if (!row) throw Object.assign(new Error("Kartu tidak ada di inventory."), { code: "NOT_OWNED" });
+      if (row.qty < 2) throw Object.assign(new Error("Butuh 2 kartu yang sama persis."), { code: "NEED_TWO", card: row });
+      const value = roundMoney(fee);
+      const r = database.prepare("UPDATE users SET money=ROUND(money - ?, 2), updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND ROUND(money, 2) >= ?").run(value, n, value);
+      if (!r.changes) throw Object.assign(new Error("Saldo tidak mencukupi."), { code: "INSUFFICIENT_FUNDS" });
+      const take = success ? 2 : 1;
+      if (row.qty > take) database.prepare("UPDATE ba_inv SET qty=qty-?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=? AND cardId=?").run(take, n, row.cardId);
+      else database.prepare("DELETE FROM ba_inv WHERE nomor=? AND cardId=?").run(n, row.cardId);
+      if (success) {
+        database.prepare(`INSERT INTO ba_inv (nomor, cardId, charId, name, star, type, price, image, qty, locked) VALUES (?,?,?,?,?,?,?,?,1,1)
+          ON CONFLICT(nomor, cardId) DO UPDATE SET qty = qty + 1, updatedAt=CURRENT_TIMESTAMP`)
+          .run(n, result.cardId, row.charId || null, row.name, result.star, row.type || null, result.price, row.image || null);
+      }
+    });
+    run();
+    return { card: row, user: await this.get(n) };
+  },
   async baInventory(nomor) {
     const n = normalizeNumber(nomor);
     if (!n) return [];
