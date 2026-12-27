@@ -382,6 +382,24 @@
     e.target.value = h[shellState.index] || "";
   });
   $("#shellClear")?.addEventListener("click", () => { $("#shellOutput").innerHTML = ""; });
+  // Salin seluruh hasil shell ke clipboard (teks polos, tanpa HTML).
+  $("#shellCopy")?.addEventListener("click", async () => {
+    const btn = $("#shellCopy"), text = ($("#shellOutput")?.innerText || "").replace(/\u00a0/g, " ").trim();
+    if (!text) return toast("Belum ada hasil shell untuk disalin");
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch {
+      try { // cadangan untuk koneksi non-HTTPS / browser lama
+        const ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+        document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove();
+      } catch { ok = false; }
+    }
+    toast(ok ? "Hasil shell disalin" : "Gagal menyalin, blok teks lalu salin manual");
+    if (ok) {
+      const use = btn.querySelector("use"), label = btn.querySelector("span");
+      use.setAttribute("href", "#i-check"); label.textContent = "Tersalin";
+      clearTimeout(btn._t); btn._t = setTimeout(() => { use.setAttribute("href", "#i-copy"); label.textContent = "Salin"; }, 1800);
+    }
+  });
 
   // Alpha Lab — WhatsApp-style command tester
   function alphaTime() {
