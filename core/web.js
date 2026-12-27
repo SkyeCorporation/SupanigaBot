@@ -584,6 +584,22 @@ export function startWeb() {
   });
 
   app.use("/assets", express.static(path.join(ROOT, "assets"), { maxAge: "7d" }));
+  // Halaman HTML memakai __ORIGIN__ pada meta tag (og:image, canonical, dll.) agar URL-nya absolut sesuai domain yang dipakai.
+  const htmlCache = new Map();
+  const serveHtml = (file) => (req, res, next) => {
+    try {
+      const full = path.join(DASHBOARD_DIR, file);
+      const mtime = fs.statSync(full).mtimeMs;
+      let hit = htmlCache.get(file);
+      if (!hit || hit.mtime !== mtime) { hit = { mtime, text: fs.readFileSync(full, "utf8") }; htmlCache.set(file, hit); }
+      const origin = `${req.protocol}://${req.get("host")}`.replace(/[<>"'\s]/g, "");
+      res.setHeader("Cache-Control", "no-cache");
+      res.type("html").send(hit.text.replaceAll("__ORIGIN__", origin));
+    } catch { next(); }
+  };
+  app.get(["/dashboard", "/dashboard/", "/dashboard/index.html"], serveHtml("index.html"));
+  app.get("/dashboard/michelle.html", serveHtml("michelle.html"));
+  app.get("/favicon.ico", (_req, res) => res.redirect(301, "/dashboard/favicon.ico"));
   app.use("/dashboard", express.static(DASHBOARD_DIR, {
     index: "index.html",
     maxAge: 0,
