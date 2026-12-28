@@ -1,34 +1,23 @@
 const grp = require("./lib/gameGroup");
 
 const TASK = "Chess";
-const API = (process.env.CHESS_API_BASE || "https://replay-rated-chess-arena.lovable.app").replace(/\/+$/, "") + "/api";
 const LEVELS = { easy: "Easy (Elo 800)", normal: "Normal (Elo 1600)", hard: "Hard (Elo 2100)", champion: "Champion (Elo 3200)" };
 const IDLE_MS = 6 * 60 * 60 * 1000; // sesi dibuang bila tidak ada aktivitas
 const MOVE_RE = /^([a-h][1-8])\s*[-,>]?\s*([a-h][1-8])\s*([qrbn])?$/i;
 
 const sessions = new Map(); // nomor -> { room, nomor, chatJid, groupJid, at }
 
-/** Panggil API catur (GET + query). Mengembalikan { ok, status, data }. */
+/** Catur berjalan mandiri di proses bot (core/chess); bentuk balasan sama dengan API Skyechess lama. */
 async function call(path, params) {
-  const q = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v != null && v !== "") q.set(k, String(v));
-  const res = await fetch(`${API}/${path}?${q}`, { signal: AbortSignal.timeout(25000), headers: { accept: "application/json" } });
-  let data = null;
-  try { data = await res.json(); } catch { /* bukan JSON */ }
-  return { ok: !!data?.success, status: res.status, data };
+  const { call: run } = await import("../core/chess/botApi.js");
+  return run(path, params);
 }
 
-/** Ambil gambar papan (PNG) dari alamat "gambar" di balasan API; null bila gagal. Tidak pernah mengirim link. */
+/** Gambar papan (PNG) dari room di balasan; null bila gagal. Tidak pernah mengirim link. */
 async function boardImage(d) {
-  if (!d?.gambar) return null;
-  try {
-    const res = await fetch(d.gambar, { signal: AbortSignal.timeout(25000) });
-    if (!res.ok || !/image\//i.test(res.headers.get("content-type") || "")) return null;
-    return Buffer.from(await res.arrayBuffer());
-  } catch (e) {
-    console.warn(`[chess] gambar gagal: ${e.message}`);
-    return null;
-  }
+  if (!d?.room) return null;
+  const { boardPng } = await import("../core/chess/botApi.js");
+  return boardPng(d.room);
 }
 
 async function sendBoard(send, d, extra = "") {
@@ -81,7 +70,7 @@ module.exports = {
     const m = String(text).trim().match(MOVE_RE);
     if (!m) return false;
     s.at = Date.now();
-    const params = { room: s.room, petak: m[1].toUpperCase(), ke: m[2].toUpperCase(), promosi: (m[3] || "").toLowerCase() };
+    const params = { room: s.room, userID: s.userID, petak: m[1].toUpperCase(), ke: m[2].toUpperCase(), promosi: (m[3] || "").toLowerCase() };
     let r;
     try {
       r = await call("vsai/move", params);
@@ -114,7 +103,7 @@ module.exports = {
       const s = sessions.get(nomor);
       if (!s) return api.reply("Tidak ada permainan catur yang sedang berjalan.");
       try {
-        const r = await call("vsai/resign", { room: s.room });
+        const r = await call("vsai/resign", { room: s.room, userID: s.userID });
         await finish(s, r.data, usersData, api);
         return sendBoard((c) => api.reply(c), r.data || { message: "Anda menyerah." });
       } catch {
@@ -127,7 +116,7 @@ module.exports = {
       const s = sessions.get(nomor);
       if (!s) return api.reply("Tidak ada permainan catur yang sedang berjalan.");
       try {
-        const r = await call("getSession", { room: s.room, format: "json" });
+        const r = await call("getSession", { room: s.room, userID: s.userID });
         if (!r.ok) return api.reply(r.data?.error || "Gagal mengambil papan.");
         return sendBoard((c) => api.reply(c), r.data);
       } catch { return api.reply("Server catur tidak merespons."); }
@@ -160,7 +149,7 @@ module.exports = {
 
     let r;
     try {
-      r = await call("vsai/createGame", { mode: sub, times, name: String(user?.nama || event.senderName || "Kamu").replace(/\s+/g, " ").trim().slice(0, 20) || "Kamu" });
+      r = await call("vsai/createGame", { mode: sub, times, userID: user?.userID, name: String(user?.nama || event.senderName || "Kamu").replace(/\s+/g, " ").trim().slice(0, 20) || "Kamu" });
     } catch (e) {
       console.warn(`[chess] create gagal: ${e.message}`);
       return api.reply("Server catur tidak merespons. Coba lagi nanti.");
@@ -170,7 +159,7 @@ module.exports = {
     const d = r.data;
     const dmJid = await grp.dmTarget(usersData, nomor, event);
     const viaDm = event.isGroup && !grp.fbGroup(event);
-    const s = { room: d.room, nomor, chatJid: viaDm ? dmJid : event.chatJid, groupJid: viaDm ? event.chatJid : null, levelName: LEVELS[sub], at: Date.now() };
+    const s = { room: d.room, nomor, userID: user?.userID, chatJid: viaDm ? dmJid : event.chatJid, groupJid: viaDm ? event.chatJid : null, levelName: LEVELS[sub], at: Date.now() };
     sessions.set(nomor, s);
     await usersData.setTask(nomor, TASK);
     const help = "Kirim langkah seperti *E2 E4*. Menyerah: " + `${prefix}chess resign` + (event.isGroup ? " Di grup, balas (reply) pesan bot saat mengirim langkah." : "");

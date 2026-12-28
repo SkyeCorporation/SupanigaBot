@@ -8,6 +8,12 @@ import { usersData } from "./database.js";
 import { normalizeNumber } from "./number.js";
 import * as ua from "./userAuth.js";
 import { inventoryOf, inventoryFingerprint } from "./inventory.js";
+import * as chess from "./chess/game.js";
+import { gameView, moveView } from "./chess/view.js";
+import { botColor, isDifficulty, DIFFICULTIES, BOT_NAME } from "./chess/types.js";
+import { parseTimes, timeLabel } from "./chess/clock.js";
+import { gamesOfUser, openGamesOfUser } from "./chess/store.js";
+import { AI_REWARD, PVP_WIN, PVP_DRAW, DAILY_CAP } from "./chess/rewards.js";
 
 const require = createRequire(import.meta.url);
 const { renderStatusImage } = require("../cmds/lib/user-status.js");
@@ -102,6 +108,81 @@ export function mountPublicApi(app) {
     res.setHeader("Cache-Control", "no-store");
     res.json({ ok: true, ...inventoryOf(user.nomor) });
   }));
+  // ---- Catur (khusus user yang sudah login) ----
+  const chessWrap = (fn) => wrap(async (req, res) => {
+    try { await fn(req, res); } catch (error) {
+      if (error instanceof chess.GameError) return res.status(error.status).json({ success: false, error: error.message });
+      throw error;
+    }
+  });
+  const chessState = (game, userID, message = "", extra = {}) => ({
+    ...gameView(game, message, extra, userID),
+    putihNama: game.white.name, hitamNama: game.black?.name ?? null,
+    langkah: game.moves.map((m) => ({ ply: m.ply, color: m.color, san: m.san, from: m.from, to: m.to, promotion: m.promotion, rating: m.rating, by: m.by })),
+  });
+  const mustPlay = (game, userID) => {
+    if (game.white.userID !== userID && game.black?.userID !== userID) throw new chess.GameError("Kamu bukan pemain di room ini.", 403);
+  };
+  app.get("/api/chess/info", needUser, (_req, res) => res.json({
+    ok: true, bot: BOT_NAME, levels: Object.entries(DIFFICULTIES).map(([key, v]) => ({ key, label: v.label, elo: v.elo, blurb: v.blurb, reward: AI_REWARD[key] })),
+    pvp: { win: PVP_WIN, draw: PVP_DRAW }, dailyCap: DAILY_CAP,
+  }));
+  app.get("/api/chess/mine", needUser, wrap(async (req, res) => {
+    const id = req.userSession.userID;
+    res.setHeader("Cache-Control", "no-store");
+    const open = openGamesOfUser(id).map((g) => ({ code: g.code, mode: g.mode, level: g.difficulty, status: g.status, vs: g.white.userID === id ? (g.black?.name ?? "Menunggu lawan") : g.white.name, moves: g.moves.length }));
+    const recent = gamesOfUser(id, 8).filter((g) => g.status === "finished").map((g) => ({ code: g.code, mode: g.mode, level: g.difficulty, result: g.result?.message, moves: g.moves.length, reward: (g.rewards || []).find((r) => r.userID === id)?.amount || 0 }));
+    res.json({ ok: true, open, recent });
+  }));
+  app.post("/api/chess/new", sameSite, needUser, limit("cnew", 20, 10 * 60_000), chessWrap(async (req, res) => {
+    const id = req.userSession.userID;
+    const user = await usersData.getByID(String(id));
+    if (!user) return res.status(401).json({ error: "Akun tidak ditemukan." });
+    if (openGamesOfUser(id).length >= 5) throw new chess.GameError("Kamu punya terlalu banyak game aktif. Selesaikan atau menyerah dulu.", 409);
+    const rawMin = req.body?.minutes;
+    const minutes = parseTimes(rawMin == null ? "" : rawMin === null || rawMin === "none" ? "none" : String(rawMin));
+    if (minutes === "invalid") throw new chess.GameError("Waktu tidak valid.");
+    const name = String(user.nama || "Kamu").replace(/\s+/g, " ").trim().slice(0, 20) || "Kamu";
+    res.setHeader("Cache-Control", "no-store");
+    if (req.body?.mode === "player") {
+      const game = await chess.createPlayerGame(name, minutes, id);
+      return res.json(chessState(game, id, `Room ${game.code} dibuat (waktu: ${timeLabel(minutes)}). Bagikan kodenya ke lawan.`));
+    }
+    const level = String(req.body?.level || "easy").toLowerCase();
+    if (!isDifficulty(level)) throw new chess.GameError("Level harus easy, normal, hard atau champion.");
+    const want = String(req.body?.side || "random");
+    const side = want === "w" ? "w" : want === "b" ? "b" : null;
+    let game = await chess.createAiGame(level, name, side, minutes, id);
+    if (botColor(game) === "w") game = await chess.playBot(game.code);
+    res.json(chessState(game, id, `Game melawan ${BOT_NAME} (${DIFFICULTIES[level].label}) dimulai.`));
+  }));
+  app.post("/api/chess/join", sameSite, needUser, limit("cjoin", 30, 10 * 60_000), chessWrap(async (req, res) => {
+    const id = req.userSession.userID;
+    const user = await usersData.getByID(String(id));
+    const game = await chess.joinPlayerGame(String(req.body?.code || ""), String(user?.nama || "Pemain").slice(0, 20), id);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(chessState(game, id, `Masuk room ${game.code}.`));
+  }));
+  app.get("/api/chess/game/:code", needUser, limit("cget", 240, 60_000), chessWrap(async (req, res) => {
+    const id = req.userSession.userID;
+    const game = await chess.getGame(req.params.code);
+    mustPlay(game, id);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(chessState(game, id, game.result?.message ?? ""));
+  }));
+  app.post("/api/chess/move", sameSite, needUser, limit("cmove", 120, 60_000), chessWrap(async (req, res) => {
+    const id = req.userSession.userID;
+    const out = await chess.playMove({ code: String(req.body?.code || ""), userID: id, from: String(req.body?.from || ""), to: String(req.body?.to || ""), promotion: req.body?.promotion || null, autoBot: true });
+    res.setHeader("Cache-Control", "no-store");
+    res.json(chessState(out.game, id, out.game.result?.message ?? "", { langkahKamu: moveView(out.move), langkahBot: moveView(out.botMove) }));
+  }));
+  app.post("/api/chess/resign", sameSite, needUser, chessWrap(async (req, res) => {
+    const id = req.userSession.userID;
+    const game = await chess.resignGame(String(req.body?.code || ""), null, id);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(chessState(game, id, game.result?.message ?? ""));
+  }));
+
   app.get("/api/user/me", needUser, wrap(async (req, res) => {
     const user = await usersData.getByID(String(req.userSession.userID));
     res.setHeader("Cache-Control", "no-store");

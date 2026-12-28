@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+<defs>
+<linearGradient id="g-forced" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#abb4cc"/><stop offset="0.55" stop-color="#8a97b8"/><stop offset="1" stop-color="#616a81"/></linearGradient>
+<linearGradient id="h-forced" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.32"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+</defs>
+<circle cx="24" cy="24" r="23" fill="#4c5365"/>
+<circle cx="24" cy="24" r="21.6" fill="url(#g-forced)"/>
+<ellipse cx="24" cy="13.5" rx="15.5" ry="9.5" fill="url(#h-forced)"/>
+<circle cx="24" cy="24" r="20.9" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="1"/>
+<g transform="translate(0 1.3)"><g transform="translate(24 24) scale(1.18) translate(-12 -12)"><g opacity="0.55"><path d="M5.5 12h12.5M13 7l5 5-5 5" fill="none" stroke="#373c4a" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>
+<g transform="translate(24 24) scale(1.18) translate(-12 -12)"><g opacity="1"><path d="M5.5 12h12.5M13 7l5 5-5 5" fill="none" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+</svg>

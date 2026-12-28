@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Catur - Supaniga MX</title>
+<meta name="robots" content="noindex" />
+<link rel="icon" href="/dashboard/favicon.ico" />
+<style>
+:root{color-scheme:dark;--bg:#05070d;--s:rgba(13,19,33,.9);--b:rgba(125,211,252,.18);--t:#e6edf7;--m:#9aa8bd;--a:#22d3ee;--ok:#34d399;--bad:#fb7185;--l:#e9d8b4;--d:#a9744b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font-family:"Space Grotesk",system-ui,sans-serif}
+[hidden]{display:none!important}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;max-width:1000px;margin:0 auto;padding:14px 16px}
+header a{color:var(--m);text-decoration:none;font-size:14px}header b{letter-spacing:.12em}
+main{max-width:1000px;margin:0 auto;padding:0 16px 40px}
+.card{border:1px solid var(--b);background:var(--s);border-radius:16px;padding:18px;margin-bottom:16px}
+h2{margin:0 0 6px;font-size:20px}p{color:var(--m);line-height:1.5;margin:6px 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 16px;border-radius:12px;border:1px solid var(--b);background:rgba(20,28,46,.9);color:var(--t);font:600 14px inherit;font-family:inherit;cursor:pointer;text-decoration:none}
+.btn.primary{background:linear-gradient(120deg,#0891b2,#059669);border-color:transparent;color:#fff}
+.btn.danger{border-color:rgba(251,113,133,.5);color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:not-allowed}.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+label{font-size:13px;color:var(--m);display:grid;gap:4px}
+select,input{min-height:42px;border-radius:10px;border:1px solid var(--b);background:#0b1220;color:var(--t);padding:0 10px;font:inherit}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:720px){.grid2{grid-template-columns:1fr}}
+.reward{font-size:13px;color:var(--ok)}
+.list{display:grid;gap:8px;margin-top:10px}.item{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--b);border-radius:12px;font-size:14px}
+.item small{color:var(--m)}
+#play{display:grid;grid-template-columns:minmax(0,560px) 1fr;gap:16px;align-items:start}@media(max-width:860px){#play{grid-template-columns:1fr}}
+.pl{display:flex;justify-content:space-between;align-items:center;padding:8px 4px;font-weight:600}
+.clock{font-family:ui-monospace,monospace;background:#0b1220;border:1px solid var(--b);border-radius:8px;padding:4px 10px}
+.clock.on{border-color:var(--a);color:var(--a)}
+#board{position:relative;width:100%;aspect-ratio:1;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);border-radius:10px;overflow:hidden;user-select:none;touch-action:manipulation}
+.sq{position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.sq.l{background:var(--l)}.sq.d{background:var(--d)}
+.sq img{width:92%;height:92%;pointer-events:none}
+.sq.sel{box-shadow:inset 0 0 0 4px #22d3ee}.sq.last{background-image:linear-gradient(rgba(250,204,21,.45),rgba(250,204,21,.45))}
+.sq.chk{background-image:radial-gradient(circle,rgba(239,68,68,.9),transparent 70%)}
+.sq .dot{position:absolute;width:28%;height:28%;border-radius:50%;background:rgba(15,23,42,.35)}.sq.cap .dot{width:90%;height:90%;background:none;border:5px solid rgba(15,23,42,.35)}
+.sq .co{position:absolute;left:3px;bottom:1px;font-size:10px;font-weight:700;color:rgba(0,0,0,.55)}
+.sq .ro{position:absolute;right:3px;top:1px;font-size:10px;font-weight:700;color:rgba(0,0,0,.55)}
+#status{min-height:44px;margin:10px 0;font-weight:600}
+#moves{max-height:260px;overflow:auto;display:grid;grid-template-columns:40px 1fr 1fr;gap:2px 8px;font-family:ui-monospace,monospace;font-size:14px}
+#moves span.n{color:var(--m)}
+.promo{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9}
+.promo div{background:var(--s);border:1px solid var(--b);border-radius:14px;padding:16px;display:flex;gap:10px}
+.promo button{width:68px;height:68px;border-radius:12px;border:1px solid var(--b);background:#0b1220;cursor:pointer}.promo img{width:100%;height:100%}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--m)}.badge img{width:20px;height:20px}
+.win{margin-top:10px;padding:12px;border-radius:12px;border:1px solid rgba(52,211,153,.5);background:rgba(52,211,153,.08)}
+</style>
+</head>
+<body>
+<header><b>CATUR</b><span><a href="/dashboard/users/">Kembali ke dashboard</a></span></header>
+<main>
+  <section class="card" id="gate" hidden>
+    <h2>Masuk dulu</h2>
+    <p>Catur hanya bisa dimainkan oleh akun yang sudah masuk, supaya hadiah dollarnya masuk ke akun yang benar.</p>
+    <div class="row"><a class="btn primary" href="/dashboard/users/">Masuk di halaman utama</a></div>
+  </section>
+
+  <div id="app" hidden>
+    <section class="card" id="lobby">
+      <h2>Main catur</h2>
+      <p>Saldo kamu: <b id="saldo">-</b>. Hadiah dibayar otomatis ke akun yang sama baik dari web maupun dari bot (.chess).</p>
+      <div class="grid2">
+        <div>
+          <h2 style="font-size:16px">Lawan Esdeath AI</h2>
+          <div class="row">
+            <label>Level<select id="level"></select></label>
+            <label>Warna<select id="side"><option value="random">Acak</option><option value="w">Putih</option><option value="b">Hitam</option></select></label>
+            <label>Waktu<select id="mins"><option value="1">1 menit</option><option value="3">3 menit</option><option value="5" selected>5 menit</option><option value="10">10 menit</option><option value="none">Tanpa waktu</option></select></label>
+          </div>
+          <p class="reward" id="rewardHint"></p>
+          <div class="row"><button class="btn primary" id="newAi" type="button">Mulai lawan bot</button></div>
+        </div>
+        <div>
+          <h2 style="font-size:16px">Lawan pemain lain</h2>
+          <div class="row"><button class="btn" id="newPvp" type="button">Buat room</button>
+            <label>Kode room<input id="joinCode" maxlength="12" autocomplete="off" placeholder="ABC123" /></label>
+            <button class="btn" id="joinBtn" type="button" style="align-self:end">Gabung</button></div>
+          <p class="reward" id="pvpHint"></p>
+        </div>
+      </div>
+      <p id="lobbyMsg" role="status"></p>
+      <h2 style="font-size:16px;margin-top:16px">Game aktif</h2><div class="list" id="open"></div>
+      <h2 style="font-size:16px;margin-top:16px">Terakhir selesai</h2><div class="list" id="recent"></div>
+    </section>
+
+    <section id="play" hidden>
+      <div class="card">
+        <div class="pl"><span id="topName"></span><span class="clock" id="topClock"></span></div>
+        <div id="board" aria-label="Papan catur"></div>
+        <div class="pl"><span id="botName"></span><span class="clock" id="botClock"></span></div>
+      </div>
+      <div class="card">
+        <div class="badge"><span>Room</span><b id="roomCode"></b></div>
+        <div id="status" role="status"></div>
+        <div class="badge" id="lastRate"></div>
+        <div id="winbox" class="win" hidden></div>
+        <h2 style="font-size:16px;margin-top:14px">Langkah</h2>
+        <div id="moves"></div>
+        <div class="row"><button class="btn danger" id="resign" type="button">Menyerah</button><button class="btn" id="back" type="button">Ke lobi</button></div>
+      </div>
+    </section>
+  </div>
+</main>
+<script type="module">
+import { Chess } from "./rules.js";
+const $ = (id) => document.getElementById(id);
+const PIECES = "/dashboard/users/chess/pieces/";
+const RATINGS = "/dashboard/users/chess/ratings/";
+const fmt = (n) => "$" + Number(n || 0).toLocaleString("id-ID");
+let info = null, game = null, chess = null, my = "w", sel = null, targets = [], busy = false, timer = null, tick = null, clockAt = 0, lastVer = "";
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { if (info) location.reload(); throw new Error("Belum masuk."); }
+  if (!r.ok) throw new Error(d.error || "Gagal.");
+  return d;
+}
+function msg(t, bad) { const el = $("lobbyMsg"); el.textContent = t || ""; el.style.color = bad ? "var(--bad)" : "var(--m)"; }
+
+async function boot() {
+  let me;
+  try { me = await api("/api/user/me"); } catch { $("gate").hidden = false; return; }
+  $("app").hidden = false;
+  const money = me.user?.money ?? me.user?.uang ?? me.user?.saldo;
+  if (money != null) $("saldo").textContent = fmt(money);
+  info = await api("/api/chess/info");
+  $("level").innerHTML = info.levels.map((l) => `<option value="${l.key}">${l.label} (Elo ${l.elo})</option>`).join("");
+  const hint = () => { const l = info.levels.find((x) => x.key === $("level").value); $("rewardHint").textContent = `Menang: ${fmt(l.reward)}, seri: ${fmt(Math.floor(l.reward * 0.25))}. Minimal 6 langkahmu sendiri.`; };
+  $("level").onchange = hint; hint();
+  $("pvpHint").textContent = `Menang ${fmt(info.pvp.win)}, seri ${fmt(info.pvp.draw)} (minimal 20 langkah, lawan akun berbeda). Batas hadiah catur ${fmt(info.dailyCap)} per 24 jam.`;
+  await refreshLobby();
+  const room = new URLSearchParams(location.search).get("room");
+  if (room) openGame(room);
+}
+async function refreshLobby() {
+  const d = await api("/api/chess/mine");
+  $("open").innerHTML = d.open.length ? d.open.map((g) => `<div class="item"><span>${g.code} <small>${g.mode === "ai" ? "vs Esdeath AI (" + g.level + ")" : "vs " + g.vs} - ${g.moves} langkah${g.status === "waiting" ? " - menunggu lawan" : ""}</small></span><button class="btn" data-code="${g.code}">Lanjut</button></div>`).join("") : "<small>Belum ada.</small>";
+  $("recent").innerHTML = d.recent.length ? d.recent.map((g) => `<div class="item"><span>${g.code} <small>${g.result || ""}</small></span><b class="reward">${g.reward ? "+" + fmt(g.reward) : ""}</b></div>`).join("") : "<small>Belum ada.</small>";
+  $("open").querySelectorAll("button").forEach((b) => (b.onclick = () => openGame(b.dataset.code)));
+  try { const me = await api("/api/user/me"); const m = me.user?.money ?? me.user?.uang ?? me.user?.saldo; if (m != null) $("saldo").textContent = fmt(m); } catch {}
+}
+async function start(fn) { if (busy) return; busy = true; msg(""); try { show(await fn()); } catch (e) { msg(e.message, true); } finally { busy = false; } }
+$("newAi").onclick = () => start(() => api("/api/chess/new", { mode: "ai", level: $("level").value, side: $("side").value, minutes: $("mins").value }));
+$("newPvp").onclick = () => start(() => api("/api/chess/new", { mode: "player", minutes: $("mins").value }));
+$("joinBtn").onclick = () => start(() => api("/api/chess/join", { code: $("joinCode").value.trim() }));
+async function openGame(code) { try { show(await api("/api/chess/game/" + encodeURIComponent(code))); } catch (e) { msg(e.message, true); } }
+$("back").onclick = async () => { stopPoll(); game = null; $("play").hidden = true; $("lobby").hidden = false; history.replaceState(null, "", location.pathname); await refreshLobby(); };
+$("resign").onclick = async () => { if (!game || game.selesai || !confirm("Yakin menyerah?")) return; try { show(await api("/api/chess/resign", { code: game.room })); } catch (e) { $("status").textContent = e.message; } };
+
+function show(d) {
+  const first = !game || game.room !== d.room;
+  game = d; chess = new Chess(d.fen); clockAt = Date.now();
+  my = d.warnaKamuKode || "w";
+  if (first) { sel = null; targets = []; lastVer = ""; }
+  $("lobby").hidden = true; $("play").hidden = false; $("roomCode").textContent = d.room;
+  history.replaceState(null, "", "?room=" + d.room);
+  render(); startPoll();
+}
+function render() {
+  const d = game, flip = my === "b";
+  const top = flip ? "w" : "b", bot = my;
+  const nm = (c) => (c === "w" ? d.putihNama : d.hitamNama) || "Menunggu lawan...";
+  $("topName").textContent = nm(top) + (top === my ? " (kamu)" : ""); $("botName").textContent = nm(bot) + (bot === my ? " (kamu)" : "");
+  const board = $("board"); board.innerHTML = "";
+  const last = d.langkah.at(-1);
+  const kingSq = d.skak ? (() => { for (const r of chess.board()) for (const p of r) if (p && p.type === "k" && p.color === chess.turn()) return p.square; })() : null;
+  const files = "abcdefgh";
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    const fi = flip ? 7 - c : c, ri = flip ? r : 7 - r;
+    const sq = files[fi] + (ri + 1), p = chess.get(sq);
+    const el = document.createElement("div");
+    el.className = "sq " + ((fi + ri) % 2 === 0 ? "d" : "l");
+    el.dataset.sq = sq;
+    if (last && (last.from === sq || last.to === sq)) el.classList.add("last");
+    if (sel === sq) el.classList.add("sel");
+    if (kingSq === sq) el.classList.add("chk");
+    const t = targets.find((m) => m.to === sq);
+    if (t) { el.classList.add(p ? "cap" : "t"); el.insertAdjacentHTML("beforeend", '<i class="dot"></i>'); }
+    if (p) el.insertAdjacentHTML("beforeend", `<img alt="" src="${PIECES}${p.color}${p.type.toUpperCase()}.svg">`);
+    if (c === 0) el.insertAdjacentHTML("beforeend", `<span class="ro">${ri + 1}</span>`);
+    if (r === 7) el.insertAdjacentHTML("beforeend", `<span class="co">${files[fi]}</span>`);
+    el.onclick = () => click(sq);
+    board.appendChild(el);
+  }
+  // langkah
+  let html = "";
+  for (let i = 0; i < d.langkah.length; i += 2) html += `<span class="n">${i / 2 + 1}.</span><span>${d.langkah[i].san}</span><span>${d.langkah[i + 1]?.san ?? ""}</span>`;
+  $("moves").innerHTML = html; $("moves").scrollTop = 1e6;
+  const lm = d.langkahTerakhir;
+  $("lastRate").innerHTML = lm ? `<img alt="" src="${RATINGS}${lm.ratingKey}.svg"><span>${lm.oleh}: ${lm.san} - ${lm.rating}</span>` : "";
+  // status
+  const st = $("status");
+  if (d.selesai) st.textContent = d.hasil?.pesan || "Game selesai.";
+  else if (d.status === "waiting") st.textContent = `Bagikan kode room ${d.room} ke lawan. Menunggu lawan bergabung...`;
+  else st.textContent = (d.giliranWarna === my ? "Giliranmu." : `Giliran ${d.giliranNama}.`) + (d.skak ? " Skak!" : "");
+  const win = $("winbox"); const gain = (d.hadiah || []).reduce((s, r) => s + (r.amount || 0), 0);
+  win.hidden = !(d.selesai && (d.hadiah || []).length);
+  if (!win.hidden) win.textContent = gain > 0 ? `Hadiah masuk ke akunmu: ${fmt(gain)}` : (d.hadiah[0].note || "Tidak ada hadiah untuk game ini.");
+  $("resign").disabled = d.selesai || d.status !== "active";
+  paintClocks();
+}
+function paintClocks() {
+  const d = game; if (!d) return;
+  const w = $("topClock"), b = $("botClock");
+  if (!d.waktu) { w.textContent = b.textContent = "--:--"; return; }
+  const el = (Date.now() - clockAt) / 1000;
+  const sec = (c) => Math.max(0, (c === "w" ? d.waktu.sisaDetikPutih : d.waktu.sisaDetikHitam) - (d.waktu.berjalan && d.giliranWarna === c && !d.selesai ? el : 0));
+  const f = (s) => { s = Math.ceil(s); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
+  const top = my === "b" ? "w" : "b";
+  w.textContent = f(sec(top)); b.textContent = f(sec(my));
+  w.classList.toggle("on", d.giliranWarna === top && !d.selesai); b.classList.toggle("on", d.giliranWarna === my && !d.selesai);
+}
+function click(sq) {
+  if (!game || game.selesai || game.status !== "active" || busy || game.giliranWarna !== my) return;
+  const p = chess.get(sq);
+  const t = targets.find((m) => m.to === sq);
+  if (sel && t) return doMove(sel, sq, targets.filter((m) => m.to === sq));
+  if (p && p.color === my) { sel = sq; targets = chess.moves({ verbose: true, square: sq }); } else { sel = null; targets = []; }
+  render();
+}
+async function doMove(from, to, cands) {
+  let promotion = null;
+  if (cands.some((m) => m.promotion)) { promotion = await askPromo(); if (!promotion) return; }
+  sel = null; targets = []; busy = true;
+  $("status").textContent = "Memproses langkah...";
+  try { show(await api("/api/chess/move", { code: game.room, from, to, promotion })); }
+  catch (e) { $("status").textContent = e.message; try { show(await api("/api/chess/game/" + game.room)); } catch {} }
+  finally { busy = false; }
+}
+function askPromo() {
+  return new Promise((res) => {
+    const o = document.createElement("div"); o.className = "promo";
+    o.innerHTML = "<div>" + ["q", "r", "b", "n"].map((t) => `<button data-t="${t}" aria-label="${t}"><img alt="" src="${PIECES}${my}${t.toUpperCase()}.svg"></button>`).join("") + "</div>";
+    o.onclick = (e) => { const b = e.target.closest("button"); o.remove(); res(b ? b.dataset.t : null); };
+    document.body.appendChild(o);
+  });
+}
+function startPoll() {
+  stopPoll();
+  tick = setInterval(paintClocks, 500);
+  timer = setInterval(async () => {
+    if (!game || busy || document.hidden) return;
+    if (game.selesai) return;
+    const mineTurn = game.status === "active" && game.giliranWarna === my && game.mode === "vsai";
+    if (mineTurn) return;
+    try {
+      const d = await api("/api/chess/game/" + game.room);
+      const v = d.fen + d.status + d.jumlahLangkah;
+      if (v !== game.fen + game.status + game.jumlahLangkah) show(d);
+    } catch {}
+  }, 2000);
+}
+function stopPoll() { clearInterval(timer); clearInterval(tick); }
+boot();
+</script>
+</body>
+</html>

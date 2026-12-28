@@ -5,6 +5,7 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
+    "Catur mandiri: mesin aturan sendiri (diuji perft), game disimpan di SQLite, tidak lagi memakai API eksternal. Bisa dimainkan di web (/dashboard/users/chess/, khusus akun yang sudah login) dan lewat bot .chess. Hadiah dollar otomatis dari keduanya: lawan AI easy 300 / normal 900 / hard 2500 / champion 8000 (seri 25%), PvP menang 400 / seri 100, ada batas harian 30000",
     "Dashboard users: sesi login kini disimpan di SQLite (bertahan setelah restart, ada daftar sesi dan keluar dari semua perangkat); inventory semua game dan saham tampil live di web; achievement dipindah dari JSON ke SQLite (migrasi otomatis)",
     "Dashboard users: login ID/Vanity + password atau Pengunjung; Tautkan WhatsApp (deteksi platform, kode verifikasi dikirim lewat bot WhatsApp acak yang tersambung, password dikirim ke chat); status live (SSE) untuk user yang sudah masuk",
     "Dashboard admin: login WhatsApp kini bisa lewat Pairing Code (input nomor, kode ABCD-EFGH, salin, status real-time) selain QR Code, memakai socket dan session yang sama",

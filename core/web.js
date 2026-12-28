@@ -623,6 +623,9 @@ export function startWeb() {
   app.get("/dashboard/index.html", (_req, res) => res.redirect(301, "/dashboard/"));
   app.get(["/", "/dashboard", "/dashboard/"], serveHtml("index.html"));
   app.get(["/dashboard/users", "/dashboard/users/", "/dashboard/users/index.html"], serveHtml("users/index.html"));
+  app.get(["/dashboard/users/chess", "/dashboard/users/chess/", "/dashboard/users/chess/index.html"], (req, res, next) => (req.path === "/dashboard/users/chess" ? res.redirect(301, "/dashboard/users/chess/") : next()), serveHtml("users/chess/index.html"));
+  // Mesin aturan yang sama dipakai server dan browser (tanpa dependensi).
+  app.get("/dashboard/users/chess/rules.js", (_req, res) => { res.setHeader("Cache-Control", "no-cache"); res.type("application/javascript").sendFile(path.join(ROOT, "core", "chess", "rules.js")); });
   app.get(["/dashboard/admin", "/dashboard/admin/", "/dashboard/admin/index.html"], (req, res, next) => (req.path === "/dashboard/admin" ? res.redirect(301, "/dashboard/admin/") : next()), serveHtml("admin/index.html"));
   app.get("/dashboard/admin/michelle.html", serveHtml("admin/michelle.html"));
   app.get("/dashboard/michelle.html", (_req, res) => res.redirect(301, "/dashboard/admin/michelle.html"));
@@ -634,6 +637,7 @@ export function startWeb() {
     // HTML/JS/CSS selalu divalidasi ulang (ETag) agar hasil update langsung tampil tanpa cache lama.
     setHeaders: (res, filePath) => { res.setHeader("Cache-Control", filePath.includes(`${path.sep}vendor${path.sep}`) ? "public, max-age=86400" : "no-cache"); },
   }));
+  import("./chess/store.js").then((m) => { const run = () => { try { m.pruneOldGames(); } catch {} }; run(); setInterval(run, 6 * 3600_000).unref?.(); }).catch(() => {});
   const port = getPort();
   app.listen(port, "0.0.0.0", () => log.success(`Dashboard web aktif di port ${port} → buka http://localhost:${port}/dashboard/`));
   return app;
