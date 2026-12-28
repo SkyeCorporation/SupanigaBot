@@ -2,12 +2,13 @@
 import { usersData } from "../database.js";
 import { recordReward, rewardTotalSince } from "./store.js";
 
-export const AI_REWARD = Object.freeze({ easy: 300, normal: 900, hard: 2500, champion: 8000 });
-export const PVP_WIN = 400;
-export const PVP_DRAW = 100;
+export const AI_REWARD = Object.freeze({ easy: 3, normal: 6, hard: 10, champion: 14 });
+export const PVP_WIN = 10;
+export const PVP_DRAW = 5;
+export const PVP_LOSE = 2.5;
 const MIN_OWN_MOVES_AI = 6; // minimal langkah sendiri agar menang cepat/ resign-farm tidak dibayar
 const MIN_PLIES_PVP = 20;
-export const DAILY_CAP = 30000; // total hadiah catur per user per 24 jam
+export const DAILY_CAP = 150; // total hadiah catur per user per 24 jam
 
 const movesBy = (game, color) => game.moves.filter((m) => m.color === color).length;
 
@@ -22,13 +23,14 @@ export function rewardFor(game, color) {
     if (movesBy(game, color) < MIN_OWN_MOVES_AI) return null;
     const base = AI_REWARD[game.difficulty] || 0;
     if (won) return { amount: base, reason: `Menang melawan Esdeath AI (${game.difficulty})` };
-    if (draw) return { amount: Math.round(base * 0.25), reason: `Remis melawan Esdeath AI (${game.difficulty})` };
+    if (draw) return { amount: Math.round(base * 25) / 100, reason: `Remis melawan Esdeath AI (${game.difficulty})` };
     return null;
   }
   if (!foe || foe.userID == null || foe.userID === me.userID) return null;
   if (game.moves.length < MIN_PLIES_PVP) return null;
   if (won) return { amount: PVP_WIN, reason: "Menang melawan pemain" };
   if (draw) return { amount: PVP_DRAW, reason: "Remis melawan pemain" };
+  return { amount: PVP_LOSE, reason: "Hadiah hiburan, kalah melawan pemain" };
   return null;
 }
 
@@ -49,7 +51,8 @@ export async function settleGame(game) {
     const user = await usersData.getByID(String(p.userID));
     if (!user) continue;
     await usersData.addMoney(user.nomor, amount);
-    usersData.bumpStat?.(user.nomor, r.amount && game.result.winner === color ? "chesswin" : "chessdraw", 1);
+    if (game.result.winner === color) usersData.bumpStat?.(user.nomor, "chesswin", 1);
+    else if (game.result.winner === null) usersData.bumpStat?.(user.nomor, "chessdraw", 1);
     game.rewards.push({ userID: p.userID, amount, note: r.reason });
   }
   return game.rewards;

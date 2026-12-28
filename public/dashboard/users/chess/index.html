@@ -109,7 +109,7 @@ import { Chess } from "./rules.js";
 const $ = (id) => document.getElementById(id);
 const PIECES = "/dashboard/users/chess/pieces/";
 const RATINGS = "/dashboard/users/chess/ratings/";
-const fmt = (n) => "$" + Number(n || 0).toLocaleString("id-ID");
+const fmt = (n) => "$" + Number(n || 0).toLocaleString("id-ID", { maximumFractionDigits: 2 });
 let info = null, game = null, chess = null, my = "w", sel = null, targets = [], busy = false, timer = null, tick = null, clockAt = 0, lastVer = "";
 
 async function api(path, body) {
@@ -129,9 +129,9 @@ async function boot() {
   if (money != null) $("saldo").textContent = fmt(money);
   info = await api("/api/chess/info");
   $("level").innerHTML = info.levels.map((l) => `<option value="${l.key}">${l.label} (Elo ${l.elo})</option>`).join("");
-  const hint = () => { const l = info.levels.find((x) => x.key === $("level").value); $("rewardHint").textContent = `Menang: ${fmt(l.reward)}, seri: ${fmt(Math.floor(l.reward * 0.25))}. Minimal 6 langkahmu sendiri.`; };
+  const hint = () => { const l = info.levels.find((x) => x.key === $("level").value); $("rewardHint").textContent = `Menang: ${fmt(l.reward)}, seri: ${fmt(Math.round(l.reward * 25) / 100)}. Minimal 6 langkahmu sendiri.`; };
   $("level").onchange = hint; hint();
-  $("pvpHint").textContent = `Menang ${fmt(info.pvp.win)}, seri ${fmt(info.pvp.draw)} (minimal 20 langkah, lawan akun berbeda). Batas hadiah catur ${fmt(info.dailyCap)} per 24 jam.`;
+  $("pvpHint").textContent = `Menang ${fmt(info.pvp.win)}, seri ${fmt(info.pvp.draw)}, kalah ${fmt(info.pvp.lose)} (minimal 20 langkah, lawan akun berbeda). Batas hadiah catur ${fmt(info.dailyCap)} per 24 jam.`;
   await refreshLobby();
   const room = new URLSearchParams(location.search).get("room");
   if (room) openGame(room);

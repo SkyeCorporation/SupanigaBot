@@ -15,6 +15,7 @@ import {
 import { analyze } from "./analyze.js";
 import { insertGame, loadGame, saveGame } from "./store.js";
 import { settleGame } from "./rewards.js";
+import { emitFinish } from "./notify.js";
 
 export class GameError extends Error {
   status ;
@@ -97,7 +98,8 @@ async function insert(game ) {
 
 async function save(game , version ) {
   game.updatedAt = new Date().toISOString();
-  if (game.status === "finished" && !game.settled) await settleGame(game);
+  const justFinished = game.status === "finished" && !game.settled;
+  if (justFinished) await settleGame(game);
   let outcome;
   try {
     outcome = await saveGame(game, version);
@@ -106,6 +108,7 @@ async function save(game , version ) {
     throw new GameError("Gagal menyimpan sesi.", 500);
   }
   if (outcome === "conflict") throw new GameError("Posisi baru saja berubah, coba lagi.", 409);
+  if (justFinished) emitFinish(game);
 }
 
 function blank(code , mode , minutes ) {

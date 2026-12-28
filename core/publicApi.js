@@ -13,7 +13,7 @@ import { gameView, moveView } from "./chess/view.js";
 import { botColor, isDifficulty, DIFFICULTIES, BOT_NAME } from "./chess/types.js";
 import { parseTimes, timeLabel } from "./chess/clock.js";
 import { gamesOfUser, openGamesOfUser } from "./chess/store.js";
-import { AI_REWARD, PVP_WIN, PVP_DRAW, DAILY_CAP } from "./chess/rewards.js";
+import { AI_REWARD, PVP_WIN, PVP_DRAW, PVP_LOSE, DAILY_CAP } from "./chess/rewards.js";
 
 const require = createRequire(import.meta.url);
 const { renderStatusImage } = require("../cmds/lib/user-status.js");
@@ -125,7 +125,7 @@ export function mountPublicApi(app) {
   };
   app.get("/api/chess/info", needUser, (_req, res) => res.json({
     ok: true, bot: BOT_NAME, levels: Object.entries(DIFFICULTIES).map(([key, v]) => ({ key, label: v.label, elo: v.elo, blurb: v.blurb, reward: AI_REWARD[key] })),
-    pvp: { win: PVP_WIN, draw: PVP_DRAW }, dailyCap: DAILY_CAP,
+    pvp: { win: PVP_WIN, draw: PVP_DRAW, lose: PVP_LOSE }, dailyCap: DAILY_CAP,
   }));
   app.get("/api/chess/mine", needUser, wrap(async (req, res) => {
     const id = req.userSession.userID;

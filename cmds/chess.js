@@ -5,6 +5,8 @@ const LEVELS = { easy: "Easy (Elo 800)", normal: "Normal (Elo 1600)", hard: "Har
 const IDLE_MS = 6 * 60 * 60 * 1000; // sesi dibuang bila tidak ada aktivitas
 const MOVE_RE = /^([a-h][1-8])\s*[-,>]?\s*([a-h][1-8])\s*([qrbn])?$/i;
 
+const LINK_RE = /^link$/i;
+let hooked = false;
 const sessions = new Map(); // nomor -> { room, nomor, chatJid, groupJid, at }
 
 /** Catur berjalan mandiri di proses bot (core/chess); bentuk balasan sama dengan API Skyechess lama. */
@@ -30,14 +32,42 @@ function drop(s) {
   sessions.delete(s.nomor);
 }
 
-async function finish(s, d, usersData, api) {
+const money = (n) => `$${Number(n).toLocaleString("id-ID", { maximumFractionDigits: 2 })}`;
+
+/** Akhiri sesi dan umumkan skor ke grup terakhir user memakai perintah (hanya sekali per sesi). */
+async function finish(s, d, usersData, api, game = null) {
+  if (s.done) return;
+  s.done = true;
   drop(s);
   await usersData.clearTask(s.nomor).catch(() => {});
-  const res = d?.hasil?.pesan || d?.message || "Pertandingan selesai.";
-  if (s.groupJid) {
-    const name = (await usersData.get(s.nomor).catch(() => null))?.nama || "User";
-    await grp.announce(api, usersData, s.nomor, `*Hasil Catur*\n*Pemain:* ${name}\n*Lawan:* Michelle AI (${s.levelName})\n${res}`).catch(() => {});
-  }
+  const res = game?.result?.message || d?.hasil?.pesan || d?.message || "Pertandingan selesai.";
+  const rw = (game?.rewards || d?.hadiah || []).find((r) => r.userID === s.userID);
+  const reward = rw ? (rw.amount > 0 ? `*Hadiah:* ${money(rw.amount)}` : `*Hadiah:* ${rw.note || "tidak ada"}`) : "*Hadiah:* tidak ada (game terlalu singkat)";
+  const name = (await usersData.get(s.nomor).catch(() => null))?.nama || "User";
+  await grp.announce(api || s.api, usersData, s.nomor, `*Hasil Catur*\n*Pemain:* ${name}\n*Lawan:* Esdeath AI (${s.levelName})\n${res}\n${reward}`).catch(() => {});
+}
+
+/** Game yang selesai di web: umumkan hasilnya ke grup dan bersihkan sesi bot. */
+async function ensureHook() {
+  if (hooked) return;
+  hooked = true;
+  const { onFinish } = await import("../core/chess/notify.js");
+  onFinish(async (game) => {
+    for (const s of [...sessions.values()]) {
+      if (s.room === game.code && s.api && s.usersData) await finish(s, null, s.usersData, s.api, game);
+    }
+  });
+}
+
+async function sendLink(api, s, dmJid, viaDm, prefix) {
+  const { gameLink } = await import("../core/chess/notify.js");
+  const text = [
+    "*Catur web*",
+    `Buka link ini lalu masuk dengan ID/Vanity dan password akunmu:\n${gameLink(s.room)}`,
+    `Hasil akhir dan hadiah dikirim ke grup tempat kamu terakhir memakai perintah chess. Menyerah: ${prefix}chess resign`,
+  ].join("\n");
+  if (viaDm) { await api.sendMessage(text, dmJid); return api.reply("Link catur sudah dikirim ke DM bot anda."); }
+  return api.reply(text);
 }
 
 module.exports = {
@@ -45,13 +75,13 @@ module.exports = {
     name: "chess",
     aliases: ["catur"],
     cooldown: 0,
-    description: "Main catur melawan Michelle AI di chat pribadi. Level: easy, normal, hard, champion",
-    usage: "chess <easy|normal|hard|champion> [menit] | chess resign",
+    description: "Main catur melawan Esdeath AI di chat pribadi. Level: easy, normal, hard, champion",
+    usage: "chess <easy|normal|hard|champion> [menit] [link] | chess link | chess resign",
     category: "Minigame",
     price: 0,
     role: 0,
     groupOnly: true,
-    dmSubs: ["resign", "stop", "menyerah", "board", "papan"],
+    dmSubs: ["link", "resign", "stop", "menyerah", "board", "papan"],
   },
 
   // Langkah hanya dibaca di chat pribadi, saat ada sesi aktif, contoh: A2 A4
@@ -59,7 +89,8 @@ module.exports = {
     if (!grp.acceptsAnswer(event, quotedId)) return false;
     const s = sessions.get(String(nomor));
     if (s && Date.now() - s.at > IDLE_MS) { drop(s); return false; }
-    return !!s && MOVE_RE.test(String(text || "").trim());
+    const t = String(text || "").trim();
+    return !!s && (MOVE_RE.test(t) || LINK_RE.test(t));
   },
 
   async onReply({ api, event, text, usersData }) {
@@ -67,6 +98,12 @@ module.exports = {
     if (!s) return false;
     const u = await usersData.get(s.nomor);
     if (u?.task !== TASK) { drop(s); return false; } // sudah dibatalkan
+    if (LINK_RE.test(String(text).trim())) {
+      s.at = Date.now();
+      const { gameLink } = await import("../core/chess/notify.js");
+      await api.reply(`*Catur web*\nLanjutkan permainan ini di web (login dulu):\n${gameLink(s.room)}`);
+      return true;
+    }
     const m = String(text).trim().match(MOVE_RE);
     if (!m) return false;
     s.at = Date.now();
@@ -96,8 +133,22 @@ module.exports = {
 
   async onStart({ api, args, event, usersData, prefix }) {
     const nomor = event.senderNumber;
-    const sub = String(args[0] || "").toLowerCase();
+    await ensureHook();
+    let list = args.map((x) => String(x));
+    const linkMode = list.length > 0 && LINK_RE.test(list[list.length - 1]);
+    if (linkMode) list = list.slice(0, -1);
+    const sub = String(list[0] || (linkMode ? "link" : "")).toLowerCase();
     await grp.remember(usersData, event);
+    const sess = sessions.get(nomor);
+    if (sess && event.isGroup) sess.groupJid = event.chatJid; // hasil akhir ke grup terakhir pemakaian
+    if (linkMode && sub === "link" && !list.length) {
+      if (!sess) return api.reply(`Tidak ada permainan catur yang berjalan. Mulai dengan *${prefix}chess <level> [menit] link* untuk main di web.`);
+      return sendLink(api, sess, await grp.dmTarget(usersData, nomor, event), event.isGroup && !grp.fbGroup(event), prefix);
+    }
+    if (sub === "link") {
+      if (!sess) return api.reply(`Tidak ada permainan catur yang berjalan. Mulai dengan *${prefix}chess <level> [menit] link* untuk main di web.`);
+      return sendLink(api, sess, await grp.dmTarget(usersData, nomor, event), event.isGroup && !grp.fbGroup(event), prefix);
+    }
 
     if (["resign", "stop", "menyerah"].includes(sub)) {
       const s = sessions.get(nomor);
@@ -124,9 +175,10 @@ module.exports = {
 
     if (!LEVELS[sub]) {
       return api.reply([
-        "*Chess - lawan Michelle AI*",
+        "*Chess - lawan Esdeath AI*",
         `Gunakan: *${prefix}chess <level> [menit]*`,
         Object.entries(LEVELS).map(([k, v]) => `*${k}* ${v}`).join("\n"),
+        "Tambahkan *link* di akhir untuk main di web (link dikirim ke DM), contoh: " + `${prefix}chess normal 3 link`,
         "Menit opsional (bawaan 5, boleh desimal, maksimal 180, atau none tanpa batas waktu).",
         `Contoh: ${prefix}chess normal 3`,
         "Papan dikirim ke chat pribadi. Langkah ditulis seperti *E2 E4*. Menyerah: " + `${prefix}chess resign`,
@@ -134,13 +186,14 @@ module.exports = {
     }
 
     let times = null;
-    if (args[1] != null) {
-      const t = String(args[1]).toLowerCase().replace(",", ".");
+    if (list[1] != null) {
+      const t = String(list[1]).toLowerCase().replace(",", ".");
       if (t === "none" || t === "tanpa") times = "none";
       else if (Number.isFinite(Number(t)) && Number(t) > 0 && Number(t) <= 180) times = t;
       else return api.reply("Waktu harus angka menit (misal 3, 5, 10; maksimal 180) atau none.");
     }
 
+    if (linkMode && (event.platform === "facebook" || /^fb\d+$/i.test(String(nomor)))) return api.reply("Akun Facebook belum bisa login ke web, jadi mode link belum tersedia. Mainkan catur lewat chat.");
     const user = await usersData.get(nomor);
     if (user?.task && user.task !== TASK) return api.reply(`Kamu masih dalam task: *${user.task}*.\nKetik ${prefix}cancel untuk membatalkan.`);
     if (sessions.has(nomor)) {
@@ -159,9 +212,10 @@ module.exports = {
     const d = r.data;
     const dmJid = await grp.dmTarget(usersData, nomor, event);
     const viaDm = event.isGroup && !grp.fbGroup(event);
-    const s = { room: d.room, nomor, userID: user?.userID, chatJid: viaDm ? dmJid : event.chatJid, groupJid: viaDm ? event.chatJid : null, levelName: LEVELS[sub], at: Date.now() };
+    const s = { room: d.room, nomor, userID: user?.userID, chatJid: viaDm ? dmJid : event.chatJid, groupJid: viaDm ? event.chatJid : null, levelName: LEVELS[sub], at: Date.now(), api, usersData, web: linkMode };
     sessions.set(nomor, s);
     await usersData.setTask(nomor, TASK);
+    if (linkMode) return sendLink(api, s, dmJid, viaDm, prefix);
     const help = "Kirim langkah seperti *E2 E4*. Menyerah: " + `${prefix}chess resign` + (event.isGroup ? " Di grup, balas (reply) pesan bot saat mengirim langkah." : "");
     try {
       if (viaDm) await sendBoard((c) => api.sendMessage(c, dmJid), d, help);
@@ -172,6 +226,6 @@ module.exports = {
       await usersData.clearTask(nomor).catch(() => {});
       return api.reply(`Gagal mengirim papan ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.\nAlasan: ${String(e?.message || e).slice(0, 120)}`);
     }
-    if (viaDm) return api.reply(`Permainan catur melawan Michelle AI (${LEVELS[sub]}) sudah dimulai, silahkan periksa DM bot anda.`);
+    if (viaDm) return api.reply(`Permainan catur melawan Esdeath AI (${LEVELS[sub]}) sudah dimulai, silahkan periksa DM bot anda.`);
   },
 };

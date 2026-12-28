@@ -64,3 +64,16 @@ test("lawan pemain: dua user berbeda, giliran dijaga, skakmat memberi hadiah", a
   assert.equal(out.game.status, "finished"); assert.equal(out.game.result.reason, "checkmate");
   assert.equal(out.game.rewards.length, 0, "terlalu singkat untuk hadiah PvP");
 });
+
+test("hadiah PvP: menang 10, seri 5, kalah 2.5; AI di bawah 15", async () => {
+  const { PVP_WIN, PVP_DRAW, PVP_LOSE } = await import("../core/chess/rewards.js");
+  assert.deepEqual([PVP_WIN, PVP_DRAW, PVP_LOSE], [10, 5, 2.5]);
+  assert.ok(Math.max(...Object.values(AI_REWARD)) < 15);
+  const moves = Array.from({ length: 20 }, (_, i) => ({ color: i % 2 ? "b" : "w" }));
+  const mk = (winner) => ({ mode: "player", moves, white: { userID: 1 }, black: { userID: 2 }, result: { winner } });
+  assert.equal(rewardFor(mk("w"), "w").amount, 10);
+  assert.equal(rewardFor(mk("w"), "b").amount, 2.5);
+  assert.equal(rewardFor(mk(null), "w").amount, 5);
+  const same = mk("w"); same.black.userID = 1;
+  assert.equal(rewardFor(same, "b"), null, "akun sama tidak dibayar");
+});
