@@ -39,13 +39,12 @@ async function gachaTotal(nomor) {
   }
 }
 
-async function sendStatusCard({ api, user, title, config, utils, roleLabel, event }) {
-  const platform = event?.platform || api?.platform || "whatsapp";
+/** Render kartu status jadi buffer gambar (dipakai bot dan halaman web publik). */
+async function renderStatusImage({ api, user, title, config, utils, roleLabel, platform = "whatsapp" }) {
   const role = roleLabel || roleName(user, config, utils.normalizeNumber);
   const ach = user.equippedAch ? getAchievement(user.equippedAch) : null;
-  try {
-    const avatarUrl = await resolveAvatarUrl(api, user, { platform });
-    const image = await renderProfileCard({
+  const avatarUrl = await resolveAvatarUrl(api, user, { platform });
+  return renderProfileCard({
       name: displayName(user),
       userID: user.userID,
       money: user.money,
@@ -70,11 +69,17 @@ async function sendStatusCard({ api, user, title, config, utils, roleLabel, even
       achStars: ach?.stars || 0,
       achRarity: ach?.rarity || "",
       border: user.cardBorder || null,
-    });
+  });
+}
+
+async function sendStatusCard({ api, user, title, config, utils, roleLabel, event }) {
+  const platform = event?.platform || api?.platform || "whatsapp";
+  try {
+    const image = await renderStatusImage({ api, user, title, config, utils, roleLabel, platform });
     return await api.reply({ image });
   } catch (error) {
     return api.reply(`Gagal render status: ${error.message || error}`);
   }
 }
 
-module.exports = { sendStatusCard, roleName, displayName, resolveAvatarUrl, TEMPLATE_JPG };
+module.exports = { sendStatusCard, renderStatusImage, roleName, displayName, resolveAvatarUrl, TEMPLATE_JPG };

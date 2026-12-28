@@ -18,6 +18,7 @@ import { logoutBot, recoverSession, sessionBackupInfo } from "./bot.js";
 import { michelleWeb } from "./michelleWeb.js";
 import { listPersonalities, createPersonality, deletePersonality, restartPersonality, relinkPersonalityWa, personalityLogs, MAX_PERSONALITIES } from "./personality.js";
 import { matchMichelleCall, michelleBody } from "./michelleNames.js";
+import { mountPublicApi } from "./publicApi.js";
 import { runShell, shellEnabled } from "./shell.js";
 import { updateStatus, pullUpdate, validBranch, RESTART_EXIT_CODE } from "./updater.js";
 import {
@@ -131,6 +132,7 @@ export function startWeb() {
   app.set("trust proxy", true);
   app.use(express.json({ limit: "2mb" }));
 
+  mountPublicApi(app);
   app.get("/api/health", (_req, res) => res.json({ ok: true, app: "supaniga-penguin" }));
   app.get("/api/session", (req, res) => res.json({ authenticated: isAuthed(req), app: APP_INFO }));
 
@@ -597,17 +599,22 @@ export function startWeb() {
       res.type("html").send(hit.text.replaceAll("__ORIGIN__", origin));
     } catch { next(); }
   };
-  app.get(["/dashboard", "/dashboard/", "/dashboard/index.html"], serveHtml("index.html"));
-  app.get("/dashboard/michelle.html", serveHtml("michelle.html"));
+  app.get("/robots.txt", (req, res) => res.type("text/plain").send(`User-agent: *\nAllow: /\nDisallow: /dashboard/admin/\nDisallow: /api/\n\nSitemap: ${req.protocol}://${req.get("host")}/sitemap.xml\n`.replace(/[<>"']/g, "")));
+  app.get("/sitemap.xml", (req, res) => res.type("application/xml").send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${`${req.protocol}://${req.get("host")}`.replace(/[<>"'&\s]/g, "")}/</loc></url></urlset>\n`));
+  // Publik (global): / dan /dashboard[/users] → halaman users. Admin: /dashboard/admin/ (login, noindex).
+  app.get(["/", "/dashboard", "/dashboard/", "/dashboard/users", "/dashboard/users/", "/dashboard/users/index.html"], serveHtml("users/index.html"));
+  app.get(["/dashboard/admin", "/dashboard/admin/", "/dashboard/admin/index.html"], (req, res, next) => (req.path === "/dashboard/admin" ? res.redirect(301, "/dashboard/admin/") : next()), serveHtml("admin/index.html"));
+  app.get("/dashboard/admin/michelle.html", serveHtml("admin/michelle.html"));
+  app.get("/dashboard/index.html", (_req, res) => res.redirect(301, "/dashboard/users/"));
+  app.get("/dashboard/michelle.html", (_req, res) => res.redirect(301, "/dashboard/admin/michelle.html"));
   app.get("/favicon.ico", (_req, res) => res.redirect(301, "/dashboard/favicon.ico"));
   app.use("/dashboard", express.static(DASHBOARD_DIR, {
-    index: "index.html",
+    index: false,
     maxAge: 0,
     etag: true,
     // HTML/JS/CSS selalu divalidasi ulang (ETag) agar hasil update langsung tampil tanpa cache lama.
     setHeaders: (res, filePath) => { res.setHeader("Cache-Control", filePath.includes(`${path.sep}vendor${path.sep}`) ? "public, max-age=86400" : "no-cache"); },
   }));
-  app.get("/", (_req, res) => res.redirect("/dashboard/"));
   const port = getPort();
   app.listen(port, "0.0.0.0", () => log.success(`Dashboard web aktif di port ${port} → buka http://localhost:${port}/dashboard/`));
   return app;
