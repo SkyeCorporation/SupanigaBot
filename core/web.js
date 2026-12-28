@@ -602,10 +602,11 @@ export function startWeb() {
   app.get("/robots.txt", (req, res) => res.type("text/plain").send(`User-agent: *\nAllow: /\nDisallow: /dashboard/admin/\nDisallow: /api/\n\nSitemap: ${req.protocol}://${req.get("host")}/sitemap.xml\n`.replace(/[<>"']/g, "")));
   app.get("/sitemap.xml", (req, res) => res.type("application/xml").send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${`${req.protocol}://${req.get("host")}`.replace(/[<>"'&\s]/g, "")}/</loc></url></urlset>\n`));
   // Publik (global): / dan /dashboard[/users] → halaman users. Admin: /dashboard/admin/ (login, noindex).
-  app.get(["/", "/dashboard", "/dashboard/", "/dashboard/users", "/dashboard/users/", "/dashboard/users/index.html"], serveHtml("users/index.html"));
+  app.get("/dashboard/index.html", (_req, res) => res.redirect(301, "/dashboard/"));
+  app.get(["/dashboard", "/dashboard/"], serveHtml("index.html"));
+  app.get(["/", "/dashboard/users", "/dashboard/users/", "/dashboard/users/index.html"], serveHtml("users/index.html"));
   app.get(["/dashboard/admin", "/dashboard/admin/", "/dashboard/admin/index.html"], (req, res, next) => (req.path === "/dashboard/admin" ? res.redirect(301, "/dashboard/admin/") : next()), serveHtml("admin/index.html"));
   app.get("/dashboard/admin/michelle.html", serveHtml("admin/michelle.html"));
-  app.get("/dashboard/index.html", (_req, res) => res.redirect(301, "/dashboard/users/"));
   app.get("/dashboard/michelle.html", (_req, res) => res.redirect(301, "/dashboard/admin/michelle.html"));
   app.get("/favicon.ico", (_req, res) => res.redirect(301, "/dashboard/favicon.ico"));
   app.use("/dashboard", express.static(DASHBOARD_DIR, {

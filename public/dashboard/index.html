@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Supaniga MX — Pilih Akses Dashboard</title>
+    <meta name="description" content="Pilih masuk sebagai Users atau Admin di dashboard Supaniga MX oleh Skye Corporation." />
+    <meta name="theme-color" content="#05070d" />
+    <meta name="robots" content="noindex, follow" />
+    <meta name="author" content="Skye Corporation" />
+    <link rel="canonical" href="__ORIGIN__/dashboard/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Supaniga MX by Skye Corporation" />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:title" content="Supaniga MX — Pilih Akses Dashboard" />
+    <meta property="og:description" content="Masuk sebagai Users untuk Whois, musik, dan komunitas, atau sebagai Admin untuk mengelola bot." />
+    <meta property="og:url" content="__ORIGIN__/dashboard/" />
+    <meta property="og:image" content="__ORIGIN__/dashboard/og-users.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Supaniga MX — Pilih Akses Dashboard" />
+    <meta name="twitter:image" content="__ORIGIN__/dashboard/og-users.jpg" />
+    <link rel="icon" href="/dashboard/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/dashboard/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/dashboard/apple-touch-icon.png" />
+    <link rel="manifest" href="/dashboard/site.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/dashboard/users/users.css?v=2" />
+    <style>
+      .gate{position:relative;z-index:1;min-height:100vh;display:grid;place-content:center;gap:28px;padding:32px 16px;max-width:760px;margin:0 auto}
+      .gate .brandbig{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
+      .gate .brandbig img{width:72px;height:72px;border-radius:50%;background:#fff}
+      .gate h1{font-size:clamp(30px,7vw,48px)}
+      .gate p{margin:0;color:var(--muted)}
+      .choices{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+      .choice{display:flex;flex-direction:column;gap:10px;padding:22px;border-radius:var(--r);border:1px solid var(--border);background:var(--surface);color:inherit;text-decoration:none;transition:border-color .15s,transform .15s;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+      .choice:hover{border-color:var(--border2);transform:translateY(-2px)}
+      .choice .i{width:30px;height:30px;color:var(--accent)}
+      .choice b{font-size:19px}.choice span{color:var(--muted);font-size:14px;line-height:1.5}
+      .choice em{margin-top:auto;font-style:normal;font-weight:600;color:var(--accent);font-size:14px}
+      .choice.admin .i,.choice.admin em{color:#a3e635}
+      @media(max-width:560px){.choices{grid-template-columns:1fr}}
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4.5 20c.9-3.6 3.8-5.4 7.5-5.4s6.6 1.8 7.5 5.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9 12l2.2 2.2L15.5 10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    </defs></svg>
+    <div class="bg" aria-hidden="true"><div class="grid"></div><div class="orb a"></div><div class="orb b"></div></div>
+    <main class="gate">
+      <div class="brandbig">
+        <img src="/dashboard/icon-192.png" alt="Skye Corporation" />
+        <p class="kicker">SKYE CORPORATION</p>
+        <h1>Supaniga <span class="grad">MX</span></h1>
+        <p>Pilih cara kamu masuk.</p>
+      </div>
+      <nav class="choices" aria-label="Pilih akses">
+        <a class="choice" href="/dashboard/users/"><svg class="i"><use href="#i-user"/></svg><b>Masuk sebagai Users</b><span>Whois, putar atau unduh musik, dan gabung grup WhatsApp. Tanpa login.</span><em>Lanjut</em></a>
+        <a class="choice admin" href="/dashboard/admin/"><svg class="i"><use href="#i-shield"/></svg><b>Masuk sebagai Admin</b><span>Kelola bot: QR, console, shell, file manager, dan Personality Bot. Perlu password.</span><em>Lanjut</em></a>
+      </nav>
+    </main>
+  </body>
+</html>
