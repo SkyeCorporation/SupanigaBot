@@ -160,9 +160,68 @@
       pill.classList.add(s.status === "disconnected" ? "bad" : "wait"); if (label) label.textContent = s.status === "disconnected" ? "terputus" : "menghubungkan"; loading.hidden = false;
       $("#qrTag").textContent = s.status || "connecting"; $("#qrHelp").textContent = "Menyiapkan koneksi WhatsApp…";
     }
+    renderPairing(s);
     $("#botNumber").textContent = s.status === "connected" && s.botNumber ? `+${s.botNumber}` : "belum terhubung";
     if (s.stats) { animateNumber($("#sMessages"), s.stats.messages || 0); animateNumber($("#sCommands"), s.stats.commands || 0); }
   }
+  /* ---------- WhatsApp: QR / Pairing Code ---------- */
+  let waMethod = "qr", pairBusy = false, pairCancelled = false, lastPairing = null, pairNote = null, pairExpiry = 0;
+  const pairText = { expired: "Kode kedaluwarsa. Buat kode baru.", closed: "Koneksi terputus sebelum kode dimasukkan. Buat kode baru.", cancelled: "Permintaan dibatalkan." };
+  function setPairStatus(text, kind) { const el = $("#pairStatus"); if (!el) return; el.textContent = text || ""; el.className = `pair-status${kind ? ` ${kind}` : ""}`; }
+  function applyMethod(connected) {
+    const pair = waMethod === "pair" && !connected;
+    document.querySelectorAll("#waMethod button").forEach((b) => { const on = b.dataset.method === waMethod; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
+    $("#pairPanel").hidden = !pair; $("#qrSteps").hidden = pair; $("#qrStage").hidden = pair;
+    if (pair) { $("#qrFrame").hidden = true; $("#qrHelp").textContent = ""; }
+  }
+  function renderPairing(s) {
+    if (!$("#pairPanel")) return;
+    const connected = s.status === "connected";
+    applyMethod(connected);
+    const p = s.pairing, box = $("#pairCodeBox"), form = $("#pairForm");
+    if (connected) { if (lastPairing) setPairStatus("Status: Connected", "ok"); lastPairing = null; pairNote = null; box.hidden = true; form.hidden = false; return; }
+    if (p) {
+      lastPairing = p; pairNote = null; pairExpiry = p.expiresAt;
+      box.hidden = false; form.hidden = true;
+      $("#pairCode").textContent = p.code.length === 8 ? `${p.code.slice(0, 4)}-${p.code.slice(4)}` : p.code;
+      tickPairing();
+    } else {
+      box.hidden = true; form.hidden = false; pairExpiry = 0;
+      if (lastPairing) {
+        const ev = s.pairingEvent?.type;
+        if (ev) pairNote = { text: pairText[ev] || pairText.closed, kind: ev === "cancelled" ? "" : "err" };
+        else pairNote = { text: "Kode diterima. Menyambungkan ke WhatsApp...", kind: "ok" };
+        lastPairing = null;
+      }
+      if (pairNote) setPairStatus(pairNote.text, pairNote.kind);
+      else if (!pairBusy) setPairStatus(s.status === "qr" ? "Status: Siap. Masukkan nomor lalu buat kode." : s.status === "disconnected" ? "Status: Terputus. Menunggu sambung ulang..." : "Status: Menyiapkan koneksi...");
+    }
+    $("#pairBtn").disabled = pairBusy || s.status !== "qr";
+  }
+  function tickPairing() {
+    if (!pairExpiry) return;
+    const left = Math.max(0, Math.round((pairExpiry - Date.now()) / 1000));
+    setPairStatus(`Status: Menunggu autentikasi... (${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")})`);
+  }
+  setInterval(tickPairing, 1000);
+  document.querySelectorAll("#waMethod button").forEach((b) => b.addEventListener("click", () => { waMethod = b.dataset.method; renderStatus(state.overview?.status); }));
+  $("#pairForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const phone = $("#pairPhone").value.trim();
+    if (!phone) { setPairStatus("Masukkan nomor WhatsApp.", "err"); $("#pairPhone").focus(); return; }
+    pairBusy = true; pairNote = null; $("#pairBtn").disabled = true; setPairStatus("Membuat kode pairing...");
+    const r = await api("/api/wa/pairing", { method: "POST", body: JSON.stringify({ phone }) });
+    pairBusy = false;
+    if (!r.ok) { $("#pairBtn").disabled = false; setPairStatus(r.data?.error || `Gagal membuat kode (HTTP ${r.status}).`, "err"); return; }
+    $("#pairPhone").value = "";
+    const s = state.overview?.status || {}; renderStatus({ ...s, pairing: r.data.pairing });
+  });
+  $("#pairCancel")?.addEventListener("click", async () => { await api("/api/wa/pairing", { method: "DELETE" }); });
+  $("#pairCopy")?.addEventListener("click", async () => {
+    const code = ($("#pairCode").textContent || "").trim(); if (!/\w/.test(code) || code === "----") return;
+    try { await navigator.clipboard.writeText(code); } catch { const t = document.createElement("textarea"); t.value = code; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch {} t.remove(); }
+    toast("Kode pairing disalin");
+  });
   setInterval(() => { const up = $("#procUptime")?.textContent; const t = $("#waUptime"); if (t && up && up !== "—") t.textContent = up; }, 5000);
 
   function setGauge(key, pct) {

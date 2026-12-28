@@ -79,6 +79,98 @@ export function getSocket() {
   return sock;
 }
 
+// ---- Pairing Code (alternatif QR; memakai socket yang sama) ----
+const PAIRING_TTL_MS = 160 * 1000; // kode WhatsApp berlaku sekitar 2-3 menit
+const PAIRING_REQUEST_TIMEOUT_MS = 20 * 1000;
+let pairingTimer = null;
+let pairingBusy = false;
+let pairingSock = null; // socket yang dipakai meminta kode (untuk membatalkan perubahan creds sementara)
+
+export class PairingError extends Error {
+  constructor(message, status = 400) { super(message); this.status = status; }
+}
+
+/** Nomor internasional tanpa +, spasi, atau tanda lain. Mengembalikan angka saja atau melempar PairingError. */
+export function normalizePairingPhone(input) {
+  const raw = String(input ?? "").trim();
+  if (!raw) throw new PairingError("Masukkan nomor WhatsApp.");
+  if (/[^\d\s+\-().]/.test(raw)) throw new PairingError("Nomor hanya boleh berisi angka.");
+  const digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("0")) throw new PairingError("Gunakan format internasional tanpa 0 di depan, contoh 628xxxxxxxxxx.");
+  if (digits.length < 8 || digits.length > 15) throw new PairingError("Nomor harus 8 sampai 15 digit dalam format internasional, contoh 628xxxxxxxxxx.");
+  return digits;
+}
+
+function maskPhone(digits) {
+  return digits.length <= 6 ? digits : `${digits.slice(0, 4)}${"x".repeat(digits.length - 7)}${digits.slice(-3)}`;
+}
+
+/** Hapus kode aktif. reason menandai alasannya agar dashboard dapat menampilkan pesan. */
+function clearPairing(reason) {
+  clearTimeout(pairingTimer);
+  pairingTimer = null;
+  // requestPairingCode menulis pairingCode dan "me" sementara ke creds. Bila batal/kedaluwarsa dan belum terdaftar,
+  // kembalikan ke kondisi awal agar login QR berikutnya tetap bersih (sesi yang sudah terdaftar tidak pernah disentuh).
+  if (reason && pairingSock) {
+    try {
+      const creds = pairingSock.authState?.creds;
+      if (creds && !creds.registered) { delete creds.pairingCode; creds.me = undefined; pairingSock.ev.emit("creds.update", {}); }
+    } catch { /* socket sudah tertutup */ }
+  }
+  pairingSock = null;
+  if (!state.pairing && !reason) { if (state.pairingEvent) setState({ pairingEvent: null }); return; }
+  setState({ pairing: null, pairingEvent: reason ? { type: reason, at: Date.now() } : null });
+}
+
+export function cancelPairing() {
+  if (!state.pairing) return false;
+  clearPairing("cancelled");
+  return true;
+}
+
+/**
+ * Minta pairing code lewat socket yang sedang berjalan (tidak membuat socket baru).
+ * Socket harus sudah terhubung ke server WhatsApp dan belum terdaftar.
+ */
+export async function requestPairing(phoneInput) {
+  const phone = normalizePairingPhone(phoneInput);
+  if (pairingBusy) throw new PairingError("Permintaan kode sebelumnya masih diproses.", 409);
+  if (state.status === "connected" || sock?.authState?.creds?.registered) {
+    throw new PairingError("WhatsApp sudah terhubung. Logout sesi terlebih dahulu untuk menautkan nomor lain.", 409);
+  }
+  const current = sock;
+  if (!current || state.status !== "qr") {
+    throw new PairingError(state.status === "disconnected"
+      ? "Koneksi WhatsApp sedang terputus. Tunggu sampai tersambung ulang lalu coba lagi."
+      : "Socket WhatsApp belum siap. Tunggu beberapa detik sampai status Menunggu scan, lalu coba lagi.", 503);
+  }
+  const gen = generation;
+  pairingBusy = true;
+  try {
+    const code = await Promise.race([
+      current.requestPairingCode(phone),
+      new Promise((_, reject) => setTimeout(() => reject(new PairingError("WhatsApp tidak merespons permintaan kode. Coba lagi.", 504)), PAIRING_REQUEST_TIMEOUT_MS)),
+    ]);
+    if (gen !== generation || current !== sock) throw new PairingError("Koneksi berganti saat kode dibuat. Coba lagi.", 409);
+    if (!code) throw new PairingError("Kode pairing tidak dihasilkan. Coba lagi.", 502);
+    const now = Date.now();
+    pairingSock = current;
+    clearTimeout(pairingTimer);
+    pairingTimer = setTimeout(() => { if (state.pairing) { clearPairing("expired"); } }, PAIRING_TTL_MS);
+    pairingTimer.unref?.();
+    // Kode hanya ada di memori dan dikirim ke dashboard admin; tidak ditulis ke log.
+    setState({ pairing: { code, phone: maskPhone(phone), requestedAt: now, expiresAt: now + PAIRING_TTL_MS }, pairingEvent: null });
+    log.info(`Pairing code dibuat untuk ${maskPhone(phone)} (kode tidak dicatat di log).`);
+    return state.pairing;
+  } catch (error) {
+    if (error instanceof PairingError) throw error;
+    log.warn(`[WA] Gagal membuat pairing code: ${String(error?.message || error).slice(0, 160)}`);
+    throw new PairingError("Pairing code gagal dibuat. Pastikan nomor benar lalu coba lagi.", 502);
+  } finally {
+    pairingBusy = false;
+  }
+}
+
 export async function startBot() {
   clearTimeout(reconnectTimer);
   if (starting) return sock;
@@ -144,6 +236,7 @@ function attachEvents(current, gen, saveCreds) {
       markConnected();
       scheduleBackup(BACKUP_FIRST_MS, gen);
       const botNumber = pnJidToNumber(current.user?.id) || null;
+      clearPairing(null);
       setState({
         status: "connected",
         qr: null,
@@ -162,6 +255,9 @@ function attachEvents(current, gen, saveCreds) {
         try { detail = JSON.stringify(err?.data ?? err?.output?.payload ?? {}).slice(0, 300); } catch { /* abaikan */ }
         log.warn(`[WA] Alasan putus (kode ${code ?? "?"}): ${String(err?.message || "tidak ada pesan").slice(0, 200)} ${detail}`);
       }
+      // restartRequired = WhatsApp menerima kode dan meminta sambung ulang; itu bukan kegagalan.
+      // Dipanggil sebelum generation naik agar rollback creds sempat tersimpan.
+      clearPairing(state.pairing && code !== DisconnectReason.restartRequired ? "closed" : null);
       generation += 1; // socket ini selesai
       setState({ status: "disconnected", connectedAt: null, qr: null });
 
@@ -311,6 +407,7 @@ function attachEvents(current, gen, saveCreds) {
  */
 export async function recoverSession(reason = "manual", { useBackup = false } = {}) {
   const old = sock;
+  clearPairing(state.pairing ? "closed" : null);
   generation += 1; // abaikan semua event dari socket lama
   sock = null;
   clearTimeout(reconnectTimer);
@@ -382,6 +479,7 @@ export async function logoutBot() {
   generation += 1; // abaikan semua event dari socket lama
   sock = null;
   clearTimeout(reconnectTimer);
+  clearPairing(null);
   setState({ status: "connecting", botNumber: null, botName: null, qr: null, connectedAt: null });
 
   if (old) {

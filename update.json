@@ -5,6 +5,7 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
+    "Dashboard admin: login WhatsApp kini bisa lewat Pairing Code (input nomor, kode ABCD-EFGH, salin, status real-time) selain QR Code, memakai socket dan session yang sama",
     "Dashboard: halaman awal /dashboard/ kini menawarkan dua pilihan, Masuk sebagai Users atau Masuk sebagai Admin",
     "Dashboard dipecah: /dashboard/admin (khusus admin, login, noindex) dan halaman publik / atau /dashboard/users (tanpa login): Whois, putar/unduh musik YouTube sebagai MP3, link grup WhatsApp, dengan meta tag dan gambar preview sendiri",
     "Dashboard: favicon diganti logo Skye Corporation (ikon tab, apple-touch-icon, manifest), ditambah meta tag SEO, Open Graph dan Twitter Card beserta gambar preview 1200x630 buatan sendiri; URL meta mengikuti domain yang dipakai",

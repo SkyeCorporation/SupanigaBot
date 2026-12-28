@@ -14,7 +14,7 @@ import { systemInfo } from "./system.js";
 import { publicCommands, loadCommands } from "./commands.js";
 import { usersData, groupsData } from "./database.js";
 import { sqliteEngine } from "./sqlite.js";
-import { logoutBot, recoverSession, sessionBackupInfo } from "./bot.js";
+import { logoutBot, recoverSession, sessionBackupInfo, requestPairing, cancelPairing, PairingError } from "./bot.js";
 import { michelleWeb } from "./michelleWeb.js";
 import { listPersonalities, createPersonality, deletePersonality, restartPersonality, relinkPersonalityWa, personalityLogs, MAX_PERSONALITIES } from "./personality.js";
 import { matchMichelleCall, michelleBody } from "./michelleNames.js";
@@ -302,6 +302,24 @@ export function startWeb() {
     await logoutBot();
     res.json({ ok: true });
   });
+  // Pairing Code: alternatif QR pada socket yang sama. Hanya admin; kode tidak pernah masuk log.
+  const pairingHits = [];
+  app.post("/api/wa/pairing", requireAuth, requireSameOrigin, noStore, async (req, res) => {
+    const now = Date.now();
+    while (pairingHits.length && now - pairingHits[0] > 10 * 60_000) pairingHits.shift();
+    if (pairingHits.length && now - pairingHits.at(-1) < 10_000) return res.status(429).json({ error: "Tunggu beberapa detik sebelum meminta kode lagi." });
+    if (pairingHits.length >= 6) return res.status(429).json({ error: "Terlalu banyak permintaan kode. Coba lagi dalam beberapa menit." });
+    try {
+      pairingHits.push(now);
+      const pairing = await requestPairing(req.body?.phone);
+      res.json({ ok: true, pairing });
+    } catch (error) {
+      if (!(error instanceof PairingError)) log.error(`pairing: ${error?.message || error}`);
+      res.status(error instanceof PairingError ? error.status : 500).json({ error: error instanceof PairingError ? error.message : "Terjadi kesalahan saat membuat kode." });
+    }
+  });
+  app.get("/api/wa/pairing", requireAuth, noStore, (_req, res) => res.json({ ok: true, pairing: publicStatus().pairing, event: publicStatus().pairingEvent, status: publicStatus().status }));
+  app.delete("/api/wa/pairing", requireAuth, requireSameOrigin, noStore, (_req, res) => res.json({ ok: true, cancelled: cancelPairing() }));
   app.post("/api/wa/heal", requireAuth, requireSameOrigin, async (_req, res) => {
     log.warn("Pemulihan sesi WhatsApp diminta dari dashboard");
     const result = await recoverSession("dashboard", { useBackup: true });

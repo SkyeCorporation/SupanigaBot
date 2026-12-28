@@ -40,7 +40,7 @@
     />
     <link rel="stylesheet" href="./vendor/codemirror/codemirror.bundle.css?v=1" />
     <link rel="stylesheet" href="./style.css?v=3" />
-    <link rel="stylesheet" href="./pro.css?v=3" />
+    <link rel="stylesheet" href="./pro.css?v=4" />
     <link rel="stylesheet" href="./personality.css?v=1" />
   </head>
   <body>
@@ -49,6 +49,7 @@
         <symbol id="i-qr" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v3M14 20h3M20 20h1v1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
         <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3M10 10h4v4h-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
         <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 12.2L20 4M16.5 7.5l2.5 2.5M14 10l2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
         <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
         <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
         <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 9l3 3-3 3M13 15h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -172,6 +173,10 @@
             <h3><span class="h-ico"><svg class="i"><use href="#i-qr"/></svg></span>WhatsApp Link</h3>
             <span class="mono tag" id="qrTag">—</span>
           </div>
+          <div class="wa-method" id="waMethod" role="tablist" aria-label="Metode login WhatsApp">
+            <button type="button" role="tab" data-method="qr" aria-selected="true" class="on"><svg class="i"><use href="#i-qr"/></svg>QR Code</button>
+            <button type="button" role="tab" data-method="pair" aria-selected="false"><svg class="i"><use href="#i-key"/></svg>Pairing Code</button>
+          </div>
           <div class="qr-stage" id="qrStage">
             <div class="qr-frame" id="qrFrame">
               <i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i>
@@ -199,6 +204,25 @@
                 <div><svg class="i"><use href="#i-cmd"/></svg><b class="mono" id="waCmds">0</b><span>command</span></div>
               </div>
             </div>
+          </div>
+          <div class="pair-panel" id="pairPanel" hidden>
+            <form id="pairForm" class="pair-form" autocomplete="off" novalidate>
+              <label for="pairPhone">Phone Number</label>
+              <input id="pairPhone" name="phone" type="tel" inputmode="numeric" maxlength="20" placeholder="628xxxxxxxxxx" aria-describedby="pairHint" />
+              <small id="pairHint">Format internasional tanpa tanda +, spasi, atau angka 0 di depan.</small>
+              <button class="btn btn-primary" id="pairBtn" type="submit"><svg class="i"><use href="#i-key"/></svg><span>Generate Pairing Code</span></button>
+            </form>
+            <div class="pair-code" id="pairCodeBox" hidden>
+              <span class="pair-label">Your Pairing Code</span>
+              <div class="pair-row"><output class="pair-value mono" id="pairCode" aria-live="polite">----</output><button class="btn btn-ghost sm" id="pairCopy" type="button" title="Salin kode" aria-label="Salin kode pairing"><svg class="i"><use href="#i-copy"/></svg><span>Salin</span></button></div>
+              <button class="btn btn-ghost sm" id="pairCancel" type="button">Batalkan</button>
+            </div>
+            <p class="pair-status" id="pairStatus" role="status" aria-live="polite"></p>
+            <ol class="qr-steps pair-steps">
+              <li><span>1</span>Buka WhatsApp di ponsel</li>
+              <li><span>2</span><em>Menu <b>Perangkat tertaut</b> lalu <b>Tautkan perangkat</b></em></li>
+              <li><span>3</span><em>Pilih <b>Tautkan dengan nomor telepon</b>, masukkan kode</em></li>
+            </ol>
           </div>
           <ol class="qr-steps" id="qrSteps">
             <li><span>1</span>Buka WhatsApp di ponsel</li>
@@ -476,7 +500,7 @@
 
     <div id="toast" class="toast mono" role="status"></div>
     <script src="./vendor/codemirror/codemirror.bundle.js?v=1" defer></script>
-    <script src="./app.js?v=4" defer></script>
+    <script src="./app.js?v=5" defer></script>
     <script src="./personality.js?v=1" defer></script>
     <script src="./file-manager.js?v=2" defer></script>
   </body>
