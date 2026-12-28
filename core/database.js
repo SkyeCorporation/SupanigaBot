@@ -3,10 +3,12 @@
  * File: ./database/supaniga.db — dibuat otomatis.
  */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { openSqlite } from "./sqlite.js";
 import { DATABASE_DIR } from "./paths.js";
 import { normalizeNumber } from "./number.js";
+const requireCjs = createRequire(import.meta.url);
 import { applyExp, expToNext, roundMoney, MAX_LEVEL } from "./level.js";
 
 let db = null;
@@ -61,6 +63,33 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
     const gcols = new Set(db.prepare("PRAGMA table_info(wa_groups)").all().map((c) => c.name));
     if (!gcols.has("regBot")) db.exec("ALTER TABLE wa_groups ADD COLUMN regBot TEXT");
   }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS web_sessions (
+      tokenHash TEXT PRIMARY KEY,
+      userID    INTEGER NOT NULL,
+      createdAt INTEGER NOT NULL,
+      lastSeen  INTEGER NOT NULL,
+      expiresAt INTEGER NOT NULL,
+      ip        TEXT,
+      ua        TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_web_sessions_user ON web_sessions(userID);
+    CREATE TABLE IF NOT EXISTS achievement_defs (
+      id         TEXT PRIMARY KEY,
+      name       TEXT NOT NULL,
+      desc       TEXT NOT NULL DEFAULT '',
+      stars      INTEGER NOT NULL DEFAULT 1,
+      onlyUserID INTEGER,
+      extra      TEXT NOT NULL DEFAULT '{}'
+    );
+    CREATE TABLE IF NOT EXISTS user_achievements (
+      userID   INTEGER NOT NULL,
+      achId    TEXT    NOT NULL,
+      earnedAt TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (userID, achId)
+    );
+  `);
+  migrateAchievements();
   db.exec(`
     CREATE TABLE IF NOT EXISTS personalities (
       id        TEXT PRIMARY KEY,
@@ -237,6 +266,37 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   return db;
 }
 
+/** Pindahkan achievement dari JSON (berkas katalog + kolom users.achievements) ke tabel SQLite. Aman diulang. */
+function migrateAchievements() {
+  const ach = requireCjs("../cmds/lib/achStore.cjs");
+  const hasCol = db.prepare("PRAGMA table_info(users)").all().some((c) => c.name === "achievements");
+  const ins = db.prepare("INSERT OR IGNORE INTO achievement_defs (id,name,desc,stars,onlyUserID,extra) VALUES (?,?,?,?,?,?)");
+  const seed = db.prepare("SELECT COUNT(*) AS n FROM achievement_defs").get().n === 0 ? ach.seedData() : {};
+  db.transaction(() => {
+    for (const [id, d] of Object.entries(seed)) {
+      const { id: _i, name, desc, stars, onlyUserID, ...rest } = d || {};
+      ins.run(String(id), String(name || id), String(desc || ""), Number(stars) || 1, onlyUserID ?? null, JSON.stringify(rest));
+    }
+    if (hasCol) {
+      const give = db.prepare("INSERT OR IGNORE INTO user_achievements (userID, achId) VALUES (?, ?)");
+      for (const r of db.prepare("SELECT userID, achievements FROM users WHERE achievements IS NOT NULL AND achievements NOT IN ('', '[]')").all()) {
+        let list = []; try { list = JSON.parse(r.achievements); } catch { /* abaikan */ }
+        for (const id of Array.isArray(list) ? list : []) give.run(r.userID, String(id));
+        db.prepare("UPDATE users SET achievements='[]' WHERE userID=?").run(r.userID);
+      }
+    }
+  })();
+  const rowToDef = (r) => ({ ...JSON.parse(r.extra || "{}"), id: r.id, name: r.name, desc: r.desc, stars: r.stars, ...(r.onlyUserID != null ? { onlyUserID: r.onlyUserID } : {}) });
+  ach.setProvider({
+    all: () => Object.fromEntries(db.prepare("SELECT * FROM achievement_defs ORDER BY id").all().map((r) => [r.id, rowToDef(r)])),
+    upsert: (d) => {
+      const { id, name, desc, stars, onlyUserID, ...rest } = d;
+      db.prepare("INSERT INTO achievement_defs (id,name,desc,stars,onlyUserID,extra) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, desc=excluded.desc, stars=excluded.stars, onlyUserID=excluded.onlyUserID, extra=excluded.extra")
+        .run(String(id), String(name), String(desc || ""), Number(stars) || 1, onlyUserID ?? null, JSON.stringify(rest));
+    },
+  });
+}
+
 export function getDb() {
   if (!db) throw new Error("Database belum diinisialisasi");
   return db;
@@ -262,7 +322,7 @@ function toUser(row) {
     totalCommand: Number(row.totalCommand) || 0,
     race: row.race || "human",
     raceHistory: safeJsonArray(row.raceHistory, ["human"]),
-    achievements: safeJsonArray(row.achievements, []),
+    achievements: getDb().prepare("SELECT achId FROM user_achievements WHERE userID = ? ORDER BY rowid").all(row.userID).map((r) => r.achId),
     equippedAch: row.equippedAch || null,
     cardBorder: row.cardBorder || null,
     boost: row.boost === 1,
@@ -397,10 +457,9 @@ export const usersData = {
     const n = normalizeNumber(nomor);
     if (!n) return null;
     const u = await this.getOrCreate(n);
-    const list = Array.isArray(u.achievements) ? [...u.achievements] : [];
-    if (list.includes(achId)) return { user: u, added: false };
-    list.push(String(achId));
-    getDb().prepare("UPDATE users SET achievements=?, updatedAt=CURRENT_TIMESTAMP WHERE nomor=?").run(JSON.stringify(list), n);
+    const res = getDb().prepare("INSERT OR IGNORE INTO user_achievements (userID, achId) VALUES (?, ?)").run(u.userID, String(achId));
+    if (!res.changes) return { user: u, added: false };
+    getDb().prepare("UPDATE users SET updatedAt=CURRENT_TIMESTAMP WHERE userID=?").run(u.userID);
     return { user: await this.get(n), added: true };
   },
   /** Potong saldo lalu simpan kartu Arknights ke inventory dalam satu transaksi. */
@@ -1392,6 +1451,37 @@ export const usersData = {
 };
 
 /* ---------- personalities (Personality Bot) ---------- */
+
+/** Sesi login dashboard users (SQLite). Token asli tidak disimpan, hanya hash SHA-256. */
+export const webSessionData = {
+  create({ tokenHash, userID, ttlMs, ip, ua }) {
+    const now = Date.now();
+    getDb().prepare("INSERT INTO web_sessions (tokenHash,userID,createdAt,lastSeen,expiresAt,ip,ua) VALUES (?,?,?,?,?,?,?)")
+      .run(tokenHash, Number(userID), now, now, now + ttlMs, ip || null, String(ua || "").slice(0, 160));
+  },
+  /** Cari sesi aktif; kedaluwarsa dihapus. lastSeen diperbarui paling sering sekali per menit. */
+  get(tokenHash) {
+    const row = getDb().prepare("SELECT * FROM web_sessions WHERE tokenHash = ?").get(tokenHash);
+    if (!row) return null;
+    const now = Date.now();
+    if (row.expiresAt < now) { getDb().prepare("DELETE FROM web_sessions WHERE tokenHash = ?").run(tokenHash); return null; }
+    if (now - row.lastSeen > 60_000) getDb().prepare("UPDATE web_sessions SET lastSeen = ? WHERE tokenHash = ?").run(now, tokenHash);
+    return row;
+  },
+  delete(tokenHash) { return getDb().prepare("DELETE FROM web_sessions WHERE tokenHash = ?").run(tokenHash).changes; },
+  deleteUser(userID, exceptHash = null) {
+    return getDb().prepare("DELETE FROM web_sessions WHERE userID = ? AND tokenHash IS NOT ?").run(Number(userID), exceptHash).changes;
+  },
+  listUser(userID) {
+    return getDb().prepare("SELECT tokenHash, createdAt, lastSeen, expiresAt, ip, ua FROM web_sessions WHERE userID = ? AND expiresAt > ? ORDER BY lastSeen DESC").all(Number(userID), Date.now());
+  },
+  /** Batasi jumlah sesi per user: hapus yang terlama. */
+  trim(userID, keep) {
+    const rows = getDb().prepare("SELECT tokenHash FROM web_sessions WHERE userID = ? ORDER BY lastSeen DESC").all(Number(userID));
+    for (const r of rows.slice(keep)) getDb().prepare("DELETE FROM web_sessions WHERE tokenHash = ?").run(r.tokenHash);
+  },
+  prune() { return getDb().prepare("DELETE FROM web_sessions WHERE expiresAt < ?").run(Date.now()).changes; },
+};
 
 export const personalityData = {
   list() {

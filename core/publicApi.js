@@ -7,6 +7,7 @@ import { config } from "./config.js";
 import { usersData } from "./database.js";
 import { normalizeNumber } from "./number.js";
 import * as ua from "./userAuth.js";
+import { inventoryOf, inventoryFingerprint } from "./inventory.js";
 
 const require = createRequire(import.meta.url);
 const { renderStatusImage } = require("../cmds/lib/user-status.js");
@@ -75,7 +76,7 @@ export function mountPublicApi(app) {
   app.post("/api/user/login", sameSite, limit("ulogin", 15, 10 * 60_000), wrap(async (req, res) => {
     const ref = String(req.body?.ref || "").trim().toLowerCase().replace(/^[#@]/, "");
     if (!ua.allow("login-ref", ref.slice(0, 20), 8, 10 * 60_000)) throw Object.assign(new Error("Terlalu banyak percobaan untuk akun ini. Coba lagi nanti."), { status: 429 });
-    const { token, user } = await ua.login(req.body?.ref, req.body?.password);
+    const { token, user } = await ua.login(req.body?.ref, req.body?.password, { ip: req.ip, ua: req.get("user-agent") });
     setUserCookie(req, res, token, 7 * 24 * 3600);
     res.setHeader("Cache-Control", "no-store");
     res.json({ ok: true, user: ua.liveView(user) });
@@ -86,6 +87,21 @@ export function mountPublicApi(app) {
     setUserCookie(req, res, "", 0);
     res.json({ ok: true });
   });
+  app.get("/api/user/sessions", needUser, (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, sessions: ua.sessionList(req.userSession.userID, req.userSession.token) });
+  });
+  app.post("/api/user/logout-all", sameSite, needUser, (req, res) => {
+    const n = ua.logoutAll(req.userSession.userID);
+    setUserCookie(req, res, "", 0);
+    res.json({ ok: true, revoked: n });
+  });
+  app.get("/api/user/inventory", needUser, wrap(async (req, res) => {
+    const user = await usersData.getByID(String(req.userSession.userID));
+    if (!user) return res.status(401).json({ error: "Akun tidak ditemukan." });
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, ...inventoryOf(user.nomor) });
+  }));
   app.get("/api/user/me", needUser, wrap(async (req, res) => {
     const user = await usersData.getByID(String(req.userSession.userID));
     res.setHeader("Cache-Control", "no-store");
@@ -106,7 +122,7 @@ export function mountPublicApi(app) {
     streams.set(userID, (streams.get(userID) || 0) + 1);
     res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
     res.flushHeaders?.();
-    let last = "", closed = false;
+    let last = "", lastInv = null, closed = false;
     const push = async () => {
       if (closed) return;
       if (!ua.sessionOf(req)) { res.write("event: expired\ndata: {}\n\n"); return end(); }
@@ -115,6 +131,8 @@ export function mountPublicApi(app) {
         if (!user) return end();
         const json = JSON.stringify(ua.liveView(user));
         if (json !== last) { last = json; res.write(`event: user\ndata: ${json}\n\n`); }
+        const fp = inventoryFingerprint(user.nomor);
+        if (fp !== lastInv) { lastInv = fp; res.write(`event: inventory\ndata: ${JSON.stringify(inventoryOf(user.nomor))}\n\n`); }
       } catch { /* coba lagi pada siklus berikut */ }
     };
     const timer = setInterval(push, 2000);

@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { loadAchievements, STAR_STYLES } = require("./lib/achievements");
 
-const ACH_FILE = path.join(__dirname, "..", "achievements.json");
+const achStore = require("./lib/achStore.cjs");
 const MAX_STARS = Math.max(...Object.keys(STAR_STYLES).map(Number));
 
 module.exports = {
@@ -38,12 +38,7 @@ module.exports = {
     const name = a.slice(3).join(" ").replace(/\s+/g, " ").trim().slice(0, 40);
     if (!name) return api.reply("Nama achievement tidak boleh kosong.");
 
-    let raw = {};
-    try { raw = JSON.parse(fs.readFileSync(ACH_FILE, "utf8")); } catch { /* file baru */ }
-    raw[id] = { id, name, desc: "Achievement khusus", stars, onlyUserID: userID, grantUserID: userID };
-    const tmp = `${ACH_FILE}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(raw, null, 2) + "\n");
-    fs.renameSync(tmp, ACH_FILE);
+    achStore.upsert({ id, name, desc: "Achievement khusus", stars, onlyUserID: userID, grantUserID: userID });
 
     return api.reply([
       "*Achievement kustom dibuat*",

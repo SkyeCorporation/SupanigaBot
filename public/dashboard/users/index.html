@@ -37,7 +37,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/dashboard/users/users.css?v=3" />
+    <link rel="stylesheet" href="/dashboard/users/users.css?v=4" />
   </head>
   <body>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -49,6 +49,7 @@
         <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4.5 20c.9-3.6 3.8-5.4 7.5-5.4s6.6 1.8 7.5 5.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
         <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="16.5" cy="16" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
         <symbol id="i-wa" viewBox="0 0 24 24"><path d="M4 20l1.2-4.1A8 8 0 1 1 8.2 18.8z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.2 8.6c.2-.5.5-.5.8-.5s.5 0 .7.5l.6 1.4c.1.3 0 .5-.2.7l-.5.6c.6 1.2 1.6 2.1 2.8 2.7l.6-.7c.2-.2.4-.3.7-.2l1.4.7c.4.2.4.4.3.9-.2.9-1.2 1.5-2.2 1.3-3-.6-5.2-3-5.9-5.2-.2-.7.1-1.5.9-2.2z" fill="currentColor"/></symbol>
+        <symbol id="i-box" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M4 8l8 4 8-4M12 12v8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
         <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
         <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
         <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -100,7 +101,15 @@
           <div><span>Pencapaian</span><b id="lvAch">-</b></div>
         </div>
         <p class="msg err" id="lvBan" hidden></p>
-        <details class="cardbox"><summary>Lihat kartu status</summary><img id="lvCard" alt="Kartu status kamu" /><button class="btn small" id="lvCardBtn" type="button">Muat ulang kartu</button></details>
+        <details class="cardbox" id="sessBox"><summary>Sesi login</summary><ul class="sess" id="sessList"></ul><button class="btn small" id="logoutAllBtn" type="button"><svg class="i"><use href="#i-out"/></svg>Keluar dari semua perangkat</button></details>
+        <details class="cardbox" id="cardBox"><summary>Lihat kartu status</summary><img id="lvCard" alt="Kartu status kamu" /><button class="btn small" id="lvCardBtn" type="button">Muat ulang kartu</button></details>
+      </section>
+
+      <section id="inv" class="card" aria-labelledby="h-inv" hidden>
+        <div class="card-head"><svg class="i"><use href="#i-box"/></svg><div><h2 id="h-inv">Inventory <span class="livepill" id="invPill"><i></i>LIVE</span></h2><p id="invSub">Semua kartu dan saham kamu, diperbarui otomatis.</p></div></div>
+        <div class="invtabs" id="invTabs" role="tablist" aria-label="Pilih inventory"></div>
+        <p class="hint" id="invSummary"></p>
+        <div class="invgrid" id="invGrid"></div>
       </section>
 
       <section id="whois" class="card" aria-labelledby="h-whois">
@@ -185,6 +194,6 @@
       <span>&copy; Skye Corporation. Supaniga MX.</span>
       <span>Musik dari YouTube hanya untuk keperluan pribadi.</span>
     </footer>
-    <script src="/dashboard/users/users.js?v=3"></script>
+    <script src="/dashboard/users/users.js?v=4"></script>
   </body>
 </html>

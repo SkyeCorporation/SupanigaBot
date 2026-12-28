@@ -3,7 +3,7 @@
  * login ID/Vanity + password, sesi cookie, dan status live. Password hanya disimpan sebagai hash scrypt.
  */
 import crypto from "node:crypto";
-import { usersData } from "./database.js";
+import { usersData, webSessionData } from "./database.js";
 import { numberToJid } from "./number.js";
 import { getSocket } from "./bot.js";
 import { state } from "./state.js";
@@ -16,9 +16,11 @@ const LINK_TTL_MS = 5 * 60 * 1000;
 const MAX_CODE_TRIES = 5;
 const MAX_SESSIONS_PER_USER = 5;
 
-const sessions = new Map(); // token -> { userID, exp }
 const links = new Map(); // linkId -> { userID, nomor, codeHash, exp, tries, host }
 const hits = new Map(); // "name|key" -> number[]
+
+const tokenHash = (token) => crypto.createHash("sha256").update(String(token)).digest("hex");
+setInterval(() => { try { webSessionData.prune(); } catch { /* database belum siap */ } }, 3600_000).unref();
 
 export function platformOf(user) { return /^fb\d/i.test(user?.nomor || "") ? "facebook" : "whatsapp"; }
 export function maskNumber(n) { const s = String(n); return s.length <= 6 ? s : `${s.slice(0, 4)}${"x".repeat(s.length - 7)}${s.slice(-3)}`; }
@@ -129,33 +131,39 @@ export async function verifyLink(linkId, codeInput) {
   if (!(await sendViaRandomBot(user.nomor, text))) throw new AuthError("Kode benar, tetapi password gagal dikirim. Coba lagi sebentar.", 503);
   usersData.setWebPass(user.userID, hash(password));
   links.delete(linkId);
-  for (const [t, s] of sessions) if (s.userID === user.userID) sessions.delete(t); // sesi lama dicabut saat password diganti
+  webSessionData.deleteUser(user.userID); // sesi lama dicabut saat password diganti
   log.info(`Dashboard users: akun #${user.userID} ditautkan.`);
   return { id: user.userID, label };
 }
 
-export async function login(ref, password) {
+export async function login(ref, password, meta = {}) {
   const user = await lookup(ref).catch(() => null);
   const stored = user ? usersData.webPassHash(user.userID) : null;
   // Selalu jalankan hash agar waktu respons tidak membocorkan keberadaan akun.
   const ok = verifyHash(String(password || "").trim(), stored || hash("dummy", Buffer.alloc(16)));
   if (!user || !stored || !ok) throw new AuthError("ID/Vanity atau password salah. Belum punya password? Tautkan WhatsApp dulu.", 401);
   const token = crypto.randomBytes(32).toString("hex");
-  const mine = [...sessions].filter(([, s]) => s.userID === user.userID).sort((a, b) => a[1].exp - b[1].exp);
-  while (mine.length >= MAX_SESSIONS_PER_USER) sessions.delete(mine.shift()[0]);
-  sessions.set(token, { userID: user.userID, exp: Date.now() + SESSION_MS });
+  webSessionData.create({ tokenHash: tokenHash(token), userID: user.userID, ttlMs: SESSION_MS, ip: meta.ip, ua: meta.ua });
+  webSessionData.trim(user.userID, MAX_SESSIONS_PER_USER);
   return { token, user };
 }
 
-export function logoutToken(token) { sessions.delete(token); }
+export function logoutToken(token) { webSessionData.delete(tokenHash(token)); }
+/** Keluar dari semua perangkat (opsional: kecuali sesi saat ini). */
+export function logoutAll(userID, exceptToken = null) { return webSessionData.deleteUser(userID, exceptToken ? tokenHash(exceptToken) : null); }
 
 export function sessionOf(req) {
   const m = String(req.headers.cookie || "").match(new RegExp(`(?:^|;\\s*)${USER_COOKIE}=([a-f0-9]{64})`));
   const token = m?.[1];
-  const s = token ? sessions.get(token) : null;
-  if (!s) return null;
-  if (s.exp < Date.now()) { sessions.delete(token); return null; }
-  return { token, userID: s.userID };
+  if (!token) return null;
+  const row = webSessionData.get(tokenHash(token));
+  return row ? { token, userID: row.userID, hash: row.tokenHash } : null;
+}
+
+export function sessionList(userID, currentToken) {
+  const cur = currentToken ? tokenHash(currentToken) : null;
+  const short = (ua) => { const s = String(ua || ""); const b = /(Edg|Chrome|Firefox|Safari)\//.exec(s)?.[1] || "Browser"; const o = /(Windows|Android|iPhone|iPad|Mac OS X|Linux)/.exec(s)?.[1] || ""; return `${b === "Edg" ? "Edge" : b}${o ? ` di ${o === "Mac OS X" ? "macOS" : o}` : ""}`; };
+  return webSessionData.listUser(userID).map((r) => ({ device: short(r.ua), createdAt: r.createdAt, lastSeen: r.lastSeen, current: r.tokenHash === cur }));
 }
 
 /** Data live yang aman dikirim ke pemiliknya (tanpa nomor telepon penuh). */

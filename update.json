@@ -5,6 +5,7 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
+    "Dashboard users: sesi login kini disimpan di SQLite (bertahan setelah restart, ada daftar sesi dan keluar dari semua perangkat); inventory semua game dan saham tampil live di web; achievement dipindah dari JSON ke SQLite (migrasi otomatis)",
     "Dashboard users: login ID/Vanity + password atau Pengunjung; Tautkan WhatsApp (deteksi platform, kode verifikasi dikirim lewat bot WhatsApp acak yang tersambung, password dikirim ke chat); status live (SSE) untuk user yang sudah masuk",
     "Dashboard admin: login WhatsApp kini bisa lewat Pairing Code (input nomor, kode ABCD-EFGH, salin, status real-time) selain QR Code, memakai socket dan session yang sama",
     "Dashboard: halaman awal /dashboard/ kini menawarkan dua pilihan, Masuk sebagai Users atau Masuk sebagai Admin",

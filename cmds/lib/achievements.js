@@ -3,7 +3,7 @@ const path = require("node:path");
 const { svgToPng, esc, fontSafe, FONTS } = require("./render");
 const { svgIcon } = require("./card-icons");
 
-const ACH_FILE = path.join(__dirname, "..", "..", "achievements.json");
+const achStore = require("./achStore.cjs");
 
 /** Warna dan nama rarity berdasarkan jumlah bintang (semakin banyak semakin tinggi). */
 const STAR_STYLES = Object.freeze({
@@ -27,7 +27,7 @@ function withStarStyle(ach) {
 
 function loadAchievements() {
   try {
-    const raw = JSON.parse(fs.readFileSync(ACH_FILE, "utf8"));
+    const raw = achStore.all();
     return Object.fromEntries(Object.entries(raw).map(([id, ach]) => [id, withStarStyle(ach)]));
   } catch {
     return {};

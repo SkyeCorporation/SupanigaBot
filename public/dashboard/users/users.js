@@ -174,24 +174,63 @@
     $("lvBan").hidden = !u.banned; $("lvBan").textContent = u.banned ? `Akun dibanned${u.bannedReason ? `: ${u.bannedReason}` : "."}` : "";
     $("meName").textContent = u.name;
   }
+  /* Inventory live */
+  let inv = null, invTab = "arkn", prevKeys = new Set();
+  const starTxt = (n) => `${"★".repeat(Math.min(5, Math.max(0, n || 0)))}`.replace(/★/g, "*");
+  function renderInv() {
+    if (!inv) return;
+    const tabs = [...inv.games.map((g) => ({ key: g.key, label: g.label, n: g.cards })), { key: "stock", label: "Saham", n: inv.stocks.length }];
+    if (!tabs.some((t) => t.key === invTab)) invTab = tabs[0].key;
+    $("invTabs").innerHTML = tabs.map((t) => `<button type="button" role="tab" data-k="${t.key}" aria-selected="${t.key === invTab}" class="${t.key === invTab ? "on" : ""}">${esc(t.label)} <b>${fmt(t.n)}</b></button>`).join("");
+    const grid = $("invGrid"), sum = $("invSummary");
+    if (invTab === "stock") {
+      sum.textContent = inv.stocks.length ? `${inv.stocks.length} saham dimiliki.` : "";
+      grid.style.display = "block";
+      grid.innerHTML = inv.stocks.length ? `<table class="stocks"><thead><tr><th>Kode</th><th>Nama</th><th>Jumlah</th><th>Modal</th></tr></thead><tbody>${inv.stocks.map((x) => `<tr><td>${esc(x.symbol)}</td><td>${esc(x.name)}</td><td>${fmt(x.qty)}</td><td>$${fmt(x.cost)}</td></tr>`).join("")}</tbody></table>` : `<p class="hint">Belum punya saham.</p>`;
+      return;
+    }
+    const g = inv.games.find((x) => x.key === invTab);
+    grid.style.display = "";
+    sum.textContent = g.cards ? `${fmt(g.kinds)} jenis, ${fmt(g.cards)} kartu, nilai jual $${fmt(g.value)}.${g.truncated ? " Menampilkan 400 teratas." : ""}` : "";
+    const keys = new Set();
+    grid.innerHTML = g.items.length ? g.items.map((it) => {
+      const k = `${g.key}:${it.id}:${it.qty}`; keys.add(k);
+      const fresh = prevKeys.size && !prevKeys.has(k) ? " flash" : "";
+      const pic = it.image ? `<div class="pic" style="background-image:url('${esc(it.image)}')" role="img" aria-label="${esc(it.name)}"></div>` : `<div class="pic">${esc((it.name || "?").slice(0, 1).toUpperCase())}</div>`;
+      return `<div class="it s${it.star}${fresh}">${pic}${it.qty > 1 ? `<span class="qty">x${it.qty}</span>` : ""}${it.locked ? `<span class="lk">LOCK</span>` : ""}<div class="nm">${esc(it.name)}</div><div class="mt">${esc(it.id)} · ${starTxt(it.star)} · $${fmt(it.price)}</div></div>`;
+    }).join("") : `<p class="hint">Belum ada kartu ${esc(g.label)}.</p>`;
+    prevKeys = keys;
+  }
+  $("invTabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-k]"); if (!b) return; invTab = b.dataset.k; prevKeys = new Set(); renderInv(); });
+  async function loadSessions() {
+    try {
+      const r = await fetch("/api/user/sessions", { credentials: "same-origin" }); if (!r.ok) return;
+      const list = (await r.json()).sessions || [];
+      const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "baru saja" : m < 60 ? `${m} menit lalu` : m < 1440 ? `${Math.round(m / 60)} jam lalu` : `${Math.round(m / 1440)} hari lalu`; };
+      $("sessList").innerHTML = list.map((x) => `<li><span>${esc(x.device)}${x.current ? ` <span class="cur">(perangkat ini)</span>` : ""}</span><small>aktif ${ago(x.lastSeen)}</small></li>`).join("");
+    } catch { /* abaikan */ }
+  }
+  $("sessBox").addEventListener("toggle", (e) => { if (e.target.open) loadSessions(); });
+  $("logoutAllBtn").addEventListener("click", async () => { if (!confirm("Keluar dari semua perangkat, termasuk perangkat ini?")) return; try { await post("/api/user/logout-all"); } catch { /* abaikan */ } setMe(null); });
   function loadCard() { $("lvCard").src = `/api/user/card?t=${Date.now()}`; }
   function startStream() {
     stopStream();
     es = new EventSource("/api/user/stream");
     es.addEventListener("user", (ev) => { $("livePill").classList.remove("off"); try { renderLive(JSON.parse(ev.data)); } catch { /* abaikan */ } });
+    es.addEventListener("inventory", (ev) => { $("invPill").classList.remove("off"); try { inv = JSON.parse(ev.data); renderInv(); } catch { /* abaikan */ } });
     es.addEventListener("expired", () => { setMe(null); openGate(); say($("lgMsg"), "Sesi berakhir. Masuk lagi.", true); });
-    es.onerror = () => { $("livePill").classList.add("off"); };
+    es.onerror = () => { $("livePill").classList.add("off"); $("invPill").classList.add("off"); };
   }
   function stopStream() { if (es) { es.close(); es = null; } }
   function setMe(u) {
     me = u; const on = !!u;
-    $("live").hidden = !on; $("meChip").hidden = !on; $("openAuth").hidden = on;
+    $("live").hidden = !on; $("inv").hidden = !on; if (!on) { inv = null; prevKeys = new Set(); } $("meChip").hidden = !on; $("openAuth").hidden = on;
     if (on) { renderLive(u); startStream(); }
     else stopStream();
   }
   $("logoutBtn").addEventListener("click", async () => { try { await post("/api/user/logout"); } catch { /* abaikan */ } setMe(null); });
   $("lvCardBtn").addEventListener("click", loadCard);
-  document.querySelector(".cardbox").addEventListener("toggle", (e) => { if (e.target.open) loadCard(); });
+  $("cardBox").addEventListener("toggle", (e) => { if (e.target.open) loadCard(); });
 
   (async () => {
     try { const r = await fetch("/api/user/me", { credentials: "same-origin" }); if (r.ok) { setMe((await r.json()).user); return; } } catch { /* tamu */ }

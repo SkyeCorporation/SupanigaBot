@@ -44,3 +44,23 @@ test("kode salah berulang membatalkan tautan", async () => {
   await assert.rejects(() => ua.verifyLink(linkId, "000001"), /Terlalu banyak/);
   await assert.rejects(() => ua.verifyLink(linkId, "000001"), /kedaluwarsa/);
 });
+
+test("sesi tersimpan di SQLite, bertahan setelah database dibuka ulang, dan bisa dicabut", async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
+  const { initDatabase: init, usersData: users, webSessionData } = await import("../core/database.js");
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "sess-")), "s.db");
+  init(file);
+  const u = await users.getOrCreate("6285555555555", "Sesi");
+  users.setWebPass(u.userID, "scrypt$00$00");
+  const mod = await import("../core/userAuth.js");
+  // buat sesi langsung lewat lapisan data (login lengkap sudah diuji di atas)
+  webSessionData.create({ tokenHash: "h1", userID: u.userID, ttlMs: 60_000, ip: "1.2.3.4", ua: "Mozilla/5.0 (Windows NT 10.0) Chrome/120.0 Safari/537.36" });
+  webSessionData.create({ tokenHash: "h2", userID: u.userID, ttlMs: 60_000 });
+  webSessionData.create({ tokenHash: "old", userID: u.userID, ttlMs: -1000 });
+  init(file); // "restart"
+  assert.ok(webSessionData.get("h1")); assert.equal(webSessionData.get("old"), null);
+  assert.equal(webSessionData.listUser(u.userID).length, 2);
+  assert.equal(webSessionData.deleteUser(u.userID, "h1"), 1);
+  assert.ok(webSessionData.get("h1")); assert.equal(webSessionData.get("h2"), null);
+  assert.equal(typeof mod.logoutAll, "function");
+});
