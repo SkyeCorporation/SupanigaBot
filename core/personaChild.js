@@ -24,6 +24,16 @@ export function runPersonaChild({ startBot, startFacebook }) {
 
   process.on("disconnect", () => process.exit(0)); // induk mati: ikut berhenti
   process.on("message", async (msg) => {
+    if (msg?.type === "wa-send") {
+      // Kirim satu pesan teks lewat socket WhatsApp persona ini (dipakai verifikasi dashboard users).
+      let ok = false;
+      try {
+        const sock = (await import("./bot.js")).getSocket();
+        if (sock && state.status === "connected") { await sock.sendMessage(String(msg.jid), { text: String(msg.text) }); ok = true; }
+      } catch { /* dilaporkan sebagai gagal */ }
+      send({ type: "wa-send-result", id: msg.id, ok });
+      return;
+    }
     if (msg?.type === "wa-logout") {
       try { (await import("./bot.js")).logoutBot?.(); } catch (e) { log.error(`[persona] logout: ${e?.message || e}`); }
     }

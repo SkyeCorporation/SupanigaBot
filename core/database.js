@@ -52,6 +52,8 @@ export function initDatabase(file = process.env.DATABASE_FILE || path.join(DATAB
   if (!columns.has("achievements")) db.exec("ALTER TABLE users ADD COLUMN achievements TEXT NOT NULL DEFAULT '[]'");
   if (!columns.has("cover")) db.exec("ALTER TABLE users ADD COLUMN cover TEXT");
   if (!columns.has("vanity")) db.exec("ALTER TABLE users ADD COLUMN vanity TEXT");
+  if (!columns.has("webPass")) db.exec("ALTER TABLE users ADD COLUMN webPass TEXT");
+  if (!columns.has("webLinkedAt")) db.exec("ALTER TABLE users ADD COLUMN webLinkedAt TEXT");
   db.exec("DROP INDEX IF EXISTS idx_users_vanity");
   db.exec("UPDATE users SET vanity = NULL WHERE vanity IS NOT NULL AND rowid NOT IN (SELECT MIN(rowid) FROM users WHERE vanity IS NOT NULL GROUP BY lower(vanity))");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_vanity_ci ON users(lower(vanity)) WHERE vanity IS NOT NULL");
@@ -265,6 +267,7 @@ function toUser(row) {
     cardBorder: row.cardBorder || null,
     boost: row.boost === 1,
     avatar: row.avatar || null,
+    vanity: row.vanity || null,
     createdAt: row.createdAt,
   };
 }
@@ -321,6 +324,13 @@ export const usersData = {
     if (/^\d+$/.test(text)) return toUser(getDb().prepare("SELECT * FROM users WHERE userID = ?").get(Number(text)));
     if (/^[A-Za-z0-9]{2,16}$/.test(text)) return toUser(getDb().prepare("SELECT * FROM users WHERE lower(vanity) = lower(?)").get(text));
     return null;
+  },
+  /** Hash password login dashboard (scrypt) atau null bila belum ditautkan. Tidak pernah dikirim ke klien. */
+  webPassHash(userID) {
+    return getDb().prepare("SELECT webPass FROM users WHERE userID = ?").get(Number(userID))?.webPass || null;
+  },
+  setWebPass(userID, hash) {
+    getDb().prepare("UPDATE users SET webPass = ?, webLinkedAt = CURRENT_TIMESTAMP WHERE userID = ?").run(hash, Number(userID));
   },
   async create(nomor, nama = "Unknown") {
     const n = normalizeNumber(nomor);

@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { config } from "./config.js";
 import { usersData } from "./database.js";
 import { normalizeNumber } from "./number.js";
+import * as ua from "./userAuth.js";
 
 const require = createRequire(import.meta.url);
 const { renderStatusImage } = require("../cmds/lib/user-status.js");
@@ -39,7 +40,95 @@ const wrap = (fn) => async (req, res) => {
   }
 };
 
+const isHttps = (req) => req.secure || String(req.get("x-forwarded-proto") || "").split(",")[0].trim().toLowerCase() === "https";
+const setUserCookie = (req, res, token, maxAgeSec) => {
+  const flags = [`${ua.USER_COOKIE}=${token}`, "HttpOnly", "Path=/", "SameSite=Lax", `Max-Age=${maxAgeSec}`];
+  if (isHttps(req)) flags.push("Secure");
+  res.setHeader("Set-Cookie", flags.join("; "));
+};
+const needUser = (req, res, next) => {
+  const sess = ua.sessionOf(req);
+  if (!sess) return res.status(401).json({ error: "Belum masuk." });
+  req.userSession = sess;
+  next();
+};
+const sameSite = (req, res, next) => {
+  const origin = req.get("origin");
+  if (origin) { try { if (new URL(origin).host.toLowerCase() !== String(req.get("host") || "").toLowerCase()) return res.status(403).json({ error: "Origin tidak diizinkan." }); } catch { return res.status(403).json({ error: "Origin tidak valid." }); } }
+  next();
+};
+
 export function mountPublicApi(app) {
+  // ---- Akun users: tautkan WhatsApp, login, status live ----
+  app.post("/api/user/detect", sameSite, limit("udetect", 20, 60_000), wrap(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, ...(await ua.detect(req.body?.ref)) });
+  }));
+  app.post("/api/user/link/start", sameSite, limit("ulink", 6, 10 * 60_000), wrap(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, ...(await ua.startLink(req.body?.ref, req.get("host"))) });
+  }));
+  app.post("/api/user/link/verify", sameSite, limit("uverify", 20, 10 * 60_000), wrap(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, ...(await ua.verifyLink(req.body?.linkId, req.body?.code)) });
+  }));
+  app.post("/api/user/login", sameSite, limit("ulogin", 15, 10 * 60_000), wrap(async (req, res) => {
+    const ref = String(req.body?.ref || "").trim().toLowerCase().replace(/^[#@]/, "");
+    if (!ua.allow("login-ref", ref.slice(0, 20), 8, 10 * 60_000)) throw Object.assign(new Error("Terlalu banyak percobaan untuk akun ini. Coba lagi nanti."), { status: 429 });
+    const { token, user } = await ua.login(req.body?.ref, req.body?.password);
+    setUserCookie(req, res, token, 7 * 24 * 3600);
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, user: ua.liveView(user) });
+  }));
+  app.post("/api/user/logout", sameSite, (req, res) => {
+    const sess = ua.sessionOf(req);
+    if (sess) ua.logoutToken(sess.token);
+    setUserCookie(req, res, "", 0);
+    res.json({ ok: true });
+  });
+  app.get("/api/user/me", needUser, wrap(async (req, res) => {
+    const user = await usersData.getByID(String(req.userSession.userID));
+    res.setHeader("Cache-Control", "no-store");
+    if (!user) return res.status(401).json({ error: "Akun tidak ditemukan." });
+    res.json({ ok: true, user: ua.liveView(user) });
+  }));
+  app.get("/api/user/card", needUser, limit("ucard", 30, 60_000), wrap(async (req, res) => {
+    const user = await usersData.getByID(String(req.userSession.userID));
+    if (!user) return res.status(401).json({ error: "Akun tidak ditemukan." });
+    const image = await renderStatusImage({ api: null, user, title: "STATUS", config, utils: { normalizeNumber }, platform: "web" });
+    res.setHeader("Cache-Control", "no-store");
+    res.type("png").send(image);
+  }));
+  const streams = new Map(); // userID -> jumlah koneksi
+  app.get("/api/user/stream", needUser, (req, res) => {
+    const { userID } = req.userSession;
+    if ((streams.get(userID) || 0) >= 3) return res.status(429).json({ error: "Terlalu banyak tab terbuka." });
+    streams.set(userID, (streams.get(userID) || 0) + 1);
+    res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+    res.flushHeaders?.();
+    let last = "", closed = false;
+    const push = async () => {
+      if (closed) return;
+      if (!ua.sessionOf(req)) { res.write("event: expired\ndata: {}\n\n"); return end(); }
+      try {
+        const user = await usersData.getByID(String(userID));
+        if (!user) return end();
+        const json = JSON.stringify(ua.liveView(user));
+        if (json !== last) { last = json; res.write(`event: user\ndata: ${json}\n\n`); }
+      } catch { /* coba lagi pada siklus berikut */ }
+    };
+    const timer = setInterval(push, 2000);
+    const ping = setInterval(() => !closed && res.write(": ping\n\n"), 15000);
+    function end() {
+      if (closed) return;
+      closed = true; clearInterval(timer); clearInterval(ping);
+      streams.set(userID, Math.max(0, (streams.get(userID) || 1) - 1));
+      res.end();
+    }
+    req.on("close", end);
+    push();
+  });
+
   app.get("/api/public/info", (_req, res) => res.json({ ok: true, whatsappGroup: WA_GROUP_URL }));
 
   app.get("/api/public/whois", limit("whois", 20, 60_000), wrap(async (req, res) => {

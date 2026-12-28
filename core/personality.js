@@ -96,6 +96,7 @@ export function startPersonality(row) {
   child.stderr.on("data", (d) => pushLog(rt, d, prefix));
   child.on("message", (msg) => {
     if (msg?.type === "status" && msg.status) rt.status = { ...rt.status, ...msg.status };
+    if (msg?.type === "wa-send-result") { const done = waPending.get(msg.id); if (done) { waPending.delete(msg.id); done(!!msg.ok); } }
   });
   child.on("exit", (code, signal) => {
     rt.child = null;
@@ -208,4 +209,26 @@ export function relinkPersonalityWa(id) {
   if (!rt?.child) return { ok: false, error: "Bot sedang tidak berjalan." };
   rt.child.send({ type: "wa-logout" });
   return { ok: true };
+}
+
+// ---- Kirim WhatsApp lewat persona (untuk verifikasi dashboard users) ----
+const waPending = new Map();
+let waSendSeq = 0;
+
+/** ID persona (non-builtin) yang WhatsApp-nya sedang tersambung. */
+export function connectedWaPersonas() {
+  const out = [];
+  for (const [id, rt] of runtimes) if (rt.child && rt.status?.status === "connected" && personalityData.get(id)?.wa) out.push(id);
+  return out;
+}
+
+export function sendWaViaPersona(id, jid, text, timeoutMs = 15000) {
+  const rt = runtimes.get(id);
+  if (!rt?.child) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const reqId = `${Date.now()}-${++waSendSeq}`;
+    const timer = setTimeout(() => { waPending.delete(reqId); resolve(false); }, timeoutMs);
+    waPending.set(reqId, (ok) => { clearTimeout(timer); resolve(ok); });
+    try { rt.child.send({ type: "wa-send", id: reqId, jid, text }); } catch { clearTimeout(timer); waPending.delete(reqId); resolve(false); }
+  });
 }

@@ -37,7 +37,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/dashboard/users/users.css?v=1" />
+    <link rel="stylesheet" href="/dashboard/users/users.css?v=3" />
   </head>
   <body>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -49,6 +49,10 @@
         <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4.5 20c.9-3.6 3.8-5.4 7.5-5.4s6.6 1.8 7.5 5.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
         <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="16.5" cy="16" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
         <symbol id="i-wa" viewBox="0 0 24 24"><path d="M4 20l1.2-4.1A8 8 0 1 1 8.2 18.8z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.2 8.6c.2-.5.5-.5.8-.5s.5 0 .7.5l.6 1.4c.1.3 0 .5-.2.7l-.5.6c.6 1.2 1.6 2.1 2.8 2.7l.6-.7c.2-.2.4-.3.7-.2l1.4.7c.4.2.4.4.3.9-.2.9-1.2 1.5-2.2 1.3-3-.6-5.2-3-5.9-5.2-.2-.7.1-1.5.9-2.2z" fill="currentColor"/></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+        <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
         <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       </defs>
     </svg>
@@ -65,17 +69,38 @@
         <a href="#musik">Musik</a>
         <a href="#komunitas">Komunitas</a>
       </nav>
+      <div class="acct" id="acct">
+        <button class="btn small" id="openAuth" type="button"><svg class="i"><use href="#i-lock"/></svg>Masuk</button>
+        <div class="me" id="meChip" hidden><span class="who" id="meName"></span><button class="ib sm" id="logoutBtn" type="button" aria-label="Keluar" title="Keluar"><svg class="i"><use href="#i-out"/></svg></button></div>
+      </div>
     </header>
 
     <main>
       <section class="hero">
         <p class="kicker">SKYE CORPORATION</p>
         <h1>Supaniga <span class="grad">MX</span></h1>
-        <p class="lead">Cek status pemain, dengarkan atau unduh musik dari YouTube, dan bergabung dengan komunitas kami di WhatsApp. Tanpa login.</p>
+        <p class="lead">Cek status pemain, dengarkan atau unduh musik dari YouTube, dan bergabung dengan komunitas kami di WhatsApp. Masuk untuk melihat status live kamu, atau lanjut sebagai pengunjung.</p>
         <div class="cta">
           <a class="btn primary wa" href="https://chat.whatsapp.com/L70PXRjjv7rJOhUWlkqo8O" target="_blank" rel="noopener noreferrer"><svg class="i"><use href="#i-wa"/></svg>Gabung grup WhatsApp</a>
           <a class="btn" href="#musik"><svg class="i"><use href="#i-music"/></svg>Putar musik</a>
         </div>
+      </section>
+
+      <section id="live" class="card live" aria-labelledby="h-live" hidden>
+        <div class="card-head"><svg class="i"><use href="#i-pulse"/></svg><div><h2 id="h-live">Status kamu <span class="livepill" id="livePill"><i></i>LIVE</span></h2><p id="liveSub">Diperbarui otomatis saat kamu memakai bot.</p></div></div>
+        <div class="who-row"><b id="lvName">-</b><span class="mono" id="lvId">-</span><span class="plat" id="lvPlat">-</span></div>
+        <div class="expbar" aria-label="Progres EXP"><div id="lvBar"></div></div>
+        <p class="mono expnote" id="lvExp">-</p>
+        <div class="tiles">
+          <div><span>Level</span><b id="lvLevel">-</b></div>
+          <div><span>Uang</span><b id="lvMoney">-</b></div>
+          <div><span>Total chat</span><b id="lvChat">-</b></div>
+          <div><span>Total command</span><b id="lvCmd">-</b></div>
+          <div><span>Race</span><b id="lvRace">-</b></div>
+          <div><span>Pencapaian</span><b id="lvAch">-</b></div>
+        </div>
+        <p class="msg err" id="lvBan" hidden></p>
+        <details class="cardbox"><summary>Lihat kartu status</summary><img id="lvCard" alt="Kartu status kamu" /><button class="btn small" id="lvCardBtn" type="button">Muat ulang kartu</button></details>
       </section>
 
       <section id="whois" class="card" aria-labelledby="h-whois">
@@ -112,10 +137,54 @@
       </section>
     </main>
 
+    <div class="gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gateTitle" hidden>
+      <div class="gate-card">
+        <button class="ib sm gate-x" id="gateClose" type="button" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button>
+        <div class="gate-brand"><img src="/dashboard/icon-192.png" alt="" width="44" height="44" /><div><b id="gateTitle">Masuk ke Supaniga MX</b><small>Masuk untuk melihat status live kamu</small></div></div>
+        <div class="tabs" role="tablist"><button type="button" role="tab" data-tab="login" class="on" aria-selected="true">Masuk</button><button type="button" role="tab" data-tab="link" aria-selected="false">Tautkan WhatsApp</button></div>
+
+        <form class="pane" id="paneLogin" autocomplete="on">
+          <label for="lgRef">ID atau Vanity</label>
+          <input id="lgRef" name="username" type="text" maxlength="17" autocomplete="username" placeholder="contoh 12 atau luxion" required />
+          <label for="lgPass">Password</label>
+          <input id="lgPass" name="password" type="password" maxlength="40" autocomplete="current-password" placeholder="password dari chat WhatsApp" required />
+          <p class="msg" id="lgMsg" role="status" hidden></p>
+          <button class="btn primary" type="submit" id="lgBtn"><svg class="i"><use href="#i-lock"/></svg>Masuk</button>
+          <p class="hint">Belum punya password? Buka tab <b>Tautkan WhatsApp</b>.</p>
+        </form>
+
+        <div class="pane" id="paneLink" hidden>
+          <form id="lkForm" autocomplete="off">
+            <label for="lkRef">ID atau Vanity</label>
+            <div class="row"><input id="lkRef" type="text" maxlength="17" placeholder="contoh 12 atau luxion" required /><button class="btn" type="submit" id="lkCheck">Cek akun</button></div>
+          </form>
+          <div class="detect" id="lkDetect" hidden>
+            <div><b id="dtName">-</b><span class="mono" id="dtId"></span></div>
+            <p id="dtInfo"></p>
+            <button class="btn primary wa" type="button" id="lkSend"><svg class="i"><use href="#i-wa"/></svg>Kirim kode ke WhatsApp</button>
+          </div>
+          <form id="lkVerify" autocomplete="off" hidden>
+            <label for="lkCode">Kode 6 digit dari chat WhatsApp</label>
+            <div class="row"><input id="lkCode" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="123456" required /><button class="btn primary" type="submit" id="lkVerBtn">Verifikasi</button></div>
+            <p class="hint" id="lkTimer"></p>
+          </form>
+          <div class="done" id="lkDone" hidden>
+            <p><b>Berhasil.</b> Password sudah dikirim ke chat WhatsApp kamu. Salin password itu lalu masuk.</p>
+            <button class="btn primary" type="button" id="lkGo">Lanjut masuk</button>
+          </div>
+          <p class="msg" id="lkMsg" role="status" hidden></p>
+        </div>
+
+        <div class="or"><span>atau</span></div>
+        <button class="btn guest" type="button" id="guestBtn">Masuk sebagai Pengunjung</button>
+        <p class="hint">Pengunjung tetap dapat memakai Whois dan musik, tanpa status live.</p>
+      </div>
+    </div>
+
     <footer class="foot">
       <span>&copy; Skye Corporation. Supaniga MX.</span>
       <span>Musik dari YouTube hanya untuk keperluan pribadi.</span>
     </footer>
-    <script src="/dashboard/users/users.js?v=1"></script>
+    <script src="/dashboard/users/users.js?v=3"></script>
   </body>
 </html>
