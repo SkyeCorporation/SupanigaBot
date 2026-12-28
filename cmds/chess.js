@@ -61,9 +61,10 @@ async function ensureHook() {
 
 async function sendLink(api, s, dmJid, viaDm, prefix) {
   const { gameLink } = await import("../core/chess/notify.js");
+  const { ensureLinkKey } = await import("../core/chess/game.js");
   const text = [
     "*Catur web*",
-    `Buka link ini lalu masuk dengan ID/Vanity dan password akunmu:\n${gameLink(s.room)}`,
+    `Buka link ini untuk bermain, tanpa perlu login (jangan dibagikan ke orang lain, siapa pun yang punya link bisa menjalankan game ini):\n${gameLink(s.room, await ensureLinkKey(s.room))}`,
     `Hasil akhir dan hadiah dikirim ke grup tempat kamu terakhir memakai perintah chess. Menyerah: ${prefix}chess resign`,
   ].join("\n");
   if (viaDm) { await api.sendMessage(text, dmJid); return api.reply("Link catur sudah dikirim ke DM bot anda."); }
@@ -101,7 +102,8 @@ module.exports = {
     if (LINK_RE.test(String(text).trim())) {
       s.at = Date.now();
       const { gameLink } = await import("../core/chess/notify.js");
-      await api.reply(`*Catur web*\nLanjutkan permainan ini di web (login dulu):\n${gameLink(s.room)}`);
+      const { ensureLinkKey } = await import("../core/chess/game.js");
+      await api.reply(`*Catur web*\nLanjutkan permainan ini di web tanpa login (jangan dibagikan):\n${gameLink(s.room, await ensureLinkKey(s.room))}`);
       return true;
     }
     const m = String(text).trim().match(MOVE_RE);

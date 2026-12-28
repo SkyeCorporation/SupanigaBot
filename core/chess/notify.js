@@ -7,4 +7,4 @@ export function emitFinish(game) {
 export function siteUrl() {
   return String(process.env.PUBLIC_URL || "https://penguinproject.skyecorporation.my.id").replace(/\/+$/, "");
 }
-export const gameLink = (room) => `${siteUrl()}/dashboard/users/chess/?room=${encodeURIComponent(room)}`;
+export const gameLink = (room, key = "") => `${siteUrl()}/dashboard/users/chess/?room=${encodeURIComponent(room)}${key ? `&k=${encodeURIComponent(key)}` : ""}`;

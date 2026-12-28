@@ -5,6 +5,7 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
+    "Catur: link dari bot kini berisi kunci rahasia sehingga game melawan bot bisa dilanjutkan di web tanpa login (hadiah tetap masuk ke pemilik game); perbaikan pemeriksaan asal permintaan di belakang proxy/domain sendiri (login dan tautkan WhatsApp)",
     "Catur mandiri: mesin aturan sendiri (diuji perft), game disimpan di SQLite, tidak lagi memakai API eksternal. Bisa dimainkan di web (/dashboard/users/chess/, khusus akun yang sudah login) dan lewat bot .chess. Hadiah dollar otomatis dari keduanya: lawan AI easy 3 / normal 6 / hard 10 / champion 14 (seri 25%), PvP menang 10 / seri 5 / kalah 2,5, batas harian 150. Di bot: "chess <level> link" mengirim link main di web ke DM, dan "chess link" saat bermain mengirim link game yang sedang berjalan",
     "Dashboard users: sesi login kini disimpan di SQLite (bertahan setelah restart, ada daftar sesi dan keluar dari semua perangkat); inventory semua game dan saham tampil live di web; achievement dipindah dari JSON ke SQLite (migrasi otomatis)",
     "Dashboard users: login ID/Vanity + password atau Pengunjung; Tautkan WhatsApp (deteksi platform, kode verifikasi dikirim lewat bot WhatsApp acak yang tersambung, password dikirim ke chat); status live (SSE) untuk user yang sudah masuk",

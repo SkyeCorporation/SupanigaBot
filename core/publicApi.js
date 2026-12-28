@@ -9,6 +9,7 @@ import { normalizeNumber } from "./number.js";
 import * as ua from "./userAuth.js";
 import { inventoryOf, inventoryFingerprint } from "./inventory.js";
 import * as chess from "./chess/game.js";
+import { timingSafeEqual } from "node:crypto";
 import { gameView, moveView } from "./chess/view.js";
 import { botColor, isDifficulty, DIFFICULTIES, BOT_NAME } from "./chess/types.js";
 import { parseTimes, timeLabel } from "./chess/clock.js";
@@ -59,9 +60,14 @@ const needUser = (req, res, next) => {
   req.userSession = sess;
   next();
 };
+const ownHosts = (req) => {
+  const list = [req.get("host"), ...String(req.get("x-forwarded-host") || "").split(",")].map((h) => String(h || "").trim().toLowerCase()).filter(Boolean);
+  try { list.push(new URL(process.env.PUBLIC_URL || "https://penguinproject.skyecorporation.my.id").host.toLowerCase()); } catch {}
+  return list;
+};
 const sameSite = (req, res, next) => {
   const origin = req.get("origin");
-  if (origin) { try { if (new URL(origin).host.toLowerCase() !== String(req.get("host") || "").toLowerCase()) return res.status(403).json({ error: "Origin tidak diizinkan." }); } catch { return res.status(403).json({ error: "Origin tidak valid." }); } }
+  if (origin) { try { if (!ownHosts(req).includes(new URL(origin).host.toLowerCase())) return res.status(403).json({ error: "Origin tidak diizinkan." }); } catch { return res.status(403).json({ error: "Origin tidak valid." }); } }
   next();
 };
 
@@ -123,6 +129,18 @@ export function mountPublicApi(app) {
   const mustPlay = (game, userID) => {
     if (game.white.userID !== userID && game.black?.userID !== userID) throw new chess.GameError("Kamu bukan pemain di room ini.", 403);
   };
+  // Pemain: sesi login, atau kunci link (k) dari DM bot untuk game melawan bot; hadiah tetap masuk ke pemilik game.
+  const chessActor = async (req, code) => {
+    const k = String(req.query?.k || req.body?.k || "");
+    if (k) {
+      const game = await chess.getGame(code);
+      const a = Buffer.from(k), b = Buffer.from(String(game.linkKey || ""));
+      if (game.linkKey && a.length === b.length && timingSafeEqual(a, b)) return { id: chess.aiOwner(game), key: true };
+    }
+    const sess = ua.sessionOf(req);
+    if (sess) return { id: sess.userID, key: false };
+    throw new chess.GameError(k ? "Link tidak valid." : "Belum masuk.", k ? 403 : 401);
+  };
   app.get("/api/chess/info", needUser, (_req, res) => res.json({
     ok: true, bot: BOT_NAME, levels: Object.entries(DIFFICULTIES).map(([key, v]) => ({ key, label: v.label, elo: v.elo, blurb: v.blurb, reward: AI_REWARD[key] })),
     pvp: { win: PVP_WIN, draw: PVP_DRAW, lose: PVP_LOSE }, dailyCap: DAILY_CAP,
@@ -163,21 +181,21 @@ export function mountPublicApi(app) {
     res.setHeader("Cache-Control", "no-store");
     res.json(chessState(game, id, `Masuk room ${game.code}.`));
   }));
-  app.get("/api/chess/game/:code", needUser, limit("cget", 240, 60_000), chessWrap(async (req, res) => {
-    const id = req.userSession.userID;
+  app.get("/api/chess/game/:code", limit("cget", 240, 60_000), chessWrap(async (req, res) => {
+    const { id } = await chessActor(req, req.params.code);
     const game = await chess.getGame(req.params.code);
     mustPlay(game, id);
     res.setHeader("Cache-Control", "no-store");
     res.json(chessState(game, id, game.result?.message ?? ""));
   }));
-  app.post("/api/chess/move", sameSite, needUser, limit("cmove", 120, 60_000), chessWrap(async (req, res) => {
-    const id = req.userSession.userID;
+  app.post("/api/chess/move", sameSite, limit("cmove", 120, 60_000), chessWrap(async (req, res) => {
+    const { id } = await chessActor(req, String(req.body?.code || ""));
     const out = await chess.playMove({ code: String(req.body?.code || ""), userID: id, from: String(req.body?.from || ""), to: String(req.body?.to || ""), promotion: req.body?.promotion || null, autoBot: true });
     res.setHeader("Cache-Control", "no-store");
     res.json(chessState(out.game, id, out.game.result?.message ?? "", { langkahKamu: moveView(out.move), langkahBot: moveView(out.botMove) }));
   }));
-  app.post("/api/chess/resign", sameSite, needUser, chessWrap(async (req, res) => {
-    const id = req.userSession.userID;
+  app.post("/api/chess/resign", sameSite, limit("cresign", 30, 60_000), chessWrap(async (req, res) => {
+    const { id } = await chessActor(req, String(req.body?.code || ""));
     const game = await chess.resignGame(String(req.body?.code || ""), null, id);
     res.setHeader("Cache-Control", "no-store");
     res.json(chessState(game, id, game.result?.message ?? ""));

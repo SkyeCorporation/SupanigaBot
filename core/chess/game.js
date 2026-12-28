@@ -16,6 +16,7 @@ import { analyze } from "./analyze.js";
 import { insertGame, loadGame, saveGame } from "./store.js";
 import { settleGame } from "./rewards.js";
 import { emitFinish } from "./notify.js";
+import { randomBytes } from "node:crypto";
 
 export class GameError extends Error {
   status ;
@@ -225,6 +226,20 @@ async function loadSettled(code ) {
     if (err instanceof GameError && err.status === 409) return load(code);
     throw err;
   }
+}
+
+/** Kunci rahasia link (hanya dikirim ke DM pemilik) agar game bot bisa dilanjutkan di web tanpa login. */
+export async function ensureLinkKey(code) {
+  const { game, version } = await load(code);
+  if (game.mode !== "ai") throw new GameError("Link tamu hanya untuk game melawan bot.");
+  if (!game.linkKey) { game.linkKey = randomBytes(12).toString("hex"); await save(game, version); }
+  return game.linkKey;
+}
+
+/** userID pemain manusia di game melawan bot. */
+export function aiOwner(game) {
+  const human = game.white?.bot ? game.black : game.white;
+  return human?.userID ?? null;
 }
 
 export async function getGame(code ) {
