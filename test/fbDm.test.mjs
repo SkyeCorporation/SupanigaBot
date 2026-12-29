@@ -39,3 +39,14 @@ test("DM: bila kirim biasa gagal, dicoba sebagai chat satu orang (isSingleUser)"
   assert.equal(r.messageID, "ok");
   assert.ok(calls.at(-1)[3] === true);
 });
+
+test("indikator mengetik dinyalakan lalu dimatikan di sekitar pengiriman, kegagalannya tidak menggagalkan kirim", async () => {
+  const typing = [];
+  const api = {
+    sendMessage: () => Promise.resolve({ messageID: "ok" }),
+    sendTypingIndicator: (on, t) => { typing.push([on, t]); return Promise.reject(new Error("mqtt belum tersambung")); },
+  };
+  const r = await __sendFbPayload(api, "halo", "T7", undefined, false, false);
+  assert.equal(r.messageID, "ok");
+  assert.deepEqual(typing, [[true, "T7"], [false, "T7"]]);
+});

@@ -23,6 +23,7 @@ export function runPersonaChild({ startBot, startFacebook }) {
   setInterval(push, 20_000).unref?.();
 
   process.on("disconnect", () => process.exit(0)); // induk mati: ikut berhenti
+  for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => process.exit(0)); // henti rapi (cookie FB tersimpan lewat event exit)
   process.on("message", async (msg) => {
     if (msg?.type === "wa-send") {
       // Kirim satu pesan teks lewat socket WhatsApp persona ini (dipakai verifikasi dashboard users).

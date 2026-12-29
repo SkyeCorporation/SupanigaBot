@@ -5,6 +5,7 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
+    "Facebook lebih stabil: listener MQTT kini pulih sendiri dengan jeda bertahap (sebelumnya tidak mencoba lagi sehingga bot tampak keluar sendiri), cookie sesi disimpan berkala dan saat Restart, tidak pernah logout, serta thread ditandai terbaca dan indikator mengetik dikirim bersamaan dengan balasan. Jumlah dan kecepatan chat tidak dibatasi",
     "nya dm kini melaporkan tujuan DM, sumbernya, dan balasan API (threadID, messageID) agar kegagalan DM Facebook yang diam-diam bisa didiagnosis; thread DM tercatat yang sama dengan thread grup diabaikan",
     "QR WhatsApp tidak lagi digambar di console (hanya satu baris info per siklus login); scan lewat dashboard",
     "Gagal kirim ke DM (nya dm, gsw, mathr, shiritori, rps, chess) kini menampilkan alasan asli dari platform beserta tujuannya, tanpa saran tebakan",

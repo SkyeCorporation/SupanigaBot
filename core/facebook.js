@@ -228,6 +228,24 @@ const fbSingleTargets = new Set();
 const fbWinningForm = { plain: null, single: null, dm: null };
 
 /**
+ * Sinyal klien biasa tanpa menambah jeda: tandai thread terbaca dan tampilkan "mengetik" bersamaan dengan
+ * pengiriman. Keduanya berjalan di belakang (tidak ditunggu) dan kegagalannya diabaikan.
+ */
+const fbReadAt = new Map();
+function fbMarkRead(api, threadID) {
+  if (config.facebook?.humanSignals === false || typeof api?.markAsRead !== "function") return;
+  const key = String(threadID), now = Date.now();
+  if (now - (fbReadAt.get(key) || 0) < 20_000) return;
+  fbReadAt.set(key, now);
+  if (fbReadAt.size > 500) for (const [k, t] of fbReadAt) if (now - t > 120_000) fbReadAt.delete(k);
+  try { Promise.resolve(api.markAsRead(key, true)).catch(() => {}); } catch { /* abaikan */ }
+}
+function fbTyping(api, threadID, on) {
+  if (config.facebook?.humanSignals === false || typeof api?.sendTypingIndicator !== "function") return;
+  try { Promise.resolve(api.sendTypingIndicator(on, String(threadID))).catch(() => {}); } catch { /* abaikan */ }
+}
+
+/**
  * Chat pribadi atau grup. Indikator yang sah: event.isGroup (dari FCA) atau jumlah peserta di atas dua.
  * threadID yang berbeda dari senderID BUKAN tanda grup (di DM pun ID thread bisa berbeda dari ID user).
  */
@@ -243,6 +261,9 @@ export function classifyFbThread(event) {
 async function sendFbPayload(api, payload, threadID, messageID, single = false, dm = false) {
   payload = fbPayload(payload); // *tebal* dan _miring_ gaya WhatsApp -> huruf Unicode
   return enqueueFbSend(async () => {
+    fbTyping(api, threadID, true);
+    try { return await sendFbOnce(); } finally { fbTyping(api, threadID, false); }
+    async function sendFbOnce() {
     // Balasan terkutip: bentuk yang sudah terbukti: sendMessage(msg, threadID, messageID)
     // Bila gagal (selain timeout, supaya tidak terkirim ganda), lanjut ke pengiriman biasa tanpa kutipan.
     if (messageID) {
@@ -292,6 +313,7 @@ async function sendFbPayload(api, payload, threadID, messageID, single = false, 
       ? " (Facebook menolak pesan ke thread ini; biasanya user belum pernah chat bot atau pesan masuk di Message Requests.)"
       : "";
     throw new Error(all + hint);
+    }
   });
 }
 
@@ -542,6 +564,7 @@ export async function handleFacebookMessage(api, event) {
       log.info(`[FB] Command "${commandName}" dari ${nomor} · ${privateChat ? "pribadi" : `grup ${dbGroupId} (GID ${group?.gid})`} · role ${roleLevel}`);
     }
 
+    fbMarkRead(api, threadID);
     // Kirim pesan pakai threadID asli FB; event.chatJid untuk DB/regist pakai kunci fb:
     const botApi = createFbApi(api, threadID, event.messageID, privateChat);
     const chatJid = privateChat ? threadID : dbGroupId;
@@ -728,6 +751,26 @@ function loadAppState() {
   }
 }
 
+let lastSavedSig = "";
+/**
+ * Simpan appstate terbaru dari sesi yang berjalan (Facebook memutar cookie di sesi aktif; file lama bisa
+ * dianggap kedaluwarsa saat restart berikutnya = "keluar sendiri"). Hanya menulis bila isinya berubah.
+ */
+export function saveFacebookSession(reason = "berkala") {
+  try {
+    const api = apiFB;
+    const st = typeof api?.getAppState === "function" ? api.getAppState() : null;
+    if (!Array.isArray(st) || !st.some((c) => (c.key || c.name) === "c_user") || !st.some((c) => (c.key || c.name) === "xs")) return false;
+    const sig = st.map((c) => `${c.key || c.name}=${c.value}`).sort().join(";");
+    if (sig === lastSavedSig) return false;
+    if (!fs.existsSync(COOKIE_PATH + ".bak") && fs.existsSync(COOKIE_PATH)) fs.copyFileSync(COOKIE_PATH, COOKIE_PATH + ".bak");
+    saveAppState(st);
+    lastSavedSig = sig;
+    log.info(`[FB] Cookie sesi diperbarui di disk (${reason})`);
+    return true;
+  } catch { return false; }
+}
+
 function saveAppState(appState) {
   try {
     fs.writeFileSync(COOKIE_PATH, JSON.stringify(appState, null, 2));
@@ -736,8 +779,10 @@ function saveAppState(appState) {
   }
 }
 
+let exitHookSet = false;
 export async function startFacebook() {
   if (stopping) return null;
+  if (!exitHookSet) { exitHookSet = true; process.on("exit", () => saveFacebookSession("proses berhenti")); } // cookie terbaru ikut tersimpan saat Restart
   const appState = loadAppState();
   if (!appState) return null;
   if (!Array.isArray(appState) || appState.length === 0) {
@@ -846,22 +891,12 @@ export async function startFacebook() {
       }
 
       apiFB = api;
-      // Cookie TIDAK ditimpa saat login (terlihat mencurigakan). Simpan hasil refresh setelah sesi stabil.
-      const saveLater = () => {
-        try {
-          const st = typeof api.getAppState === "function" ? api.getAppState() : null;
-          if (Array.isArray(st) && st.some((c) => (c.key || c.name) === "c_user") && st.some((c) => (c.key || c.name) === "xs")) {
-            if (!fs.existsSync(COOKIE_PATH + ".bak") && fs.existsSync(COOKIE_PATH)) fs.copyFileSync(COOKIE_PATH, COOKIE_PATH + ".bak");
-            saveAppState(st);
-          }
-        } catch {
-          /* ignore */
-        }
-      };
+      // Cookie TIDAK ditimpa saat login (terlihat mencurigakan). Simpan hasil refresh setelah sesi stabil,
+      // lalu berkala (30 menit, hanya bila berubah) dan saat bot berhenti dengan rapi.
       const afterMs = Math.max(1, Number(config.facebook?.saveCookieAfterMin) || 10) * 60_000;
       setTimeout(() => {
-        saveLater();
-        setInterval(saveLater, 6 * 60 * 60_000).unref?.();
+        saveFacebookSession("setelah sesi stabil");
+        setInterval(() => saveFacebookSession("berkala"), 30 * 60_000).unref?.();
       }, afterMs).unref?.();
 
       try {
@@ -877,24 +912,57 @@ export async function startFacebook() {
       state.facebook = { online: true, userID: uid };
       bus.emit("status", { facebook: true });
 
-      const errTimes = [];
-      let stopListen = null;
+      // Listener MQTT dengan pemulihan sendiri. ws3-fca tidak mencoba lagi bila pengambilan sequence ID gagal
+      // (mqtt.end() lalu menyerah), sehingga bot tampak "keluar sendiri" sampai restart. Di sini dipulihkan
+      // dengan jeda bertahap (1, 3, 10, 30, 60 menit) agar Facebook tidak ditekan; jumlah chat tidak dibatasi.
+      let emitter = null;
+      let resumeTimer = null;
+      let resumeStep = 0;
+      let errCount = 0;
+      const RESUME_MIN = [1, 3, 10, 30, 60];
+      const authLike = (m) => /invalid appstate|not logged in|checkpoint|login.?approval|suspended|blocked/i.test(m);
+
+      const startListener = () => {
+        try { emitter?.stop?.(); } catch { /* abaikan */ }
+        emitter = null;
+        let started;
+        try { started = typeof api.listenMqtt === "function" ? api.listenMqtt(onEvent) : typeof api.listen === "function" ? api.listen(onEvent) : null; }
+        catch (error) { log.error(`[FB] Gagal start listener: ${errorText(error)}`); scheduleResume("gagal start"); return; }
+        if (!started) { log.warn("[FB] Tidak ada listenMqtt/listen — pesan masuk tidak akan diterima"); return; }
+        Promise.resolve(started).then((em) => { emitter = em; log.info("[FB] Listener aktif"); }).catch((error) => {
+          log.error(`[FB] Listener gagal: ${errorText(error)}`); scheduleResume("listener gagal");
+        });
+      };
+
+      const scheduleResume = (why) => {
+        if (stopping || resumeTimer) return;
+        const min = RESUME_MIN[Math.min(resumeStep, RESUME_MIN.length - 1)];
+        resumeStep++;
+        log.warn(`[FB] Koneksi Messenger terputus (${why}); mencoba tersambung lagi dalam ${min} menit`);
+        resumeTimer = setTimeout(() => { resumeTimer = null; errCount = 0; startListener(); }, min * 60_000);
+        resumeTimer.unref?.();
+      };
+
       const onEvent = (error, event) => {
         if (error) {
-          log.error(`[FB] listen: ${errorText(error)}`);
-          // Cegah badai reconnect: 5 error dalam 10 menit -> hentikan listener, jangan menekan Facebook.
-          const now = Date.now();
-          errTimes.push(now);
-          while (errTimes.length && now - errTimes[0] > 10 * 60_000) errTimes.shift();
-          if (errTimes.length >= 5) {
-            log.warn("[FB] Terlalu banyak error koneksi — listener dihentikan. Periksa cookie/proxy lalu restart bot.");
-            try { typeof stopListen === "function" && stopListen(); } catch { /* ignore */ }
-            state.facebook = { online: false, userID: uid };
-            bus.emit("status", { facebook: false });
-          }
+          errCount++;
+          const msg = errorText(error);
+          const detail = error?.originalError ? `${msg} | ${errorText(error.originalError)}` : msg;
+          // Log tidak berulang-ulang: kesalahan pertama dan tiap kelipatan 10.
+          if (errCount === 1 || errCount % 10 === 0) log.error(`[FB] listen: ${detail}${errCount > 1 ? ` (kejadian ke-${errCount})` : ""}`);
+          if (authLike(detail)) log.warn("[FB] Sesi ditolak Facebook (cookie kedaluwarsa atau perlu verifikasi di browser). Ekspor cookie baru ke cookieFB.json bila terus berulang.");
+          state.facebook = { online: false, userID: uid };
+          bus.emit("status", { facebook: false });
+          scheduleResume(authLike(detail) ? "sesi ditolak" : "kesalahan koneksi");
           return;
         }
         if (!event) return;
+        if (resumeStep || errCount) {
+          resumeStep = 0; errCount = 0;
+          state.facebook = { online: true, userID: uid };
+          bus.emit("status", { facebook: true });
+          log.success("[FB] Koneksi Messenger pulih");
+        }
         if (event.type === "message" || event.type === "message_reply") {
           handleFacebookMessage(api, event).catch((e) => log.error(`[FB] ${errorText(e)}`));
         }
@@ -903,21 +971,7 @@ export async function startFacebook() {
       const range = Array.isArray(config.facebook?.startDelaySec) ? config.facebook.startDelaySec : [20, 60];
       const delayMs = rand(Math.max(0, Number(range[0]) || 0), Math.max(0, Number(range[1]) || 0)) * 1000;
       log.info(`[FB] Listener dimulai dalam ${Math.round(delayMs / 1000)} detik (jeda anti-deteksi)`);
-      setTimeout(() => {
-        try {
-          if (typeof api.listenMqtt === "function") {
-            stopListen = api.listenMqtt(onEvent);
-            log.info("[FB] listenMqtt aktif");
-          } else if (typeof api.listen === "function") {
-            stopListen = api.listen(onEvent);
-            log.info("[FB] listen() aktif");
-          } else {
-            log.warn("[FB] Tidak ada listenMqtt/listen — pesan masuk tidak akan diterima");
-          }
-        } catch (error) {
-          log.error(`[FB] Gagal start listener: ${errorText(error)}`);
-        }
-      }, delayMs);
+      setTimeout(startListener, delayMs).unref?.();
 
       done(api);
     };
@@ -966,11 +1020,8 @@ export function getFacebookApi() {
 
 export function stopFacebook() {
   stopping = true;
-  try {
-    apiFB?.logout?.(() => {});
-  } catch {
-    /* ignore */
-  }
+  // Jangan logout: logout menghapus sesi di server Facebook, sehingga cookie tersimpan tidak berlaku lagi.
+  saveFacebookSession("berhenti");
   apiFB = null;
 }
 
