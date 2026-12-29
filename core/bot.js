@@ -9,7 +9,7 @@ import pino from "pino";
 import QRCode from "qrcode";
 import { SESSION_DIR, SESSION_BACKUP_DIR } from "./paths.js";
 import { markConnected } from "./waSafety.js";
-import { log, rawTerminal, onSignalError } from "./logger.js";
+import { log, onSignalError } from "./logger.js";
 import { healSessionFiles, createHealMonitor, backupSession, backupInfo, restoreSession } from "./sessionHeal.js";
 import { setState, state } from "./state.js";
 import { handleMessage, invalidateGroup, cachedGroupMetadata } from "./handler.js";
@@ -78,6 +78,8 @@ function scheduleStart(delay) {
 export function getSocket() {
   return sock;
 }
+
+let qrAnnounced = false; // pengumuman QR di log cukup sekali per siklus login (QR menyegar tiap ~20 detik)
 
 // ---- Pairing Code (alternatif QR; memakai socket yang sama) ----
 const PAIRING_TTL_MS = 160 * 1000; // kode WhatsApp berlaku sekitar 2-3 menit
@@ -223,8 +225,7 @@ function attachEvents(current, gen, saveCreds) {
         if (stale()) return;
         failures = 0;
         setState({ status: "qr", qr: dataUrl, qrUpdatedAt: Date.now() });
-        log.info("QR Code baru tersedia — scan lewat Dashboard Web (WhatsApp > Perangkat tertaut).");
-        QRCode.toString(qr, { type: "terminal", small: true }).then(rawTerminal).catch(() => {});
+        if (!qrAnnounced) { qrAnnounced = true; log.info("QR Code tersedia — scan lewat Dashboard Web (QR dan Pairing Code di kartu WhatsApp)."); }
       } catch (err) {
         log.error(`Gagal membuat gambar QR: ${err.message}`);
       }
@@ -237,6 +238,7 @@ function attachEvents(current, gen, saveCreds) {
       scheduleBackup(BACKUP_FIRST_MS, gen);
       const botNumber = pnJidToNumber(current.user?.id) || null;
       clearPairing(null);
+      qrAnnounced = false;
       setState({
         status: "connected",
         qr: null,

@@ -5,6 +5,7 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
+    "QR WhatsApp tidak lagi digambar di console (hanya satu baris info per siklus login); scan lewat dashboard",
     "Gagal kirim ke DM (nya dm, gsw, mathr, shiritori, rps, chess) kini menampilkan alasan asli dari platform beserta tujuannya, tanpa saran tebakan",
     "Facebook Messenger: DM tidak lagi salah dikenali sebagai grup (threadID berbeda dari senderID bukan tanda grup), dan balasan terkutip yang gagal otomatis dicoba tanpa kutipan lalu sebagai chat satu orang, tanpa pesan ganda",
     "Setiap bot punya stiker ekspresi sendiri: Michelle di expressionAI/, Personality Bot di expressionAI/NamaBot/ (contoh expressionAI/Rina/). Personality Bot WhatsApp kini bisa login lewat Pairing Code dari dashboard admin (tab QR atau Pairing Code di kartu bot)",
