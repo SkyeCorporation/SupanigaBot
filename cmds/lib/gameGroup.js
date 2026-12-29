@@ -10,12 +10,21 @@ function dmJidFor(nomor, event) {
 }
 
 /** Tujuan DM yang paling tepat: untuk Facebook memakai thread DM asli yang tercatat, bila ada. */
-async function dmTarget(usersData, nomor, event) {
+async function dmTargetInfo(usersData, nomor, event) {
   const fallback = dmJidFor(nomor, event);
   if (event?.platform === "facebook" || /^fb\d+$/i.test(String(nomor))) {
-    try { return (await usersData.dmThread(nomor)) || fallback; } catch { return fallback; }
+    try {
+      const saved = await usersData.dmThread(nomor);
+      // Thread tercatat yang sama dengan thread grup saat ini pasti salah (grup bukan DM): abaikan.
+      if (saved && !(event?.isGroup && String(saved) === String(event.threadID))) return { target: saved, source: "thread DM tercatat" };
+    } catch { /* pakai ID user */ }
+    return { target: fallback, source: "ID user (thread DM belum tercatat)" };
   }
-  return fallback;
+  return { target: fallback, source: "nomor WhatsApp" };
+}
+
+async function dmTarget(usersData, nomor, event) {
+  return (await dmTargetInfo(usersData, nomor, event)).target;
 }
 
 /** Catat grup tempat perintah dipakai (hanya bila dipakai di grup; WhatsApp dan Facebook). */
@@ -60,4 +69,4 @@ function dmFailText(what, error, target) {
   return `Gagal mengirim ${what} ke DM (tujuan: ${target}).\nAlasan: ${reason}`;
 }
 
-module.exports = { dmFailText, remember, announce, dmJidFor, dmTarget, fbGroup, acceptsAnswer, REPLY_HINT };
+module.exports = { dmTargetInfo, dmFailText, remember, announce, dmJidFor, dmTarget, fbGroup, acceptsAnswer, REPLY_HINT };

@@ -12,18 +12,17 @@ module.exports = {
   },
   onStart: async function ({ api, event, args, usersData }) {
     if (String(args?.[0] || "").toLowerCase() === "dm") {
-      // Grup: jawab Nyaaw.. di grup, kirim Meow.. ke chat pribadi. Chat pribadi: cukup Meow..
-      const dm = await grp.dmTarget(usersData, event.senderNumber, event);
-      if (!event.isGroup) {
-        try { return await api.sendMessage("Meow..", dm); }
-        catch (e) { console.warn(`[nya] kirim DM (${dm}) gagal: ${e?.message || e}`); return api.reply(grp.dmFailText("pesan", e, dm)).catch(() => {}); }
-      }
-      await api.sendMessage("Nyaaw..");
+      // Grup: jawab Nyaaw.. di grup, kirim Meow.. ke chat pribadi, lalu laporkan tujuan dan hasil API (untuk diagnosis).
+      const { target: dm, source } = await grp.dmTargetInfo(usersData, event.senderNumber, event);
+      if (event.isGroup) await api.sendMessage("Nyaaw..");
       try {
-        await api.sendMessage("Meow..", dm);
+        const info = await api.sendMessage("Meow..", dm);
+        const got = info && typeof info === "object" ? ` Balasan API: threadID=${info.threadID ?? "-"}, messageID=${info.messageID ?? "-"}.` : "";
+        console.log(`[nya] DM ke ${dm} (${source}) terkirim.${got}`);
+        if (event.isGroup) await api.reply(`Tes DM: Meow.. dikirim ke ${dm} (${source}).${got}\nBila tidak masuk, cek folder Permintaan Pesan atau Spam di Messenger, dan kirim pesan pribadi ke bot sekali supaya thread DM tercatat.`).catch(() => {});
       } catch (e) {
         console.warn(`[nya] kirim DM (${dm}) gagal: ${e?.message || e}`);
-        await api.reply(grp.dmFailText("pesan", e, dm)).catch(() => {});
+        await api.reply(grp.dmFailText("pesan", e, `${dm}, ${source}`)).catch(() => {});
       }
       return;
     }
