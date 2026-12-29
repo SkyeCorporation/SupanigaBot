@@ -225,20 +225,42 @@ function callFca(api, args) {
 // Bentuk argumen yang berhasil diingat supaya pesan berikutnya langsung memakainya.
 // Target (DM user) yang hanya berhasil bila dikirim sebagai chat satu orang.
 const fbSingleTargets = new Set();
-const fbWinningForm = { plain: null, single: null };
+const fbWinningForm = { plain: null, single: null, dm: null };
 
-async function sendFbPayload(api, payload, threadID, messageID, single = false) {
+/**
+ * Chat pribadi atau grup. Indikator yang sah: event.isGroup (dari FCA) atau jumlah peserta di atas dua.
+ * threadID yang berbeda dari senderID BUKAN tanda grup (di DM pun ID thread bisa berbeda dari ID user).
+ */
+export function classifyFbThread(event) {
+  const threadID = String(event?.threadID || event?.senderID || "");
+  const senderID = String(event?.senderID || "");
+  const list = Array.isArray(event?.participantIDs) ? event.participantIDs : Array.isArray(event?.participants) ? event.participants : null;
+  const participantCount = list ? list.length : 0;
+  const isGroup = typeof event?.isGroup === "boolean" ? event.isGroup : participantCount > 2;
+  return { threadID, senderID, participantCount, isGroup, privateChat: !isGroup };
+}
+
+async function sendFbPayload(api, payload, threadID, messageID, single = false, dm = false) {
   payload = fbPayload(payload); // *tebal* dan _miring_ gaya WhatsApp -> huruf Unicode
   return enqueueFbSend(async () => {
     // Balasan terkutip: bentuk yang sudah terbukti: sendMessage(msg, threadID, messageID)
-    if (messageID) return callFca(api, [payload, threadID, messageID]);
+    // Bila gagal (selain timeout, supaya tidak terkirim ganda), lanjut ke pengiriman biasa tanpa kutipan.
+    if (messageID) {
+      try { return await callFca(api, [payload, threadID, messageID]); }
+      catch (err) {
+        log.warn(`[FB] Balasan terkutip ke ${threadID} gagal (${errorText(err)}); mencoba tanpa kutipan`);
+        if (/timeout/i.test(errorText(err))) throw err;
+      }
+    }
     // Tanpa kutipan. Tanda tangan ws3-fca 3.5.x: sendMessage(msg, threadID, replyToMessage, isSingleUser).
     // isSingleUser=true wajib untuk DM ke user yang belum punya thread dengan bot (ID user, bukan ID thread).
     const D = undefined;
     const forms = single
       ? [[payload, threadID, D, true], [payload, threadID, "__cb__", D, false], [payload, threadID], [payload, threadID, "__cb__"]]
-      : [[payload, threadID], [payload, threadID, "__cb__"]];
-    const key = single ? "single" : "plain";
+      : dm
+        ? [[payload, threadID], [payload, threadID, "__cb__"], [payload, threadID, D, true]] // DM: terakhir coba sebagai chat satu orang
+        : [[payload, threadID], [payload, threadID, "__cb__"]];
+    const key = single ? "single" : dm ? "dm" : "plain";
     const order = fbWinningForm[key] != null ? [fbWinningForm[key], ...forms.map((_, i) => i).filter((i) => i !== fbWinningForm[key])] : forms.map((_, i) => i);
     const errors = [];
     for (const idx of order) {
@@ -265,6 +287,7 @@ async function sendFbPayload(api, payload, threadID, messageID, single = false) 
       }
     }
     const all = errors.join(" | ");
+    log.error(`[FB] Semua cara kirim ke ${threadID} gagal${dm ? " (chat pribadi)" : ""}: ${all.slice(0, 300)}`);
     const hint = /object Object|split|MessageID should/i.test(all)
       ? " (Facebook menolak pesan ke thread ini; biasanya user belum pernah chat bot atau pesan masuk di Message Requests.)"
       : "";
@@ -351,7 +374,7 @@ function fbMediaEnvelope(attachments, messageID) {
   return null;
 }
 
-function createFbApi(api, threadID, messageID) {
+function createFbApi(api, threadID, messageID, privateChat = false) {
   return {
     sock: null,
     chatJid: String(threadID),
@@ -375,9 +398,11 @@ function createFbApi(api, threadID, messageID) {
     },
     async _send(content, target, single) {
       // balasan-kutip hanya untuk thread asal; pesan ke thread lain (mis. DM dari grup) dikirim biasa
-      const quoteId = String(target) === String(threadID) ? messageID : undefined;
+      const sameThread = String(target) === String(threadID);
+      const quoteId = sameThread ? messageID : undefined;
+      const dm = privateChat && sameThread;
       if (typeof content === "string") {
-        return sendFbPayload(api, content, target, quoteId, single);
+        return sendFbPayload(api, content, target, quoteId, single, dm);
       }
       if (content && typeof content === "object") {
         const caption = content.caption || content.text || "";
@@ -404,10 +429,10 @@ function createFbApi(api, threadID, messageID) {
           log.warn(`[FB] Siapkan media gagal: ${errorText(error)}`);
           if (!caption) throw error;
         }
-        if (att) return sendFbPayload(api, { body: caption || "", attachment: att }, target, undefined, single);
-        if (caption) return sendFbPayload(api, String(caption), target, quoteId, single);
+        if (att) return sendFbPayload(api, { body: caption || "", attachment: att }, target, undefined, single, dm);
+        if (caption) return sendFbPayload(api, String(caption), target, quoteId, single, dm);
       }
-      return sendFbPayload(api, String(content || ""), target, quoteId, single);
+      return sendFbPayload(api, String(content || ""), target, quoteId, single, dm);
     },
     async reply(content) {
       return this.sendMessage(content, threadID);
@@ -482,21 +507,14 @@ export async function handleFacebookMessage(api, event) {
     const nama = event.senderName || event.participantName || "FB User";
     const user = await usersData.getOrCreate(nomor, nama);
     // Simpan thread DM asli user agar bot bisa mengirim game/notifikasi ke DM dari grup
-    if (!event.isGroup && event.threadID) usersData.setDmThread(nomor, event.threadID).catch(() => {});
+    const fbThread = classifyFbThread(event);
+    if (fbThread.privateChat && fbThread.threadID) usersData.setDmThread(nomor, fbThread.threadID).catch(() => {});
     if (nama && nama !== "FB User" && (!user.nama || user.nama === "Unknown")) {
       await usersData.set(nomor, { nama }).catch(() => {});
     }
 
     // Thread Messenger (pribadi atau grup)
-    const threadID = String(event.threadID || event.senderID);
-    const senderID = String(event.senderID);
-    const participantCount = Array.isArray(event.participantIDs) ? event.participantIDs.length
-      : Array.isArray(event.participants) ? event.participants.length : 0;
-    // Deteksi grup FB (bukan chat pribadi)
-    const isGroup = event.isGroup === true
-      || participantCount > 2
-      || (threadID !== senderID && (Boolean(event.threadName) || participantCount > 1));
-    const privateChat = !isGroup || threadID === senderID;
+    const { threadID, senderID, isGroup, privateChat } = fbThread;
 
     // Database SAMA (wa_groups): groupID diberi prefix "fb:" agar tidak bentrok WA, gid AUTOINCREMENT lanjut
     const dbGroupId = `fb:${threadID}`;
@@ -525,7 +543,7 @@ export async function handleFacebookMessage(api, event) {
     }
 
     // Kirim pesan pakai threadID asli FB; event.chatJid untuk DB/regist pakai kunci fb:
-    const botApi = createFbApi(api, threadID, event.messageID);
+    const botApi = createFbApi(api, threadID, event.messageID, privateChat);
     const chatJid = privateChat ? threadID : dbGroupId;
 
     const msgEvent = {
