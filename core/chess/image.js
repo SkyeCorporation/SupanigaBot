@@ -27,7 +27,7 @@ async function avatar(tier, size = 64) {
   const key = `${tier}:${size}`;
   if (avatarCache.has(key)) return avatarCache.get(key);
   const mask = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}" fill="#fff"/></svg>`);
-  const png = await sharp(read("bot", `esdeath-${tier}.jpg`)).resize(size, size, { fit: "cover", position: "top" }).composite([{ input: mask, blend: "dest-in" }]).png().toBuffer();
+  const png = await sharp(read("bot", "michelle.jpg")).resize(size, size, { fit: "cover", position: "top" }).composite([{ input: mask, blend: "dest-in" }]).png().toBuffer();
   const uri = `data:image/png;base64,${png.toString("base64")}`;
   avatarCache.set(key, uri);
   return uri;

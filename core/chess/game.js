@@ -365,10 +365,28 @@ function pickBotMove(game , chess ) {
   return { from: m.from, to: m.to, promotion: m.promotion ?? null };
 }
 
+/** Waktu "berpikir" bot (ms) yang acak per langkah; makin tinggi level makin lama. Sebagian besar langkah singkat. */
+const THINK_MS = { easy: [2000, 12000], normal: [3000, 16000], hard: [4000, 22000], champion: [5000, 28000] };
+function thinkTime(game, remainingMs) {
+  const [lo, hi] = THINK_MS[game.difficulty] || THINK_MS.normal;
+  const t = lo + (hi - lo) * Math.random() ** 1.8;
+  return Math.round(Math.max(300, Math.min(t, remainingMs * 0.08)));
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function botTurn(game , chess ) {
   if (!game.analysis) game.analysis = await analyze(chess.fen(), depthFor(game));
   const pick = pickBotMove(game, chess);
-  stopClock(game, chess.turn(), Date.now());
+  const mover = chess.turn();
+  stopClock(game, mover, Date.now());
+  if (game.clock) {
+    // Jam bot ikut berjalan: waktu berpikir acak dipotong dari sisa waktunya (tidak sampai kalah sendiri).
+    const key = mover === "w" ? "whiteMs" : "blackMs";
+    const think = thinkTime(game, game.clock[key]);
+    game.clock[key] = Math.max(500, game.clock[key] - think);
+  }
+  // Jeda nyata singkat agar terasa seperti lawan yang berpikir (dilewati saat tes).
+  if (!process.env.NODE_TEST_CONTEXT && !process.env.CHESS_NO_DELAY) await sleep(500 + Math.random() * 1300);
   const record = await performMove(game, chess, pick.from, pick.to, pick.promotion);
   startClock(game);
   return record;

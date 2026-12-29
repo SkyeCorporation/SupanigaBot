@@ -22,8 +22,8 @@ export function rewardFor(game, color) {
   if (game.mode === "ai") {
     if (movesBy(game, color) < MIN_OWN_MOVES_AI) return null;
     const base = AI_REWARD[game.difficulty] || 0;
-    if (won) return { amount: base, reason: `Menang melawan Esdeath AI (${game.difficulty})` };
-    if (draw) return { amount: Math.round(base * 25) / 100, reason: `Remis melawan Esdeath AI (${game.difficulty})` };
+    if (won) return { amount: base, reason: `Menang melawan Michelle Chess (${game.difficulty})` };
+    if (draw) return { amount: Math.round(base * 25) / 100, reason: `Remis melawan Michelle Chess (${game.difficulty})` };
     return null;
   }
   if (!foe || foe.userID == null || foe.userID === me.userID) return null;

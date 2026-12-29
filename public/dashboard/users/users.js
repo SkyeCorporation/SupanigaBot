@@ -175,33 +175,46 @@
     $("meName").textContent = u.name;
   }
   /* Inventory live */
-  let inv = null, invTab = "arkn", prevKeys = new Set();
-  const starTxt = (n) => `${"★".repeat(Math.min(5, Math.max(0, n || 0)))}`.replace(/★/g, "*");
+  let inv = null, invTab = "arkn", invPage = 1, prevKeys = new Set();
+  const STAR = { 1: ["#6b7280", "#9aa3ad"], 2: ["#3f7a5c", "#6fb593"], 3: ["#35568f", "#5a8fd1"], 4: ["#6a3f9e", "#a472d6"], 5: ["#a8602f", "#e8a94a"], 6: ["#9e3a3a", "#e06666"] };
+  const STAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z" fill="#ffd27a" stroke="#a8602f" stroke-width="1"/></svg>';
+  const LOCK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="#ffd27a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>';
+  const USER_SVG = '<svg class="ph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
+  const invCols = () => { const w = innerWidth; return w >= 900 ? 5 : w >= 640 ? 4 : w >= 400 ? 3 : 2; };
   function renderInv() {
     if (!inv) return;
     const tabs = [...inv.games.map((g) => ({ key: g.key, label: g.label, n: g.cards })), { key: "stock", label: "Saham", n: inv.stocks.length }];
     if (!tabs.some((t) => t.key === invTab)) invTab = tabs[0].key;
     $("invTabs").innerHTML = tabs.map((t) => `<button type="button" role="tab" data-k="${t.key}" aria-selected="${t.key === invTab}" class="${t.key === invTab ? "on" : ""}">${esc(t.label)} <b>${fmt(t.n)}</b></button>`).join("");
-    const grid = $("invGrid"), sum = $("invSummary");
+    const grid = $("invGrid"), sum = $("invSummary"), pager = $("invPager"), chip = $("invChip");
     if (invTab === "stock") {
-      sum.textContent = inv.stocks.length ? `${inv.stocks.length} saham dimiliki.` : "";
+      $("invSub").textContent = `${inv.stocks.length} SAHAM DIMILIKI`; sum.textContent = "Portofolio saham"; chip.hidden = true; pager.hidden = true;
       grid.style.display = "block";
-      grid.innerHTML = inv.stocks.length ? `<table class="stocks"><thead><tr><th>Kode</th><th>Nama</th><th>Jumlah</th><th>Modal</th></tr></thead><tbody>${inv.stocks.map((x) => `<tr><td>${esc(x.symbol)}</td><td>${esc(x.name)}</td><td>${fmt(x.qty)}</td><td>$${fmt(x.cost)}</td></tr>`).join("")}</tbody></table>` : `<p class="hint">Belum punya saham.</p>`;
+      grid.innerHTML = inv.stocks.length ? `<div class="stwrap"><table class="stocks"><thead><tr><th>KODE</th><th>NAMA</th><th>JUMLAH</th><th>MODAL</th></tr></thead><tbody>${inv.stocks.map((x) => `<tr><td>${esc(x.symbol)}</td><td>${esc(x.name)}</td><td>${fmt(x.qty)}</td><td>$${fmt(x.cost)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="hint">Belum punya saham.</p>`;
       return;
     }
     const g = inv.games.find((x) => x.key === invTab);
-    grid.style.display = "";
-    sum.textContent = g.cards ? `${fmt(g.kinds)} jenis, ${fmt(g.cards)} kartu, nilai jual $${fmt(g.value)}.${g.truncated ? " Menampilkan 400 teratas." : ""}` : "";
+    const cols = invCols(), per = cols * 4, pages = Math.max(1, Math.ceil(g.items.length / per));
+    invPage = Math.min(pages, Math.max(1, invPage));
+    grid.style.display = ""; grid.style.setProperty("--cols", cols);
+    $("invSub").textContent = g.cards ? `${fmt(g.cards)} kartu / ${fmt(g.kinds)} unik / nilai $${fmt(g.value)}` : `${g.label}`;
+    sum.textContent = g.truncated ? "Menampilkan 400 teratas" : g.label.toUpperCase();
+    chip.hidden = pages < 2; chip.textContent = `HALAMAN ${invPage}/${pages}`;
+    pager.hidden = pages < 2; $("invPage").textContent = `${invPage} / ${pages}`; $("invPrev").disabled = invPage <= 1; $("invNext").disabled = invPage >= pages;
     const keys = new Set();
-    grid.innerHTML = g.items.length ? g.items.map((it) => {
+    grid.innerHTML = g.items.length ? g.items.slice((invPage - 1) * per, invPage * per).map((it) => {
       const k = `${g.key}:${it.id}:${it.qty}`; keys.add(k);
       const fresh = prevKeys.size && !prevKeys.has(k) ? " flash" : "";
-      const pic = it.image ? `<div class="pic" style="background-image:url('${esc(it.image)}')" role="img" aria-label="${esc(it.name)}"></div>` : `<div class="pic">${esc((it.name || "?").slice(0, 1).toUpperCase())}</div>`;
-      return `<div class="it s${it.star}${fresh}">${pic}${it.qty > 1 ? `<span class="qty">x${it.qty}</span>` : ""}${it.locked ? `<span class="lk">LOCK</span>` : ""}<div class="nm">${esc(it.name)}</div><div class="mt">${esc(it.id)} · ${starTxt(it.star)} · $${fmt(it.price)}</div></div>`;
+      const n = Math.min(6, Math.max(1, Number(it.star) || 1)), [sa, sb] = STAR[n];
+      const art = it.image ? `style="--sa:${sa};--sb:${sb};background-image:url('${esc(it.image)}'),linear-gradient(180deg,${sa},${sb});background-position:center top;background-size:cover" role="img" aria-label="${esc(it.name)}"` : `style="--sa:${sa};--sb:${sb}"`;
+      return `<div class="it${fresh}"><div class="art" ${art}>${it.image ? "" : USER_SVG}<div class="band">${STAR_SVG.repeat(n)}</div></div>${it.qty > 1 ? `<span class="qty">x${it.qty}</span>` : ""}${it.locked ? `<span class="lk" title="Terkunci">${LOCK_SVG}</span>` : ""}<div class="info"><div class="nm" title="${esc(it.name)}">${esc(it.name)}</div><div class="mt">ID ${esc(it.id)} / $${fmt(it.price)}</div></div></div>`;
     }).join("") : `<p class="hint">Belum ada kartu ${esc(g.label)}.</p>`;
     prevKeys = keys;
   }
-  $("invTabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-k]"); if (!b) return; invTab = b.dataset.k; prevKeys = new Set(); renderInv(); });
+  addEventListener("resize", () => { clearTimeout(renderInv.t); renderInv.t = setTimeout(renderInv, 150); });
+  $("invPrev").addEventListener("click", () => { invPage -= 1; prevKeys = new Set(); renderInv(); });
+  $("invNext").addEventListener("click", () => { invPage += 1; prevKeys = new Set(); renderInv(); });
+  $("invTabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-k]"); if (!b) return; invTab = b.dataset.k; invPage = 1; prevKeys = new Set(); renderInv(); });
   async function loadSessions() {
     try {
       const r = await fetch("/api/user/sessions", { credentials: "same-origin" }); if (!r.ok) return;

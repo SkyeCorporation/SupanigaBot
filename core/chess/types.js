@@ -76,7 +76,7 @@ export const DIFFICULTIES = {
   champion: { label: "Champion", elo: 3200, blurb: "Mesin terkuat, tanpa ampun" },
 };
 
-export const BOT_NAME = "Esdeath AI";
+export const BOT_NAME = "Michelle Chess";
 export const BOT_TAGLINE = "Powered by Skye Corporation";
 
 /** Colour the bot plays in a bot game, or null in a player game. */

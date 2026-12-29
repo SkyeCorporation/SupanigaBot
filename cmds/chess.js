@@ -44,7 +44,7 @@ async function finish(s, d, usersData, api, game = null) {
   const rw = (game?.rewards || d?.hadiah || []).find((r) => r.userID === s.userID);
   const reward = rw ? (rw.amount > 0 ? `*Hadiah:* ${money(rw.amount)}` : `*Hadiah:* ${rw.note || "tidak ada"}`) : "*Hadiah:* tidak ada (game terlalu singkat)";
   const name = (await usersData.get(s.nomor).catch(() => null))?.nama || "User";
-  await grp.announce(api || s.api, usersData, s.nomor, `*Hasil Catur*\n*Pemain:* ${name}\n*Lawan:* Esdeath AI (${s.levelName})\n${res}\n${reward}`).catch(() => {});
+  await grp.announce(api || s.api, usersData, s.nomor, `*Hasil Catur*\n*Pemain:* ${name}\n*Lawan:* Michelle Chess (${s.levelName})\n${res}\n${reward}`).catch(() => {});
 }
 
 /** Game yang selesai di web: umumkan hasilnya ke grup dan bersihkan sesi bot. */
@@ -76,7 +76,7 @@ module.exports = {
     name: "chess",
     aliases: ["catur"],
     cooldown: 0,
-    description: "Main catur melawan Esdeath AI di chat pribadi. Level: easy, normal, hard, champion",
+    description: "Main catur melawan Michelle Chess di chat pribadi. Level: easy, normal, hard, champion",
     usage: "chess <easy|normal|hard|champion> [menit] [link] | chess link | chess resign",
     category: "Minigame",
     price: 0,
@@ -177,7 +177,7 @@ module.exports = {
 
     if (!LEVELS[sub]) {
       return api.reply([
-        "*Chess - lawan Esdeath AI*",
+        "*Chess - lawan Michelle Chess*",
         `Gunakan: *${prefix}chess <level> [menit]*`,
         Object.entries(LEVELS).map(([k, v]) => `*${k}* ${v}`).join("\n"),
         "Tambahkan *link* di akhir untuk main di web (link dikirim ke DM), contoh: " + `${prefix}chess normal 3 link`,
@@ -228,6 +228,6 @@ module.exports = {
       await usersData.clearTask(nomor).catch(() => {});
       return api.reply(`Gagal mengirim papan ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.\nAlasan: ${String(e?.message || e).slice(0, 120)}`);
     }
-    if (viaDm) return api.reply(`Permainan catur melawan Esdeath AI (${LEVELS[sub]}) sudah dimulai, silahkan periksa DM bot anda.`);
+    if (viaDm) return api.reply(`Permainan catur melawan Michelle Chess (${LEVELS[sub]}) sudah dimulai, silahkan periksa DM bot anda.`);
   },
 };

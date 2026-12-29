@@ -37,7 +37,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/dashboard/users/users.css?v=4" />
+    <link rel="stylesheet" href="/dashboard/users/users.css?v=5" />
   </head>
   <body>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -106,15 +106,27 @@
         <details class="cardbox" id="cardBox"><summary>Lihat kartu status</summary><img id="lvCard" alt="Kartu status kamu" /><button class="btn small" id="lvCardBtn" type="button">Muat ulang kartu</button></details>
       </section>
 
-      <section id="inv" class="card" aria-labelledby="h-inv" hidden>
-        <div class="card-head"><svg class="i"><use href="#i-box"/></svg><div><h2 id="h-inv">Inventory <span class="livepill" id="invPill"><i></i>LIVE</span></h2><p id="invSub">Semua kartu dan saham kamu, diperbarui otomatis.</p></div></div>
+      <section id="inv" class="card invpanel" aria-labelledby="h-inv" hidden>
+        <div class="invhead">
+          <div class="invt">
+            <svg class="spk" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l2.4 7.6L22 11l-7.6 2.4L12 21l-2.4-7.6L2 11l7.6-2.4z" fill="#ffd27a"/></svg>
+            <div><h2 id="h-inv">INVENTORY <span class="livepill" id="invPill"><i></i>LIVE</span></h2><div class="invsub" id="invSub">Semua kartu dan saham kamu, diperbarui otomatis.</div></div>
+          </div>
+          <div class="invchip" id="invChip" hidden></div>
+        </div>
+        <div class="gdiv"></div>
         <div class="invtabs" id="invTabs" role="tablist" aria-label="Pilih inventory"></div>
-        <p class="hint" id="invSummary"></p>
         <div class="invgrid" id="invGrid"></div>
+        <div class="invpager" id="invPager" hidden>
+          <button type="button" class="pgb" id="invPrev" aria-label="Halaman sebelumnya"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <span id="invPage"></span>
+          <button type="button" class="pgb" id="invNext" aria-label="Halaman berikutnya"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+        <div class="invfoot"><span id="invSummary"></span><span>SUPANIGA MX</span></div>
       </section>
 
       <section id="catur" class="card" aria-labelledby="h-catur">
-        <div class="card-head"><div><h2 id="h-catur">Catur</h2><p>Main catur melawan Esdeath AI atau pemain lain. Menang dapat dollar, langsung masuk ke akunmu. Khusus untuk akun yang sudah masuk.</p></div></div>
+        <div class="card-head"><div><h2 id="h-catur">Catur</h2><p>Main catur melawan Michelle Chess atau pemain lain. Menang dapat dollar, langsung masuk ke akunmu. Khusus untuk akun yang sudah masuk.</p></div></div>
         <a class="btn primary" href="/dashboard/users/chess/">Main Catur</a>
       </section>
 
@@ -200,6 +212,6 @@
       <span>&copy; Skye Corporation. Supaniga MX.</span>
       <span>Musik dari YouTube hanya untuk keperluan pribadi.</span>
     </footer>
-    <script src="/dashboard/users/users.js?v=4"></script>
+    <script src="/dashboard/users/users.js?v=5"></script>
   </body>
 </html>
