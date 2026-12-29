@@ -47,6 +47,31 @@ select,input{min-height:42px;border-radius:10px;border:1px solid var(--b);backgr
 .promo button{width:68px;height:68px;border-radius:12px;border:1px solid var(--b);background:#0b1220;cursor:pointer}.promo img{width:100%;height:100%}
 .badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--m)}.badge img{width:20px;height:20px}
 .win{margin-top:10px;padding:12px;border-radius:12px;border:1px solid rgba(52,211,153,.5);background:rgba(52,211,153,.08)}
+
+#board{position:relative}
+.sq{cursor:pointer}
+.sq img.pc{position:relative;z-index:2;will-change:transform}
+.sq.sel{box-shadow:none;background-image:linear-gradient(rgba(34,211,238,.55),rgba(34,211,238,.55))}
+.sq.last{background-image:linear-gradient(rgba(250,204,21,.42),rgba(250,204,21,.42))}
+.sq.sel.last{background-image:linear-gradient(rgba(34,211,238,.55),rgba(34,211,238,.55))}
+.sq.chk{background-image:radial-gradient(circle at center,rgba(239,68,68,.95) 0,rgba(239,68,68,.55) 45%,rgba(239,68,68,0) 75%);animation:chk 1s ease-in-out infinite}
+.sq.mate{background-image:radial-gradient(circle at center,rgba(127,29,29,.95),rgba(127,29,29,.4) 60%,transparent 80%)}
+.sq.atk{box-shadow:inset 0 0 0 4px rgba(249,115,22,.95);background-image:linear-gradient(rgba(249,115,22,.3),rgba(249,115,22,.3))}
+@keyframes chk{50%{filter:brightness(1.25)}}
+.sq .dot{z-index:3;width:30%;height:30%;background:rgba(20,30,50,.42);transition:transform .12s}
+.sq.cap .dot{width:94%;height:94%;background:none;border:5px solid rgba(20,30,50,.38);box-sizing:border-box}
+.sq:hover .dot{transform:scale(1.15)}
+.sq .rb{position:absolute;z-index:4;top:2%;right:2%;width:40%;height:40%;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55));animation:pop .32s .22s cubic-bezier(.3,1.6,.5,1) backwards}
+@keyframes pop{from{transform:scale(0);opacity:0}}
+.sq.src img.pc{opacity:.35}
+.ghost{position:fixed;z-index:50;pointer-events:none;transform:translate(-50%,-50%) scale(1.12);filter:drop-shadow(0 8px 10px rgba(0,0,0,.5))}
+.ov{position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none}
+.ov line{stroke:rgba(239,68,68,.9);stroke-width:.11;stroke-linecap:round;marker-end:url(#ah)}
+#moves span.mv{display:flex;align-items:center;gap:4px}#moves img.mi{width:16px;height:16px}
+.rate{display:inline-flex;align-items:center;gap:8px;font-size:14px;margin:6px 0}.rate img{width:28px;height:28px}
+.chkbox{margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid rgba(239,68,68,.55);background:rgba(239,68,68,.1);color:#fecaca;font-size:14px}
+.cdnote{font-size:13px;color:#fbbf24;min-height:18px}
+@media(prefers-reduced-motion:reduce){.sq .rb,.sq.chk{animation:none}}
 </style>
 </head>
 <body>
@@ -81,6 +106,7 @@ select,input{min-height:42px;border-radius:10px;border:1px solid var(--b);backgr
           <p class="reward" id="pvpHint"></p>
         </div>
       </div>
+      <p class="cdnote" id="cdNote"></p>
       <p id="lobbyMsg" role="status"></p>
       <h2 style="font-size:16px;margin-top:16px">Game aktif</h2><div class="list" id="open"></div>
       <h2 style="font-size:16px;margin-top:16px">Terakhir selesai</h2><div class="list" id="recent"></div>
@@ -96,7 +122,8 @@ select,input{min-height:42px;border-radius:10px;border:1px solid var(--b);backgr
         <div class="badge"><span>Room</span><b id="roomCode"></b></div>
         <p id="guestNote" class="reward" hidden>Kamu bermain lewat link dari bot. Hadiah dollar tetap masuk ke akun pemilik game.</p>
         <div id="status" role="status"></div>
-        <div class="badge" id="lastRate"></div>
+        <div class="rate" id="lastRate"></div>
+        <div class="chkbox" id="chkBox" hidden></div>
         <div id="winbox" class="win" hidden></div>
         <h2 style="font-size:16px;margin-top:14px">Langkah</h2>
         <div id="moves"></div>
@@ -122,7 +149,7 @@ async function api(path, body) {
   const r = await fetch(path, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
   if (r.status === 401) { if (info && !guest) location.reload(); throw new Error("Belum masuk."); }
-  if (!r.ok) throw new Error(d.error || "Gagal.");
+  if (!r.ok) { const er = new Error(d.error || "Gagal."); er.wait = d.wait || 0; throw er; }
   return d;
 }
 function msg(t, bad) { const el = $("lobbyMsg"); el.textContent = t || ""; el.style.color = bad ? "var(--bad)" : "var(--m)"; }
@@ -156,7 +183,18 @@ async function refreshLobby() {
   $("open").querySelectorAll("button").forEach((b) => (b.onclick = () => openGame(b.dataset.code)));
   try { const me = await api("/api/user/me"); const m = me.user?.money ?? me.user?.uang ?? me.user?.saldo; if (m != null) $("saldo").textContent = fmt(m); } catch {}
 }
-async function start(fn) { if (busy) return; busy = true; msg(""); try { show(await fn()); } catch (e) { msg(e.message, true); } finally { busy = false; } }
+async function start(fn) {
+  if (busy || Date.now() < cdUntil) return; busy = true; msg("");
+  try { const d = await fn(); if (info && !info.exempt) cdUntil = Date.now() + info.cooldown * 1000; show(d); }
+  catch (e) { if (e.wait) cdUntil = Date.now() + e.wait * 1000; msg(e.message, true); }
+  finally { busy = false; cdTick(); }
+}
+function cdTick() {
+  const left = Math.max(0, Math.ceil((cdUntil - Date.now()) / 1000));
+  for (const id of ["newAi", "newPvp", "joinBtn"]) $(id).disabled = left > 0;
+  $("cdNote").textContent = left > 0 ? `Cooldown game baru: ${left} detik` : "";
+}
+setInterval(cdTick, 500);
 $("newAi").onclick = () => start(() => api("/api/chess/new", { mode: "ai", level: $("level").value, side: $("side").value, minutes: $("mins").value }));
 $("newPvp").onclick = () => start(() => api("/api/chess/new", { mode: "player", minutes: $("mins").value }));
 $("joinBtn").onclick = () => start(() => api("/api/chess/join", { code: $("joinCode").value.trim() }));
@@ -164,85 +202,173 @@ async function openGame(code) { try { show(await api("/api/chess/game/" + encode
 $("back").onclick = async () => { stopPoll(); game = null; $("play").hidden = true; $("lobby").hidden = false; history.replaceState(null, "", location.pathname); await refreshLobby(); };
 $("resign").onclick = async () => { if (!game || game.selesai || !confirm("Yakin menyerah?")) return; try { show(await api("/api/chess/resign", { code: game.room })); } catch (e) { $("status").textContent = e.message; } };
 
+const NAMES = { p: "Pion", n: "Kuda", b: "Gajah", r: "Benteng", q: "Ratu", k: "Raja" };
+const FILES = "abcdefgh";
+let animatedUpTo = 0, anim = [], optLast = null, drag = null, cdUntil = 0;
+
 function show(d) {
   const first = !game || game.room !== d.room;
   game = d; chess = new Chess(d.fen); clockAt = Date.now();
   my = d.warnaKamuKode || "w";
-  if (first) { sel = null; targets = []; lastVer = ""; }
+  anim = [];
+  if (first) { sel = null; targets = []; animatedUpTo = d.langkah.length; }
+  else {
+    d.langkah.slice(animatedUpTo).forEach((m, i) => anim.push({ from: m.from, to: m.to, delay: i * 260 }));
+    animatedUpTo = d.langkah.length;
+  }
+  optLast = null;
   $("lobby").hidden = true; $("play").hidden = false; $("roomCode").textContent = d.room;
   history.replaceState(null, "", "?room=" + d.room + (KEY ? "&k=" + encodeURIComponent(KEY) : ""));
   render(); startPoll();
 }
+
+function kingSquare(color) { for (const r of chess.board()) for (const p of r) if (p && p.type === "k" && p.color === color) return p.square; return null; }
+
 function render() {
   const d = game, flip = my === "b";
   const top = flip ? "w" : "b", bot = my;
   const nm = (c) => (c === "w" ? d.putihNama : d.hitamNama) || "Menunggu lawan...";
   $("topName").textContent = nm(top) + (top === my ? " (kamu)" : ""); $("botName").textContent = nm(bot) + (bot === my ? " (kamu)" : "");
   const board = $("board"); board.innerHTML = "";
-  const last = d.langkah.at(-1);
-  const kingSq = d.skak ? (() => { for (const r of chess.board()) for (const p of r) if (p && p.type === "k" && p.color === chess.turn()) return p.square; })() : null;
-  const files = "abcdefgh";
+  const lastMv = optLast || d.langkah.at(-1);
+  const mate = chess.isCheckmate(), inChk = chess.inCheck() && !mate;
+  const turn = chess.turn();
+  const kSq = (chess.inCheck() ? kingSquare(turn) : null);
+  const atk = inChk ? chess.attackers(kSq, turn === "w" ? "b" : "w") : [];
+  const showBadge = !optLast && d.langkah.at(-1)?.rating;
+  const xy = (sq) => { const fi = FILES.indexOf(sq[0]), ri = Number(sq[1]) - 1; return [(flip ? 7 - fi : fi) + 0.5, (flip ? ri : 7 - ri) + 0.5]; };
   for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
     const fi = flip ? 7 - c : c, ri = flip ? r : 7 - r;
-    const sq = files[fi] + (ri + 1), p = chess.get(sq);
+    const sq = FILES[fi] + (ri + 1), p = chess.get(sq);
     const el = document.createElement("div");
     el.className = "sq " + ((fi + ri) % 2 === 0 ? "d" : "l");
     el.dataset.sq = sq;
-    if (last && (last.from === sq || last.to === sq)) el.classList.add("last");
+    if (lastMv && (lastMv.from === sq || lastMv.to === sq)) el.classList.add("last");
     if (sel === sq) el.classList.add("sel");
-    if (kingSq === sq) el.classList.add("chk");
+    if (kSq === sq) el.classList.add(mate ? "mate" : "chk");
+    if (atk.includes(sq)) el.classList.add("atk");
+    if (drag?.active && drag.from === sq) el.classList.add("src");
     const t = targets.find((m) => m.to === sq);
     if (t) { el.classList.add(p ? "cap" : "t"); el.insertAdjacentHTML("beforeend", '<i class="dot"></i>'); }
-    if (p) el.insertAdjacentHTML("beforeend", `<img alt="" src="${PIECES}${p.color}${p.type.toUpperCase()}.svg">`);
+    if (p) el.insertAdjacentHTML("beforeend", `<img class="pc" alt="" draggable="false" src="${PIECES}${p.color}${p.type.toUpperCase()}.svg">`);
+    if (showBadge && lastMv.to === sq) el.insertAdjacentHTML("beforeend", `<img class="rb" alt="${lastMv.rating}" src="${RATINGS}${lastMv.rating}.svg">`);
     if (c === 0) el.insertAdjacentHTML("beforeend", `<span class="ro">${ri + 1}</span>`);
-    if (r === 7) el.insertAdjacentHTML("beforeend", `<span class="co">${files[fi]}</span>`);
-    el.onclick = () => click(sq);
+    if (r === 7) el.insertAdjacentHTML("beforeend", `<span class="co">${FILES[fi]}</span>`);
     board.appendChild(el);
   }
+  if (atk.length) {
+    const [kx, ky] = xy(kSq);
+    board.insertAdjacentHTML("beforeend", '<svg class="ov" viewBox="0 0 8 8"><defs><marker id="ah" markerWidth="4" markerHeight="4" refX="2.4" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 z" fill="rgba(239,68,68,.95)"/></marker></defs>' +
+      atk.map((a) => { const [x, y] = xy(a); const dx = kx - x, dy = ky - y, L = Math.hypot(dx, dy) || 1; return `<line x1="${x}" y1="${y}" x2="${kx - (dx / L) * 0.42}" y2="${ky - (dy / L) * 0.42}"/>`; }).join("") + "</svg>");
+  }
+  runAnimations(board);
   // langkah
   let html = "";
-  for (let i = 0; i < d.langkah.length; i += 2) html += `<span class="n">${i / 2 + 1}.</span><span>${d.langkah[i].san}</span><span>${d.langkah[i + 1]?.san ?? ""}</span>`;
+  const cell = (m) => (m ? `<span class="mv">${m.san}${m.rating ? `<img class="mi" alt="${m.rating}" title="${m.rating}" src="${RATINGS}${m.rating}.svg">` : ""}</span>` : "<span></span>");
+  for (let i = 0; i < d.langkah.length; i += 2) html += `<span class="n">${i / 2 + 1}.</span>${cell(d.langkah[i])}${cell(d.langkah[i + 1])}`;
   $("moves").innerHTML = html; $("moves").scrollTop = 1e6;
   const lm = d.langkahTerakhir;
-  $("lastRate").innerHTML = lm ? `<img alt="" src="${RATINGS}${lm.ratingKey}.svg"><span>${lm.oleh}: ${lm.san} - ${lm.rating}</span>` : "";
+  $("lastRate").innerHTML = lm && !optLast ? `<img alt="" src="${RATINGS}${lm.ratingKey}.svg"><span><b>${lm.rating}</b> - ${lm.oleh}: ${lm.san}</span>` : "";
+  // skak
+  const cb = $("chkBox");
+  if (inChk) {
+    const list = atk.map((a) => `${NAMES[chess.get(a).type]} di ${a.toUpperCase()}`).join(" dan ");
+    cb.textContent = `Skak! ${turn === my ? "Rajamu" : "Raja lawan"} (${kSq.toUpperCase()}) diserang oleh ${list}.`; cb.hidden = false;
+  } else cb.hidden = true;
   // status
   const st = $("status");
-  if (d.selesai) st.textContent = d.hasil?.pesan || "Game selesai.";
+  if (busy && optLast) st.textContent = "Memproses langkah...";
+  else if (d.selesai) st.textContent = d.hasil?.pesan || "Game selesai.";
   else if (d.status === "waiting") st.textContent = `Bagikan kode room ${d.room} ke lawan. Menunggu lawan bergabung...`;
-  else st.textContent = (d.giliranWarna === my ? "Giliranmu." : `Giliran ${d.giliranNama}.`) + (d.skak ? " Skak!" : "");
-  const win = $("winbox"); const gain = (d.hadiah || []).reduce((s, r) => s + (r.amount || 0), 0);
+  else st.textContent = d.giliranWarna === my ? "Giliranmu." : `Giliran ${d.giliranNama}.`;
+  const win = $("winbox"); const gain = (d.hadiah || []).reduce((s2, r) => s2 + (r.amount || 0), 0);
   win.hidden = !(d.selesai && (d.hadiah || []).length);
   if (!win.hidden) win.textContent = gain > 0 ? `Hadiah masuk ke akunmu: ${fmt(gain)}` : (d.hadiah[0].note || "Tidak ada hadiah untuk game ini.");
   $("resign").disabled = d.selesai || d.status !== "active";
   paintClocks();
 }
+
 function paintClocks() {
   const d = game; if (!d) return;
   const w = $("topClock"), b = $("botClock");
   if (!d.waktu) { w.textContent = b.textContent = "--:--"; return; }
   const el = (Date.now() - clockAt) / 1000;
   const sec = (c) => Math.max(0, (c === "w" ? d.waktu.sisaDetikPutih : d.waktu.sisaDetikHitam) - (d.waktu.berjalan && d.giliranWarna === c && !d.selesai ? el : 0));
-  const f = (s) => { s = Math.ceil(s); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
+  const f = (s2) => { s2 = Math.ceil(s2); return String(Math.floor(s2 / 60)).padStart(2, "0") + ":" + String(s2 % 60).padStart(2, "0"); };
   const top = my === "b" ? "w" : "b";
   w.textContent = f(sec(top)); b.textContent = f(sec(my));
   w.classList.toggle("on", d.giliranWarna === top && !d.selesai); b.classList.toggle("on", d.giliranWarna === my && !d.selesai);
 }
-function click(sq) {
-  if (!game || game.selesai || game.status !== "active" || busy || game.giliranWarna !== my) return;
-  const p = chess.get(sq);
-  const t = targets.find((m) => m.to === sq);
-  if (sel && t) return doMove(sel, sq, targets.filter((m) => m.to === sq));
-  if (p && p.color === my) { sel = sq; targets = chess.moves({ verbose: true, square: sq }); } else { sel = null; targets = []; }
-  render();
+
+function runAnimations(board) {
+  const list = anim; anim = [];
+  if (!list.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const slide = (from, to, delay) => {
+    const img = board.querySelector(`[data-sq="${to}"] img.pc`), a = board.querySelector(`[data-sq="${from}"]`), b = board.querySelector(`[data-sq="${to}"]`);
+    if (!img || !a || !b) return;
+    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    img.style.zIndex = 6;
+    const an = img.animate([{ transform: `translate(${ra.left - rb.left}px,${ra.top - rb.top}px)` }, { transform: "none" }], { duration: 260, delay, easing: "cubic-bezier(.22,.9,.28,1)", fill: "backwards" });
+    an.onfinish = () => { img.style.zIndex = ""; };
+  };
+  for (const m of list) {
+    slide(m.from, m.to, m.delay);
+    const p = chess.get(m.to);
+    if (p && p.type === "k" && Math.abs(FILES.indexOf(m.from[0]) - FILES.indexOf(m.to[0])) === 2) { // rokade: benteng ikut meluncur
+      const r = m.from[1], kingSide = m.to[0] === "g";
+      slide((kingSide ? "h" : "a") + r, (kingSide ? "f" : "d") + r, m.delay);
+    }
+  }
 }
+
+function legalFrom(sq) { return chess.moves({ verbose: true, square: sq }); }
+function canMove() { return game && !game.selesai && game.status === "active" && !busy && game.giliranWarna === my; }
+
+$("board").addEventListener("pointerdown", (e) => {
+  const el = e.target.closest(".sq"); if (!el || !canMove() || e.button > 0) return;
+  const sq = el.dataset.sq, p = chess.get(sq);
+  if (sel && targets.some((m) => m.to === sq)) return void doMove(sel, sq, targets.filter((m) => m.to === sq));
+  if (p && p.color === my) {
+    sel = sq; targets = legalFrom(sq);
+    drag = { from: sq, x: e.clientX, y: e.clientY, active: false, ghost: null, piece: p };
+    render();
+  } else { sel = null; targets = []; render(); }
+});
+window.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  if (!drag.active && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) {
+    drag.active = true;
+    const g = document.createElement("img"); g.className = "ghost"; g.src = `${PIECES}${drag.piece.color}${drag.piece.type.toUpperCase()}.svg`;
+    g.style.width = g.style.height = $("board").getBoundingClientRect().width / 8 + "px"; document.body.appendChild(g); drag.ghost = g;
+    $("board").querySelector(`[data-sq="${drag.from}"]`)?.classList.add("src");
+  }
+  if (drag.ghost) { drag.ghost.style.left = e.clientX + "px"; drag.ghost.style.top = e.clientY + "px"; }
+});
+window.addEventListener("pointerup", (e) => {
+  if (!drag) return;
+  const d0 = drag; drag = null; d0.ghost?.remove();
+  if (!d0.active) return;
+  const to = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".sq")?.dataset.sq;
+  const c = to && targets.filter((m) => m.to === to);
+  if (c && c.length) doMove(d0.from, to, c); else render();
+});
+window.addEventListener("pointercancel", () => { if (drag) { drag.ghost?.remove(); drag = null; render(); } });
+
 async function doMove(from, to, cands) {
   let promotion = null;
-  if (cands.some((m) => m.promotion)) { promotion = await askPromo(); if (!promotion) return; }
-  sel = null; targets = []; busy = true;
-  $("status").textContent = "Memproses langkah...";
+  if (cands.some((m) => m.promotion)) { promotion = await askPromo(); if (!promotion) { render(); return; } }
+  const before = chess.fen();
+  try { chess.move(promotion ? { from, to, promotion } : { from, to }); } catch { render(); return; }
+  sel = null; targets = []; busy = true; optLast = { from, to };
+  anim = [{ from, to, delay: 0 }]; animatedUpTo += 1;
+  render();
   try { show(await api("/api/chess/move", { code: game.room, from, to, promotion })); }
-  catch (e) { $("status").textContent = e.message; try { show(await api("/api/chess/game/" + game.room)); } catch {} }
-  finally { busy = false; }
+  catch (e) {
+    optLast = null; animatedUpTo = game.langkah.length;
+    try { show(await api("/api/chess/game/" + game.room)); } catch { chess.load(before); render(); }
+    $("status").textContent = e.message;
+  }
+  finally { busy = false; if (game) render(); }
 }
 function askPromo() {
   return new Promise((res) => {

@@ -4,6 +4,7 @@
  */
 import { createRequire } from "node:module";
 import { config } from "./config.js";
+import { getRoleLevel } from "./permissions.js";
 import { usersData } from "./database.js";
 import { normalizeNumber } from "./number.js";
 import * as ua from "./userAuth.js";
@@ -141,9 +142,20 @@ export function mountPublicApi(app) {
     if (sess) return { id: sess.userID, key: false };
     throw new chess.GameError(k ? "Link tidak valid." : "Belum masuk.", k ? 403 : 401);
   };
-  app.get("/api/chess/info", needUser, (_req, res) => res.json({
-    ok: true, bot: BOT_NAME, levels: Object.entries(DIFFICULTIES).map(([key, v]) => ({ key, label: v.label, elo: v.elo, blurb: v.blurb, reward: AI_REWARD[key] })),
-    pvp: { win: PVP_WIN, draw: PVP_DRAW, lose: PVP_LOSE }, dailyCap: DAILY_CAP,
+  // Cooldown membuat/bergabung game di web (admin dan moderator bebas).
+  const CHESS_COOLDOWN_MS = 30_000;
+  const chessCd = new Map();
+  const cooldownLeft = (user) => {
+    if (getRoleLevel({ number: user.nomor, config }) >= 2) return 0;
+    return Math.max(0, Math.ceil(((chessCd.get(user.userID) || 0) + CHESS_COOLDOWN_MS - Date.now()) / 1000));
+  };
+  const startCooldown = (user) => { chessCd.set(user.userID, Date.now()); if (chessCd.size > 5000) for (const [k, t] of chessCd) if (Date.now() - t > CHESS_COOLDOWN_MS) chessCd.delete(k); };
+  app.get("/api/chess/info", needUser, wrap(async (req, res) => {
+    const u = await usersData.getByID(String(req.userSession.userID));
+    res.json({
+    ok: true, exempt: !!u && getRoleLevel({ number: u.nomor, config }) >= 2, bot: BOT_NAME, levels: Object.entries(DIFFICULTIES).map(([key, v]) => ({ key, label: v.label, elo: v.elo, blurb: v.blurb, reward: AI_REWARD[key] })),
+    cooldown: CHESS_COOLDOWN_MS / 1000, pvp: { win: PVP_WIN, draw: PVP_DRAW, lose: PVP_LOSE }, dailyCap: DAILY_CAP,
+    });
   }));
   app.get("/api/chess/mine", needUser, wrap(async (req, res) => {
     const id = req.userSession.userID;
@@ -156,12 +168,15 @@ export function mountPublicApi(app) {
     const id = req.userSession.userID;
     const user = await usersData.getByID(String(id));
     if (!user) return res.status(401).json({ error: "Akun tidak ditemukan." });
+    const wait = cooldownLeft(user);
+    if (wait > 0) return res.status(429).json({ error: `Tunggu ${wait} detik sebelum membuat game catur baru.`, wait });
     if (openGamesOfUser(id).length >= 5) throw new chess.GameError("Kamu punya terlalu banyak game aktif. Selesaikan atau menyerah dulu.", 409);
     const rawMin = req.body?.minutes;
     const minutes = parseTimes(rawMin == null ? "" : rawMin === null || rawMin === "none" ? "none" : String(rawMin));
     if (minutes === "invalid") throw new chess.GameError("Waktu tidak valid.");
     const name = String(user.nama || "Kamu").replace(/\s+/g, " ").trim().slice(0, 20) || "Kamu";
     res.setHeader("Cache-Control", "no-store");
+    startCooldown(user);
     if (req.body?.mode === "player") {
       const game = await chess.createPlayerGame(name, minutes, id);
       return res.json(chessState(game, id, `Room ${game.code} dibuat (waktu: ${timeLabel(minutes)}). Bagikan kodenya ke lawan.`));
@@ -177,7 +192,10 @@ export function mountPublicApi(app) {
   app.post("/api/chess/join", sameSite, needUser, limit("cjoin", 30, 10 * 60_000), chessWrap(async (req, res) => {
     const id = req.userSession.userID;
     const user = await usersData.getByID(String(id));
+    const wait = user ? cooldownLeft(user) : 0;
+    if (wait > 0) return res.status(429).json({ error: `Tunggu ${wait} detik sebelum bergabung ke game baru.`, wait });
     const game = await chess.joinPlayerGame(String(req.body?.code || ""), String(user?.nama || "Pemain").slice(0, 20), id);
+    if (user) startCooldown(user);
     res.setHeader("Cache-Control", "no-store");
     res.json(chessState(game, id, `Masuk room ${game.code}.`));
   }));
