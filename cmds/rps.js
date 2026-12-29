@@ -181,7 +181,7 @@ module.exports = {
       clearTimeout(s.timer);
       sessions.delete(nomor);
       await usersData.clearTask(nomor).catch(() => {});
-      return api.reply(`Gagal mengirim permainan ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.\nAlasan: ${String(e?.message || e).slice(0, 300)}`);
+      return api.reply(grp.dmFailText("permainan", e, dmJid));
     }
     return api.reply("Gameplay RPS sudah dimulai, silahkan periksa DM bot anda.");
   },

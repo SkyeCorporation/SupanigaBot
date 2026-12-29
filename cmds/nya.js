@@ -14,12 +14,16 @@ module.exports = {
     if (String(args?.[0] || "").toLowerCase() === "dm") {
       // Grup: jawab Nyaaw.. di grup, kirim Meow.. ke chat pribadi. Chat pribadi: cukup Meow..
       const dm = await grp.dmTarget(usersData, event.senderNumber, event);
-      if (!event.isGroup) return api.sendMessage("Meow..", dm);
+      if (!event.isGroup) {
+        try { return await api.sendMessage("Meow..", dm); }
+        catch (e) { console.warn(`[nya] kirim DM (${dm}) gagal: ${e?.message || e}`); return api.reply(grp.dmFailText("pesan", e, dm)).catch(() => {}); }
+      }
       await api.sendMessage("Nyaaw..");
       try {
         await api.sendMessage("Meow..", dm);
       } catch (e) {
-        await api.reply("Gagal mengirim ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.").catch(() => {});
+        console.warn(`[nya] kirim DM (${dm}) gagal: ${e?.message || e}`);
+        await api.reply(grp.dmFailText("pesan", e, dm)).catch(() => {});
       }
       return;
     }

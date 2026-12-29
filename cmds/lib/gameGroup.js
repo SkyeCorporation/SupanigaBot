@@ -54,4 +54,10 @@ function acceptsAnswer(event, quotedId) {
 
 const REPLY_HINT = "\n\nBalas (reply) pesan ini untuk menjawab.";
 
-module.exports = { remember, announce, dmJidFor, dmTarget, fbGroup, acceptsAnswer, REPLY_HINT };
+/** Pesan gagal kirim ke DM yang memuat alasan asli dari platform (tanpa menebak penyebab). */
+function dmFailText(what, error, target) {
+  const reason = String(error?.message || error || "tidak diketahui").replace(/\s+/g, " ").slice(0, 300);
+  return `Gagal mengirim ${what} ke DM (tujuan: ${target}).\nAlasan: ${reason}`;
+}
+
+module.exports = { dmFailText, remember, announce, dmJidFor, dmTarget, fbGroup, acceptsAnswer, REPLY_HINT };

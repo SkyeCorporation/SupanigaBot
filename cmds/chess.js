@@ -226,7 +226,7 @@ module.exports = {
       console.warn(`[chess] kirim ke DM (${dmJid}) gagal: ${e?.message || e}`);
       drop(s);
       await usersData.clearTask(nomor).catch(() => {});
-      return api.reply(`Gagal mengirim papan ke DM. Kirim pesan ke bot secara pribadi lebih dulu, lalu coba lagi.\nAlasan: ${String(e?.message || e).slice(0, 120)}`);
+      return api.reply(grp.dmFailText("papan", e, dmJid));
     }
     if (viaDm) return api.reply(`Permainan catur melawan Michelle Chess (${LEVELS[sub]}) sudah dimulai, silahkan periksa DM bot anda.`);
   },

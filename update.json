@@ -5,6 +5,7 @@
   "branch": "FBA",
   "updatedAt": "2026-12-07",
   "updates": [
+    "Gagal kirim ke DM (nya dm, gsw, mathr, shiritori, rps, chess) kini menampilkan alasan asli dari platform beserta tujuannya, tanpa saran tebakan",
     "Facebook Messenger: DM tidak lagi salah dikenali sebagai grup (threadID berbeda dari senderID bukan tanda grup), dan balasan terkutip yang gagal otomatis dicoba tanpa kutipan lalu sebagai chat satu orang, tanpa pesan ganda",
     "Setiap bot punya stiker ekspresi sendiri: Michelle di expressionAI/, Personality Bot di expressionAI/NamaBot/ (contoh expressionAI/Rina/). Personality Bot WhatsApp kini bisa login lewat Pairing Code dari dashboard admin (tab QR atau Pairing Code di kartu bot)",
     "Bot catur kini bernama Michelle Chess dengan foto profil baru, berpikir dengan jeda acak dan jam bot ikut berkurang. Inventory di web didesain ulang mengikuti kartu inventory bot (tema malam dan emas, bintang, jumlah, kunci, halaman), tampilan catur dan inventory disesuaikan untuk HP dan komputer, ikon memakai SVG",
