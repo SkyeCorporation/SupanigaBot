@@ -96,6 +96,7 @@ export function startPersonality(row) {
   child.stderr.on("data", (d) => pushLog(rt, d, prefix));
   child.on("message", (msg) => {
     if (msg?.type === "status" && msg.status) rt.status = { ...rt.status, ...msg.status };
+    if (msg?.type === "wa-pair-result") { const done = pairPending.get(msg.id); if (done) { pairPending.delete(msg.id); done(msg); } }
     if (msg?.type === "wa-send-result") { const done = waPending.get(msg.id); if (done) { waPending.delete(msg.id); done(!!msg.ok); } }
   });
   child.on("exit", (code, signal) => {
@@ -154,7 +155,7 @@ export function listPersonalities() {
     return {
       id: row.id, name: row.name, builtin: false, wa: !!row.wa, fb: !!row.fb, persona: row.persona,
       status: s.status || "disconnected", qr: s.qr || null, botNumber: s.botNumber || null, botName: s.botName || null,
-      connectedAt: s.connectedAt || null, facebook: s.facebook || null, running: !!rt?.child, restarts: rt?.restarts || 0,
+      connectedAt: s.connectedAt || null, facebook: s.facebook || null, pairing: s.pairing || null, running: !!rt?.child, restarts: rt?.restarts || 0,
     };
   });
 }
@@ -231,4 +232,28 @@ export function sendWaViaPersona(id, jid, text, timeoutMs = 15000) {
     waPending.set(reqId, (ok) => { clearTimeout(timer); resolve(ok); });
     try { rt.child.send({ type: "wa-send", id: reqId, jid, text }); } catch { clearTimeout(timer); waPending.delete(reqId); resolve(false); }
   });
+}
+
+// ---- Login WhatsApp persona lewat Pairing Code ----
+const pairPending = new Map();
+let pairSeq = 0;
+
+export function pairPersonality(id, phone, timeoutMs = 30000) {
+  const row = personalityData.get(id);
+  const rt = runtimes.get(id);
+  if (!row || row.builtin || !row.wa) return Promise.resolve({ ok: false, status: 404, error: "Personality WhatsApp tidak ditemukan." });
+  if (!rt?.child) return Promise.resolve({ ok: false, status: 503, error: "Bot sedang tidak berjalan. Restart dulu." });
+  return new Promise((resolve) => {
+    const reqId = `${Date.now()}-${++pairSeq}`;
+    const timer = setTimeout(() => { pairPending.delete(reqId); resolve({ ok: false, status: 504, error: "Bot tidak merespons permintaan kode. Coba lagi." }); }, timeoutMs);
+    pairPending.set(reqId, (msg) => { clearTimeout(timer); resolve(msg.ok ? { ok: true, pairing: msg.pairing } : { ok: false, status: msg.status || 500, error: msg.error }); });
+    try { rt.child.send({ type: "wa-pair", id: reqId, phone }); } catch { clearTimeout(timer); pairPending.delete(reqId); resolve({ ok: false, status: 503, error: "Bot tidak dapat dihubungi." }); }
+  });
+}
+
+export function cancelPersonalityPairing(id) {
+  const rt = runtimes.get(id);
+  if (!rt?.child) return { ok: false, error: "Bot sedang tidak berjalan." };
+  try { rt.child.send({ type: "wa-pair-cancel" }); } catch { return { ok: false, error: "Bot tidak dapat dihubungi." }; }
+  return { ok: true };
 }

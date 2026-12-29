@@ -16,7 +16,7 @@ import { usersData, groupsData } from "./database.js";
 import { sqliteEngine } from "./sqlite.js";
 import { logoutBot, recoverSession, sessionBackupInfo, requestPairing, cancelPairing, PairingError } from "./bot.js";
 import { michelleWeb } from "./michelleWeb.js";
-import { listPersonalities, createPersonality, deletePersonality, restartPersonality, relinkPersonalityWa, personalityLogs, MAX_PERSONALITIES } from "./personality.js";
+import { listPersonalities, createPersonality, deletePersonality, restartPersonality, relinkPersonalityWa, pairPersonality, cancelPersonalityPairing, personalityLogs, MAX_PERSONALITIES } from "./personality.js";
 import { matchMichelleCall, michelleBody } from "./michelleNames.js";
 import { mountPublicApi } from "./publicApi.js";
 import { runShell, shellEnabled } from "./shell.js";
@@ -347,6 +347,17 @@ export function startWeb() {
     const out = relinkPersonalityWa(String(req.params.id));
     res.status(out.ok ? 200 : 400).json(out);
   });
+  const personaPairHits = new Map();
+  app.post("/api/personalities/:id/pairing", requireAuth, requireSameOrigin, noStore, async (req, res) => {
+    const id = String(req.params.id), now = Date.now();
+    const hits = (personaPairHits.get(id) || []).filter((t) => now - t < 10 * 60_000);
+    if (hits.length && now - hits.at(-1) < 10_000) return res.status(429).json({ error: "Tunggu beberapa detik sebelum meminta kode lagi." });
+    if (hits.length >= 6) return res.status(429).json({ error: "Terlalu banyak permintaan kode. Coba lagi dalam beberapa menit." });
+    hits.push(now); personaPairHits.set(id, hits);
+    const out = await pairPersonality(id, req.body?.phone);
+    res.status(out.ok ? 200 : out.status || 500).json(out.ok ? { ok: true, pairing: out.pairing } : { error: out.error });
+  });
+  app.delete("/api/personalities/:id/pairing", requireAuth, requireSameOrigin, noStore, (req, res) => res.json(cancelPersonalityPairing(String(req.params.id))));
   app.get("/api/personalities/:id/logs", requireAuth, noStore, (req, res) => res.json({ ok: true, lines: personalityLogs(String(req.params.id)) }));
   // ---- Michelle AI (chat dan telepon dari dashboard). Rekaman suara hanya diproses di memori. ----
   const michelleError = (res, error) => res.status(error?.status || 500).json({ error: String(error?.message || error).slice(0, 300) });

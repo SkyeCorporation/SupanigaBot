@@ -34,6 +34,22 @@ export function runPersonaChild({ startBot, startFacebook }) {
       send({ type: "wa-send-result", id: msg.id, ok });
       return;
     }
+    if (msg?.type === "wa-pair") {
+      // Login lewat Pairing Code pada socket persona ini (alternatif QR). Kode tidak pernah dicatat di log.
+      const bot = await import("./bot.js");
+      try {
+        const pairing = await bot.requestPairing(msg.phone);
+        send({ type: "wa-pair-result", id: msg.id, ok: true, pairing });
+      } catch (e) {
+        const known = e instanceof bot.PairingError;
+        send({ type: "wa-pair-result", id: msg.id, ok: false, status: known ? e.status : 500, error: known ? e.message : "Terjadi kesalahan saat membuat kode." });
+      }
+      return;
+    }
+    if (msg?.type === "wa-pair-cancel") {
+      try { (await import("./bot.js")).cancelPairing(); } catch { /* abaikan */ }
+      return;
+    }
     if (msg?.type === "wa-logout") {
       try { (await import("./bot.js")).logoutBot?.(); } catch (e) { log.error(`[persona] logout: ${e?.message || e}`); }
     }

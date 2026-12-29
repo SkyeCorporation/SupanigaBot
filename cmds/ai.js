@@ -451,7 +451,18 @@ function normalizeWord(value) {
 }
 
 /** Daftar ekspresi yang tersedia: [{ name, file }]. Dibaca ulang setiap kali agar gambar baru langsung terpakai. */
-function listExpressions(dir = EXPRESSION_DIR) {
+/** Folder ekspresi bot ini: Michelle di akar expressionAI/, Personality Bot di expressionAI/<NamaBot>/ (tanpa fallback ke Michelle). */
+function expressionDirFor() {
+ if (!personaRt.isPersona) return EXPRESSION_DIR;
+ const want = new Set([normalizeWord(personaRt.name), normalizeWord(personaRt.id)].filter(Boolean));
+ try {
+ const hit = fs.readdirSync(EXPRESSION_DIR, { withFileTypes: true }).find((e) => e.isDirectory() && want.has(normalizeWord(e.name)));
+ return hit ? path.join(EXPRESSION_DIR, hit.name) : null;
+ } catch { return null; }
+}
+
+function listExpressions(dir = expressionDirFor()) {
+ if (!dir) return [];
  try {
  return fs.readdirSync(dir, { withFileTypes: true })
  .filter((entry) => entry.isFile() && /\.(png|jpe?g)$/i.test(entry.name))

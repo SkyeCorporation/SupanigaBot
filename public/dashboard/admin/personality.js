@@ -19,6 +19,7 @@
   const form = $("#personaForm");
   if (!list || !form) return;
   let lastSig = "";
+  const pairMode = new Map();
 
   function badge(p) {
     if (!p.running) return ["berhenti", "bad"];
@@ -34,7 +35,13 @@
     const meta = [];
     if (p.wa) meta.push(`WA: ${esc(p.botNumber || (p.status === "qr" ? "menunggu scan" : "belum tertaut"))}`);
     if (p.fb) meta.push(`FB: ${p.facebook?.online ? "online" : "menyambung"}`);
-    const qr = p.status === "qr" && p.qr ? `<div class="persona-qr"><img alt="QR ${esc(p.name)}" src="${esc(p.qr)}"/></div><p class="persona-desc" style="text-align:center">Buka WhatsApp > Perangkat tertaut > Tautkan perangkat, lalu scan QR ini.</p>` : "";
+    const pm = pairMode.get(p.id) === "pair";
+    const pr = p.pairing;
+    const tabs = p.wa && p.status === "qr" && !p.builtin ? `<div class="persona-tabs"><button type="button" class="${pm ? "" : "on"}" data-act="mode" data-mode="qr" data-id="${esc(p.id)}">QR</button><button type="button" class="${pm ? "on" : ""}" data-act="mode" data-mode="pair" data-id="${esc(p.id)}">Pairing Code</button></div>` : "";
+    const pairBox = pm && p.status === "qr" && !p.builtin ? (pr
+      ? `<div class="persona-code"><div class="persona-codeval" data-copy="${esc(pr.code)}">${esc(pr.code)}</div><p class="persona-desc" style="text-align:center">Nomor ${esc(pr.phone)}. Buka WhatsApp > Perangkat tertaut > Tautkan dengan nomor telepon, lalu masukkan kode ini. Berlaku sampai ${new Date(pr.expiresAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}.</p><button class="btn btn-ghost sm" data-act="pairCancel" data-id="${esc(p.id)}" type="button">Batalkan kode</button></div>`
+      : `<div class="persona-pair"><input type="tel" inputmode="numeric" autocomplete="off" placeholder="Nomor WhatsApp, contoh 628123456789" aria-label="Nomor WhatsApp ${esc(p.name)}" data-phone="${esc(p.id)}"/><button class="btn btn-primary sm" data-act="pair" data-id="${esc(p.id)}" type="button">Buat kode</button></div><p class="persona-desc">Nomor dengan kode negara, tanpa tanda plus.</p>`) : "";
+    const qr = !pm && p.status === "qr" && p.qr ? `<div class="persona-qr"><img alt="QR ${esc(p.name)}" src="${esc(p.qr)}"/></div><p class="persona-desc" style="text-align:center">Buka WhatsApp > Perangkat tertaut > Tautkan perangkat, lalu scan QR ini.</p>` : "";
     const btns = p.builtin
       ? ""
       : `<div class="persona-btns">
@@ -46,7 +53,7 @@
       <div class="persona-top"><span class="persona-name">${esc(p.name)}</span><span class="persona-badge ${tone}">${label}</span></div>
       <div class="persona-meta">${p.builtin ? '<span class="persona-badge">bot utama</span>' : ""}${meta.map((m) => `<span>${m}</span>`).join("")}</div>
       ${p.persona ? `<p class="persona-desc">${esc(p.persona)}</p>` : ""}
-      ${qr}${btns}
+      ${tabs}${pairBox}${qr}${btns}
     </div>`;
   }
 
@@ -56,7 +63,7 @@
     if (!r.ok || !r.data?.items) return;
     const items = r.data.items;
     $("#personaCount").textContent = `${items.length - 1} / ${r.data.max} tambahan`;
-    const sig = JSON.stringify(items.map((p) => [p.id, p.status, p.running, p.botNumber, p.facebook?.online, p.qr ? p.qr.length : 0, p.qr ? p.qr.slice(-40) : ""]));
+    const sig = JSON.stringify(items.map((p) => [p.id, p.status, p.running, p.botNumber, p.facebook?.online, p.qr ? p.qr.length : 0, p.qr ? p.qr.slice(-40) : "", p.pairing?.code || "", pairMode.get(p.id) || ""]));
     if (sig === lastSig) return;
     lastSig = sig;
     list.innerHTML = items.map(card).join("");
@@ -80,10 +87,21 @@
     } finally { btn.disabled = false; }
   });
   list.addEventListener("click", async (e) => {
+    const cp = e.target.closest("[data-copy]");
+    if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); toast("Kode disalin"); } catch { /* abaikan */ } return; }
     const b = e.target.closest("button[data-act]");
     if (!b) return;
     const id = encodeURIComponent(b.dataset.id);
     const act = b.dataset.act;
+    if (act === "mode") { pairMode.set(b.dataset.id, b.dataset.mode); lastSig = ""; refresh(); return; }
+    if (act === "pair") {
+      const input = list.querySelector(`input[data-phone="${CSS.escape(b.dataset.id)}"]`);
+      b.disabled = true;
+      const r = await api(`/api/personalities/${id}/pairing`, { method: "POST", body: JSON.stringify({ phone: input?.value || "" }) });
+      toast(r.data?.ok ? "Kode pairing dibuat" : r.data?.error || "Gagal membuat kode");
+      b.disabled = false; lastSig = ""; refresh(); return;
+    }
+    if (act === "pairCancel") { await api(`/api/personalities/${id}/pairing`, { method: "DELETE" }); lastSig = ""; refresh(); return; }
     if (act === "delete") {
       if (!confirm(`Hapus Personality "${b.dataset.name}"? Sesi WhatsApp, cookie, dan registrasi grupnya ikut dihapus.`)) return;
       const r = await api(`/api/personalities/${id}`, { method: "DELETE" });
