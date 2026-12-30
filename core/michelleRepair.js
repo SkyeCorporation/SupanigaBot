@@ -18,6 +18,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
 import { ROOT } from "./paths.js";
+import { pickKeys as amagiPick, getBrain as amagiBrain, brainReady as amagiReady } from "./amagi.js";
 
 const require = createRequire(import.meta.url);
 
@@ -148,48 +149,18 @@ function statusLabel(s) {
 /* ---------- Otak Gemini ---------- */
 
 export function brainKeys(env = process.env) {
-  const keys = [env.GEMINI_API_KEY, env.GEMINI_API_KEY_2, env.GEMINI_API_KEY_3, env.GEMINI_API_KEY_4, env.GEMINI_API_KEY_5]
-    .map((k) => String(k || "").trim())
-    .filter((k) => k && !k.startsWith("__"));
-  const uniq = keys.filter((k, i) => keys.indexOf(k) === i);
-  const a = String(env.MICHELLE_BRAIN_A_KEY || "").trim() || uniq[0] || "";
-  let b = String(env.MICHELLE_BRAIN_B_KEY || "").trim() || uniq.find((k) => k !== a) || a;
+  const override = (n) => String(env[n] || "").trim();
+  let picked = [];
+  try { picked = amagiPick(2, env); } catch { picked = []; }
+  const a = override("MICHELLE_BRAIN_A_KEY") || picked[0] || "";
+  const b = override("MICHELLE_BRAIN_B_KEY") || picked[1] || a;
   return { a, b, separate: !!a && !!b && a !== b };
 }
 
-function modelList(env = process.env) {
-  const main = String(env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
-  const extra = String(env.GEMINI_FALLBACK_MODELS ?? "gemini-4-hydrogen").split(/[,\s]+/).filter(Boolean);
-  return [main, ...extra].filter((m, i, all) => m && all.indexOf(m) === i);
-}
-
-async function gemini({ key, system, user, json = false, search = false, fetchImpl = fetch, maxTokens = 1200 }) {
-  if (!key) throw new Error("API key otak belum diisi");
-  let lastErr = "";
-  for (const model of modelList()) {
-    const body = {
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: maxTokens, ...(json && !search ? { responseMimeType: "application/json" } : {}) },
-      ...(search ? { tools: [{ googleSearch: {} }] } : {}),
-    };
-    try {
-      const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": key },
-        signal: AbortSignal.timeout(50_000),
-        body: JSON.stringify(body),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { lastErr = maskSecrets(data.error?.message || `HTTP ${res.status}`); continue; }
-      const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
-      if (text) return text;
-      lastErr = "jawaban kosong";
-    } catch (e) {
-      lastErr = maskSecrets(e.message || e);
-    }
-  }
-  throw new Error(lastErr || "AI gagal");
+async function gemini({ key, system, user, json = false, search = false, fetchImpl, maxTokens = 1200 }) {
+  // Semua panggilan AI lewat Amagi: brain aktif Amagi, key Gemini dibagi bersama Michelle.
+  const { ask } = await import("./amagi.js");
+  return ask({ key, system, user, json, search, fetchImpl, maxTokens });
 }
 
 function parseJson(text) {
@@ -279,7 +250,7 @@ export async function processErrors(entries, { fetchImpl, env = process.env } = 
   let tasks;
   let mode = "heuristic";
   try {
-    if (!keys.a) throw new Error("tanpa API key");
+    if (!keys.a && !(amagiBrain() !== 1 && amagiReady(amagiBrain()).ready)) throw new Error("tanpa API key");
     const reportA = await brainA(entries, { key: keys.a, fetchImpl });
     summary = String(reportA.summary || "").slice(0, 600);
     const built = buildTasks(entries, reportA.issues);
@@ -360,7 +331,7 @@ export async function resolveIntent(text, { fetchImpl, env = process.env } = {})
   const t = String(text || "").trim();
   if (!t || t.length > 300) return null;
   const keys = brainKeys(env);
-  if (!keys.b) return null;
+  if (!keys.b && amagiBrain() === 1) return null;
   try {
     const out = await gemini({
       key: keys.b, fetchImpl, json: true, maxTokens: 60,

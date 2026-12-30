@@ -146,7 +146,7 @@ function toGeminiResponse(result) {
   return { candidates: [{ content: { role: "model", parts }, finishReason: choice.finish_reason || "STOP" }] };
 }
 
-const originalFetch = globalThis.fetch.bind(globalThis);
+const originalFetch = globalThis.__supanigaOriginalFetch || (globalThis.__supanigaOriginalFetch = globalThis.fetch.bind(globalThis));
 if (!globalThis.__supanigaBrainFetchInstalled) {
   globalThis.__supanigaBrainFetchInstalled = true;
   globalThis.fetch = async (input, init = {}) => {

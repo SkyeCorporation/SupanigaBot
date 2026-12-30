@@ -129,6 +129,16 @@ const PUBLIC_TOOLS = [
 
 const LUXION_TOOLS = [
  {
+ name: "amagi_perintah",
+ description: "Teruskan perintah Luxion ke Amagi AI (alat perbaikan/Repair Tools bot). Amagi bisa: analisis error di log, lihat daftar tugas perbaikan, jalankan perbaikan aman (restart Messenger, simpan sesi, muat ulang config, bersihkan log), minta bantuan admin, cek status brain. Hasilnya berupa ringkasan; sampaikan ke Luxion dengan gayamu. Amagi memakai API key yang sama dengan kamu, jadi key-mu tidak terbebani.",
+ parameters: { type: "object", properties: { perintah: { type: "string", description: "Perintah Luxion apa adanya, mis. 'analisis error terbaru lalu perbaiki'." } }, required: ["perintah"] },
+ },
+ {
+ name: "amagi_brain",
+ description: "Cek atau atur brain Amagi AI (terpisah dari brain Michelle). aksi: list (daftar brain beserta siap/tidak), cek (live: ping tiap brain untuk melihat mana yang menyala), ganti (pakai id untuk memindahkan Amagi ke brain lain).",
+ parameters: { type: "object", properties: { aksi: { type: "string", enum: ["list", "cek", "ganti"] }, id: { type: "integer", description: "Nomor brain untuk aksi ganti" } }, required: ["aksi"] },
+ },
+ {
  name: "kirim_balasan",
  description: "Balas Luxion langsung di chat ini SEKARANG tanpa menunggu loop selesai. Pakai sesuai kemauanmu: kabar progres saat memakai shell atau beberapa putaran tool, temuan penting, atau pertanyaan ke Luxion. Bukan untuk jawaban akhir.",
  parameters: { type: "object", properties: { text: { type: "string", description: "Isi pesan untuk Luxion (boleh dengan aksi roleplay *...*)" } }, required: ["text"] },
@@ -278,6 +288,16 @@ async function runLuxionTool(name, args, ctx) {
  // Pengaman berlapis: semua tool agentic khusus Luxion, walau pemanggil lupa memeriksa.
  if (!ctx?.isLuxion) return { ok: false, error: "Tool ini khusus Luxion." };
  if (name === "kirim_balasan") return sendLiveReply(args || {}, ctx);
+ if (name === "amagi_perintah" || name === "amagi_brain") {
+ const amagi = await import("../core/amagi.js");
+ if (name === "amagi_perintah") return amagi.runCommand(args?.perintah, { isLuxion: ctx.isLuxion });
+ const aksi = String(args?.aksi || "list");
+ if (aksi === "ganti") {
+ try { const id = amagi.setBrain(args?.id); return { ok: true, brain: id, ringkasan: amagi.statusText(await amagi.status()) }; } catch (e) { return { ok: false, error: e.message }; }
+ }
+ const s = await amagi.status({ live: aksi === "cek" });
+ return { ok: true, ringkasan: amagi.statusText(s), brains: s.brains.map((b) => ({ id: b.id, nama: b.name, siap: b.ready, menyala: b.online, amagi: b.amagiActive, michelle: b.michelleActive })) };
+ }
  const { api } = ctx;
  const { usersData } = await import("../core/database.js");
  const { config } = await import("../core/config.js");
@@ -575,6 +595,7 @@ function systemInstruction(expressions, isLuxion = false, admin = null, { isGrou
  ...style,
  "Tools: buat_pdf, kirim_balasan, lihat_status, atur_uang, atur_level, jalankan_shell, list_path, baca_file, tulis_file, pindah_file, hapus_path.",
  "KEBEBASAN KHUSUS LUXION: kamu boleh memutuskan sendiri, kapan pun kamu mau, untuk memakai shell dan beberapa putaran tool tanpa menunggu diminta. Kamu juga boleh membalas Luxion langsung di tengah proses dengan tool kirim_balasan (kabar progres, temuan penting, atau bertanya). Pakai secukupnya (maksimal 6 kali per permintaan) dan jangan mengulang isi yang sama di jawaban akhir. Jawaban akhir tetap wajib berisi kesimpulan.",
+ "AMAGI AI: ada alat perbaikan bernama Amagi AI. Bila Luxion meminta menganalisis error, memperbaiki, atau mengecek/mengganti brain Amagi, panggil tool amagi_perintah atau amagi_brain, lalu laporkan ringkasan hasilnya ke Luxion dengan gayamu. Amagi berbagi API key denganmu sehingga key-mu tidak terbebani.",
  "SHELL — PENTING: Jika Luxion menyebut shell, terminal, bash, command, jalankan, eksekusi, cek sintaks, npm, git, ls, node, atau minta menjalankan perintah: LANGSUNG panggil tool jalankan_shell pada giliran pertama. Jangan hanya bilang 'baik' atau menjelaskan tanpa mengeksekusi. Kamu bebas memakai shell kapan saja dibutuhkan agar jawaban akurat.",
  "Coding/agent loop: list_path/baca_file → tulis_file/pindah_file → jalankan_shell sampai selesai. Jangan berhenti di rencana.",
  "Path relatif ke root bot. Jangan sentuh .git, node_modules, session, .env, database *.db.",
