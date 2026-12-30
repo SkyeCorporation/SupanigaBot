@@ -38,6 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/dashboard/users/users.css?v=5" />
+    <link rel="stylesheet" href="/dashboard/shared/theme.css?v=1" />
   </head>
   <body>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -78,7 +79,8 @@
     </header>
 
     <main>
-      <section class="hero">
+      <section class="hero hero-split">
+        <div class="hero-copy" data-reveal>
         <p class="kicker">SKYE CORPORATION</p>
         <h1>Supaniga <span class="grad">MX</span></h1>
         <p class="lead">Cek status pemain, dengarkan atau unduh musik dari YouTube, dan bergabung dengan komunitas kami di WhatsApp. Masuk untuk melihat status live kamu, atau lanjut sebagai pengunjung.</p>
@@ -86,6 +88,8 @@
           <a class="btn primary wa" href="https://chat.whatsapp.com/L70PXRjjv7rJOhUWlkqo8O" target="_blank" rel="noopener noreferrer"><svg class="i"><use href="#i-wa"/></svg>Gabung grup WhatsApp</a>
           <a class="btn" href="#musik"><svg class="i"><use href="#i-music"/></svg>Putar musik</a>
         </div>
+      </div>
+        <div class="hero3d stage3d" aria-hidden="true"><canvas data-crystal></canvas></div>
       </section>
 
       <section id="live" class="card live" aria-labelledby="h-live" hidden>
@@ -213,5 +217,6 @@
       <span>Musik dari YouTube hanya untuk keperluan pribadi.</span>
     </footer>
     <script src="/dashboard/users/users.js?v=5"></script>
+  <script src="/dashboard/shared/fx.js" defer></script>
   </body>
 </html>

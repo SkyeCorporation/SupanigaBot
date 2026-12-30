@@ -70,7 +70,7 @@
         }
       }
       for (const p of pts) {
-        ctx.fillStyle = "rgba(163,230,53,.65)";
+        ctx.fillStyle = "rgba(143,123,255,.7)";
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
       }
       if (!reduce) requestAnimationFrame(frame);

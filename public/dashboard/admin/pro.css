@@ -88,7 +88,7 @@
 .upd-commits li { position: relative; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; padding: 8px 0 8px 22px; }
 .upd-commits li::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--border-strong); }
 .upd-commits li::after { content: ""; position: absolute; left: 0; top: 14px; width: 12px; height: 12px; border: 2px solid var(--accent); border-radius: 50%; background: var(--bg); }
-.upd-commits .h { align-self: center; padding: 1px 7px; border-radius: 6px; color: var(--accent-2); background: rgba(163,230,53,.1); font: 600 .72rem var(--font-mono); }
+.upd-commits .h { align-self: center; padding: 1px 7px; border-radius: 6px; color: var(--accent-2); background: rgba(143,123,255,.1); font: 600 .72rem var(--font-mono); }
 .upd-commits .s { overflow-wrap: anywhere; font-size: .86rem; }
 .upd-commits .m { grid-column: 2; color: var(--muted); font-size: .72rem; }
 .upd-note { display: flex; gap: 8px; margin: 14px 0 0; color: var(--muted); font-size: .76rem; line-height: 1.5; }

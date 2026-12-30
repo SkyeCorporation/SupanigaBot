@@ -31,20 +31,26 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/dashboard/users/users.css?v=2" />
+    <link rel="stylesheet" href="/dashboard/shared/theme.css?v=1" />
     <style>
-      .gate{position:relative;z-index:1;min-height:100vh;display:grid;place-content:center;gap:28px;padding:32px 16px;max-width:760px;margin:0 auto}
-      .gate .brandbig{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
-      .gate .brandbig img{width:72px;height:72px;border-radius:50%;background:#fff}
-      .gate h1{font-size:clamp(30px,7vw,48px)}
-      .gate p{margin:0;color:var(--muted)}
-      .choices{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-      .choice{display:flex;flex-direction:column;gap:10px;padding:22px;border-radius:var(--r);border:1px solid var(--border);background:var(--surface);color:inherit;text-decoration:none;transition:border-color .15s,transform .15s;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
-      .choice:hover{border-color:var(--border2);transform:translateY(-2px)}
-      .choice .i{width:30px;height:30px;color:var(--accent)}
-      .choice b{font-size:19px}.choice span{color:var(--muted);font-size:14px;line-height:1.5}
-      .choice em{margin-top:auto;font-style:normal;font-weight:600;color:var(--accent);font-size:14px}
-      .choice.admin .i,.choice.admin em{color:#a3e635}
-      @media(max-width:560px){.choices{grid-template-columns:1fr}}
+      .entry{position:relative;z-index:1;min-height:100vh;display:grid;align-content:center;justify-items:center;gap:22px;padding:28px 16px 40px;max-width:900px;margin:0 auto}
+      .entry .hero3d{width:min(460px,86vw);aspect-ratio:1/1;margin-bottom:-70px}
+      .entry .brandbig{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;position:relative}
+      .entry h1{font-size:clamp(38px,9vw,72px);margin:0}
+      .entry p{margin:0;color:var(--muted)}
+      .entry .sub{font-size:clamp(15px,2.4vw,18px);max-width:520px;line-height:1.55}
+      .choices{display:grid;grid-template-columns:1fr 1fr;gap:16px;width:100%;margin-top:14px}
+      .choice{display:flex;flex-direction:column;gap:10px;padding:24px;border-radius:22px;border:1px solid var(--border);background:var(--surface);color:inherit;text-decoration:none;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);overflow:hidden}
+      .choice .badge3d{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(145deg,rgba(92,225,255,.22),rgba(143,123,255,.18));border:1px solid var(--border2);box-shadow:0 12px 30px -12px rgba(92,225,255,.6),0 1px 0 rgba(255,255,255,.18) inset}
+      .choice .badge3d .sico{width:28px;height:28px}
+      .choice b{font-size:20px}.choice span.d{color:var(--muted);font-size:14px;line-height:1.55}
+      .choice em{margin-top:auto;font-style:normal;font-weight:700;color:var(--accent);font-size:14px;display:flex;align-items:center;gap:6px}
+      .choice.admin .badge3d{background:linear-gradient(145deg,rgba(143,123,255,.26),rgba(77,242,192,.16))}
+      .choice.admin .sico,.choice.admin em{color:#b9a9ff}
+      .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+      .chips span{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;border:1px solid var(--border);background:rgba(14,20,40,.6);font-size:13px;color:var(--muted)}
+      .chips .sico{width:16px;height:16px;filter:none}
+      @media(max-width:620px){.choices{grid-template-columns:1fr}.entry .hero3d{margin-bottom:-50px}}
     </style>
   </head>
   <body>
@@ -53,17 +59,24 @@
       <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9 12l2.2 2.2L15.5 10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     </defs></svg>
     <div class="bg" aria-hidden="true"><div class="grid"></div><div class="orb a"></div><div class="orb b"></div></div>
-    <main class="gate">
-      <div class="brandbig">
-        <img src="/dashboard/icon-192.png" alt="Skye Corporation" />
+    <main class="entry">
+      <div class="hero3d stage3d" aria-hidden="true"><canvas data-crystal></canvas></div>
+      <div class="brandbig" data-reveal>
         <p class="kicker">SKYE CORPORATION</p>
         <h1>Supaniga <span class="grad">MX</span></h1>
-        <p>Pilih cara kamu masuk.</p>
+        <p class="sub">Whois, musik, catur, dan komunitas dalam satu tempat. Pilih cara kamu masuk.</p>
+      </div>
+      <div class="chips" data-reveal aria-hidden="true">
+        <span><svg class="sico"><use href="/dashboard/shared/icons.svg#s-chess"/></svg>Catur</span>
+        <span><svg class="sico"><use href="/dashboard/shared/icons.svg#s-music"/></svg>Musik</span>
+        <span><svg class="sico"><use href="/dashboard/shared/icons.svg#s-whois"/></svg>Whois</span>
+        <span><svg class="sico"><use href="/dashboard/shared/icons.svg#s-community"/></svg>Komunitas</span>
       </div>
       <nav class="choices" aria-label="Pilih akses">
-        <a class="choice" href="/dashboard/users/"><svg class="i"><use href="#i-user"/></svg><b>Masuk sebagai Users</b><span>Whois, putar atau unduh musik, dan gabung grup WhatsApp. Tanpa login.</span><em>Lanjut</em></a>
-        <a class="choice admin" href="/dashboard/admin/"><svg class="i"><use href="#i-shield"/></svg><b>Masuk sebagai Admin</b><span>Kelola bot: QR, console, shell, file manager, dan Personality Bot. Perlu password.</span><em>Lanjut</em></a>
+        <a class="choice" data-tilt="7" data-reveal href="/dashboard/users/"><span class="badge3d"><svg class="sico"><use href="/dashboard/shared/icons.svg#s-user"/></svg></span><b>Masuk sebagai Users</b><span class="d">Whois, putar atau unduh musik, main catur melawan Michelle, dan gabung grup WhatsApp.</span><em>Lanjut <svg class="sico" style="width:16px;height:16px;filter:none"><use href="/dashboard/shared/icons.svg#s-bolt"/></svg></em></a>
+        <a class="choice admin" data-tilt="7" data-reveal href="/dashboard/admin/"><span class="badge3d"><svg class="sico"><use href="/dashboard/shared/icons.svg#s-shield"/></svg></span><b>Masuk sebagai Admin</b><span class="d">Kelola bot: QR, console, shell, file manager, Personality Bot, cookie, dan stiker. Perlu password.</span><em>Lanjut <svg class="sico" style="width:16px;height:16px;filter:none"><use href="/dashboard/shared/icons.svg#s-bolt"/></svg></em></a>
       </nav>
     </main>
+    <script src="/dashboard/shared/fx.js" defer></script>
   </body>
 </html>
