@@ -359,6 +359,52 @@ export function startWeb() {
   });
   app.delete("/api/personalities/:id/pairing", requireAuth, requireSameOrigin, noStore, (req, res) => res.json(cancelPersonalityPairing(String(req.params.id))));
   app.get("/api/personalities/:id/logs", requireAuth, noStore, (req, res) => res.json({ ok: true, lines: personalityLogs(String(req.params.id)) }));
+  // ---- Aset per bot: cookie Facebook dan stiker ekspresi ----
+  const botFail = (res, out) => res.status(out.status || 400).json({ error: out.error });
+  app.get("/api/bots", requireAuth, noStore, async (_req, res) => res.json({ ok: true, items: (await import("./botAssets.js")).listBots() }));
+  app.get("/api/bots/:id/cookie", requireAuth, noStore, async (req, res) => {
+    const out = (await import("./botAssets.js")).readCookie(String(req.params.id));
+    out.ok ? res.json(out) : botFail(res, out);
+  });
+  app.put("/api/bots/:id/cookie", requireAuth, requireSameOrigin, noStore, async (req, res) => {
+    const assets = await import("./botAssets.js");
+    const out = assets.writeCookie(String(req.params.id), req.body?.cookie);
+    if (!out.ok) return botFail(res, out);
+    log.warn(`[Bot] cookie ${out.row.name} diperbarui dari dashboard`);
+    let restarted = false;
+    if (req.body?.restart) {
+      try {
+        if (out.row.builtin) {
+          const fb = await import("./facebook.js");
+          fb.stopFacebook();
+          setTimeout(() => fb.startFacebook().catch(() => {}), 2500);
+          restarted = true;
+        } else {
+          restarted = !!(await restartPersonality(out.row.id)).ok;
+        }
+      } catch { /* cookie tetap tersimpan */ }
+    }
+    res.json({ ok: true, info: out.info, restarted });
+  });
+  app.get("/api/bots/:id/stickers", requireAuth, noStore, async (req, res) => {
+    const out = (await import("./botAssets.js")).stickersOf(String(req.params.id));
+    out.ok ? res.json(out) : botFail(res, out);
+  });
+  app.get("/api/bots/:id/stickers/:file", requireAuth, noStore, async (req, res) => {
+    const f = (await import("./botAssets.js")).stickerFile(String(req.params.id), String(req.params.file));
+    if (!f) return res.status(404).json({ error: "Stiker tidak ditemukan." });
+    res.setHeader("Content-Type", f.kind);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.sendFile(f.file);
+  });
+  app.post("/api/bots/:id/stickers", requireAuth, requireSameOrigin, noStore, express.raw({ type: () => true, limit: "5mb" }), async (req, res) => {
+    const out = (await import("./botAssets.js")).saveSticker(String(req.params.id), req.query.name, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+    out.ok ? res.json(out) : botFail(res, out);
+  });
+  app.delete("/api/bots/:id/stickers/:file", requireAuth, requireSameOrigin, noStore, async (req, res) => {
+    const out = (await import("./botAssets.js")).removeSticker(String(req.params.id), String(req.params.file));
+    out.ok ? res.json(out) : botFail(res, out);
+  });
   // ---- Michelle AI (chat dan telepon dari dashboard). Rekaman suara hanya diproses di memori. ----
   const michelleError = (res, error) => res.status(error?.status || 500).json({ error: String(error?.message || error).slice(0, 300) });
   app.get("/api/michelle/history", requireAuth, noStore, (_req, res) => res.json({ ok: true, messages: michelleWeb.history(40) }));

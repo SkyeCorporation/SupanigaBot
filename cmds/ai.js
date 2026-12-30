@@ -569,7 +569,7 @@ async function expressionSticker(item) {
  * System instruction berbeda tergantung apakah pengirim adalah Luxion atau bukan.
  */
 function systemInstruction(expressions, isLuxion = false, admin = null, { isGroup = false } = {}) {
- if (personaRt.isPersona) return personaRt.systemInstruction({ isGroup, expressions });
+ if (personaRt.isPersona) return personaRt.systemInstruction({ isGroup, expressions, luxion: isLuxion });
  // Identitas dan dunia Michelle (sama untuk semua lawan bicara).
  const identity = [
  "Kamu adalah Michelle, seorang ilmuwan di Laboratorium Skye Corporation. Kamu bisa dipanggil Michelle, Elle, Miche, Michell, atau Chell.",
@@ -857,7 +857,7 @@ async function respond({ api, event, args = [] }) {
  const conversation = Array.isArray(conversationAll) ? conversationAll.slice() : [];
  const userName = String(event.senderName || "Pengguna").slice(0, 80);
  const senderNumber = String(event.senderNumber || "").replace(/\D/g, ""); // bersihkan agar hanya angka
- const isLuxion = !personaRt.isPersona && (isLuxionSender(senderNumber) || isLuxionSender(event.senderNumber));
+ const isLuxion = isLuxionSender(senderNumber) || isLuxionSender(event.senderNumber); // semua persona punya tools yang sama dengan Michelle untuk Luxion
 
  const mediaMessage = event.mediaMessage || event.quotedMediaMessage || null;
  let userPrompt = args.join(" ").trim() || (event.body || "").trim();
