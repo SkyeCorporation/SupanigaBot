@@ -274,6 +274,13 @@ export async function notifyAdminsWithAiSummary() {
     }
 
     markProactive("error-report");
+    // Michelle Brain Repair: dua otak menyusun Task.json, lalu Michelle meminta persetujuan Task Perbaikan.
+    try {
+      const repair = await import("./michelleRepair.js");
+      await repair.afterErrorReport({ entries, sock, recipients: targets.map((t) => String(t).replace(/\D/g, "")) });
+    } catch (error) {
+      try { (await import("./logger.js")).log.warn(`Michelle Repair gagal disiapkan: ${String(error.message || error).slice(0, 120)}`); } catch { /* abaikan */ }
+    }
     clearErrors();
     try {
       const { log } = await import("./logger.js");

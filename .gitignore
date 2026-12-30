@@ -17,6 +17,8 @@ tmp/
 cookieFB.json
 logError.json
 logError.json.tmp
+Task.json
+Task.json.tmp
 database/cache/
 database/arkn/
 gachaData/

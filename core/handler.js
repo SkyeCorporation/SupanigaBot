@@ -140,6 +140,21 @@ export async function handleMessage(sock, msg) {
   const user = await usersData.getOrCreate(nomor, msg.pushName || "Unknown");
   const group = isGroup ? await groupsData.getOrCreate(chatJid, groupMeta?.subject) : null;
   const roleLevel = getRoleLevel({ number: nomor, isGroupAdmin, config });
+  // Balasan admin atas permintaan persetujuan/bantuan Michelle Repair (hanya DM, bukan perintah).
+  if (!isGroup && !isCommand && text) {
+    try {
+      const repair = await import("./michelleRepair.js");
+      if (repair.hasPendingFor(nomor)) {
+        const answer = await repair.handleAdminReply({ number: nomor, text, sock });
+        if (answer) {
+          await sock.sendMessage(chatJid, { text: answer }, { quoted: msg }).catch(() => {});
+          return;
+        }
+      }
+    } catch (error) {
+      log.warn(`Michelle Repair: ${errorText(error)}`);
+    }
+  }
   const allow = shouldRespond({ roleLevel, user, group, isGroup, botId: BOT_ID });
   const registAttempt = !allow.ok && allow.reason === "group_other_bot" && roleLevel >= 2 && isCommand && isRegistCommand(commandName, args);
   if (!allow.ok && !registAttempt) return;
