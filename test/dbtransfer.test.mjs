@@ -78,11 +78,12 @@ test("javaPing membaca status, pemain, dan MOTD; offline memberi alasan jelas", 
   const j = await MC.javaPing({ host: "127.0.0.1", port });
   assert.equal(j.players.online, 3);
   assert.equal(j.motd, "SkyeCorp SMP");
-  const st = await MC.serverStatus({ java: { host: "127.0.0.1", port }, bedrock: { host: "127.0.0.1", port: 9, timeout: 300 } });
+  const st = await MC.serverStatus({ java: { host: "127.0.0.1", port } });
   const txt = MC.statusText(st);
   assert.match(txt, /ONLINE/); assert.match(txt, /Player: \*3\/20\*/); assert.match(txt, /- Luxion/);
   assert.match(txt, /Port: 27710/); assert.match(txt, /Java & Bedrock \(Geyser\)/);
   srv.close();
-  const off = await MC.serverStatus({ java: { host: "127.0.0.1", port, timeout: 800 }, bedrock: { host: "127.0.0.1", port: 9, timeout: 300 } });
-  assert.match(MC.statusText(off), /OFFLINE/);
+  const off = await MC.serverStatus({ java: { host: "127.0.0.1", port, timeout: 800 } });
+  assert.match(MC.statusText(off), /Status: \*SLEEP\*/);
+  assert.doesNotMatch(MC.statusText(off), /OFFLINE/);
 });

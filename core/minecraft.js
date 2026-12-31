@@ -93,30 +93,23 @@ export function bedrockPing({ host = MC.host, port = MC.bedrockPort, timeout = 4
 
 const reason = (e) => ({ ECONNREFUSED: "koneksi ditolak (server mati)", ENOTFOUND: "domain tidak ditemukan", ETIMEDOUT: "tidak merespons", EAI_AGAIN: "DNS gagal" }[e?.code] || (e?.message === "timeout" ? "tidak merespons (timeout)" : String(e?.message || e).slice(0, 80)));
 
+/** Hanya cek Java (Geyser meneruskan Bedrock ke server yang sama, jadi jumlah player sudah mencakup keduanya). */
 export async function serverStatus(opts = {}) {
-  const [j, b] = await Promise.allSettled([javaPing(opts.java), bedrockPing(opts.bedrock)]);
-  return {
-    java: j.status === "fulfilled" ? j.value : { online: false, error: reason(j.reason) },
-    bedrock: b.status === "fulfilled" ? b.value : { online: false, error: reason(b.reason) },
-  };
+  try { return { java: await javaPing(opts.java) }; }
+  catch (e) { return { java: { online: false, error: reason(e) } }; }
 }
 
 export function statusText(st, cfg = MC) {
-  const j = st.java, b = st.bedrock;
-  const on = j.online || b.online;
-  const main = j.online ? j : b.online ? b : null;
-  const l = [`*${cfg.name}*`, "", `Status: *${on ? "ONLINE" : "OFFLINE"}*`];
-  if (main) {
-    l.push(`Player: *${main.players.online}/${cfg.max}*`);
-    if (j.online) l.push(`Java: online (${j.latency} ms)${j.version ? `, ${j.version}` : ""}`);
-    else l.push(`Java: offline (${j.error})`);
-    l.push(b.online ? `Bedrock: online (${b.latency} ms)` : `Bedrock: tidak terdeteksi (${b.error})`);
-    if (main.motd) l.push(`MOTD: ${main.motd}`);
-    const names = j.online ? j.players.sample : [];
-    if (names.length) l.push("", `*Sedang main (${names.length}):*`, ...names.map((n) => `- ${n}`));
-    else if (main.players.online === 0) l.push("", "Belum ada pemain yang online.");
+  const j = st.java;
+  const l = [`*${cfg.name}*`, "", `Status: *${j.online ? "ONLINE" : "SLEEP"}*`];
+  if (j.online) {
+    l.push(`Player: *${j.players.online}/${cfg.max}*`, `Ping: ${j.latency} ms`);
+    if (j.version) l.push(`Versi server: ${j.version}`);
+    if (j.motd) l.push(`MOTD: ${j.motd}`);
+    if (j.players.sample.length) l.push("", `*Sedang main (${j.players.sample.length}):*`, ...j.players.sample.map((n) => `- ${n}`));
+    else if (j.players.online === 0) l.push("", "Belum ada pemain yang online.");
   } else {
-    l.push(`Alasan: ${j.error}`);
+    l.push("Server sedang tidur (sleep). Nyalakan dulu agar bisa dimainkan.");
   }
   l.push("", "*Info Server*", `Address: ${cfg.host}`, `Port: ${cfg.port}`, `Max: ${cfg.max} Player`, `Device: ${cfg.device}`, `Version: ${cfg.version}`);
   return l.join("\n");
