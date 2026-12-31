@@ -75,7 +75,7 @@
 .upd-head span:not(.lbl) { overflow: hidden; font-size: .82rem; text-overflow: ellipsis; white-space: nowrap; }
 .upd-head em { color: var(--muted); font-size: .72rem; font-style: normal; }
 .upd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.upd-field { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 12px; color: var(--accent); background: rgba(125,211,252,.05); }
+.upd-field { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 12px; color: var(--accent); background: rgba(255,243,220,.05); }
 .upd-field:focus-within { box-shadow: 0 0 0 4px rgba(34,211,238,.14); }
 .upd-input { min-width: 170px; padding: 10px 0; outline: 0; border: 0; color: var(--text); background: transparent; }
 .upd-branches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
