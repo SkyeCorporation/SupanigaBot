@@ -20,8 +20,8 @@
   {
     "code": "Happy-Newyear",
     "reward": {
-      "exp": 2027,
-      "money": 27
+      "exp": 202701.01,
+      "money": 150.2027
     },
     "expired": "2027-01-03T23:59:00+07:00",
     "batasUser": 100000

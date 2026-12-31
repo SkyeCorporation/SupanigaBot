@@ -99,7 +99,7 @@ export async function serverStatus(opts = {}) {
   catch (e) { return { java: { online: false, error: reason(e) } }; }
 }
 
-export function statusText(st, cfg = MC) {
+export function statusText(st, cfg = MC, { admin = false } = {}) {
   const j = st.java;
   const l = [`*${cfg.name}*`, "", `Status: *${j.online ? "ONLINE" : "SLEEP"}*`];
   if (j.online) {
@@ -109,7 +109,7 @@ export function statusText(st, cfg = MC) {
     if (j.players.sample.length) l.push("", `*Sedang main (${j.players.sample.length}):*`, ...j.players.sample.map((n) => `- ${n}`));
     else if (j.players.online === 0) l.push("", "Belum ada pemain yang online.");
   } else {
-    l.push("Server sedang tidur (sleep). Nyalakan dulu agar bisa dimainkan.");
+    l.push(admin ? "Server sedang tidur (sleep). Nyalakan dulu agar bisa dimainkan." : "Server sedang tidur (sleep).");
   }
   l.push("", "*Info Server*", `Address: ${cfg.host}`, `Port: ${cfg.port}`, `Max: ${cfg.max} Player`, `Device: ${cfg.device}`, `Version: ${cfg.version}`);
   return l.join("\n");

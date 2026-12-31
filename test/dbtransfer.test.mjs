@@ -86,4 +86,6 @@ test("javaPing membaca status, pemain, dan MOTD; offline memberi alasan jelas", 
   const off = await MC.serverStatus({ java: { host: "127.0.0.1", port, timeout: 800 } });
   assert.match(MC.statusText(off), /Status: \*SLEEP\*/);
   assert.doesNotMatch(MC.statusText(off), /OFFLINE/);
+  assert.doesNotMatch(MC.statusText(off), /Nyalakan/);
+  assert.match(MC.statusText(off, undefined, { admin: true }), /Nyalakan dulu/);
 });

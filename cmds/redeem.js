@@ -52,7 +52,7 @@ module.exports = {
     if (r.status === "used") return api.reply("Kamu sudah pernah memakai kode ini.");
     if (r.status === "full") return api.reply("Kuota kode ini sudah habis.");
     const lines = ["*Redeem berhasil*", `*Kode:* ${entry.code}`];
-    if (money) lines.push(`*Dollar:* +$${money}`);
+    if (money) lines.push(`*Dollar:* +$${Math.round(money * 100) / 100}`);
     if (xp) lines.push(`*Experience:* +${Math.trunc(xp)} Exp${r.leveledUp ? ` (naik ${r.leveledUp} level)` : ""}`);
     lines.push(`*Saldo:* $${r.user.money} / *Level:* ${r.user.level}`);
     if (exp) lines.push(`Berlaku sampai ${wib(exp)}.`);
