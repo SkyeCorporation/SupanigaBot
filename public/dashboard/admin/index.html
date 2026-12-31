@@ -319,6 +319,32 @@
           <p class="console-note mono">[LOCK] Nomor WhatsApp orang lain otomatis disensor — hanya nomor bot yang terhubung yang ditampilkan.</p>
         </article>
 
+        <!-- DATABASE -->
+        <article class="card glass dbx-card span-12 reveal">
+          <div class="card-head">
+            <h3><span class="h-ico"><svg class="i"><use href="#i-db"/></svg></span>Import / Export Database</h3>
+            <span class="mono tag" id="dbxState">siap</span>
+          </div>
+          <div class="dbx-grid">
+            <div class="dbx-box">
+              <b>Export</b>
+              <p>Unduh salinan konsisten database SQLite (user, uang, grup, level, catur, dan lainnya) sebagai berkas .db.</p>
+              <button class="btn btn-primary sm" id="dbxExport" type="button"><svg class="i"><use href="#i-down"/></svg>Unduh database</button>
+            </div>
+            <div class="dbx-box">
+              <b>Import</b>
+              <p>Pilih berkas .db hasil export. Berkas diperiksa dulu; setelah itu diterapkan saat bot restart, dan database lama otomatis disimpan di <span class="mono">Backup/pre-import/</span>.</p>
+              <input type="file" id="dbxFile" accept=".db,application/octet-stream" />
+              <div class="dbx-actions">
+                <button class="btn btn-ghost sm" id="dbxUpload" type="button">Unggah dan periksa</button>
+                <button class="btn btn-primary sm" id="dbxApply" type="button" hidden>Restart dan terapkan</button>
+                <button class="btn btn-ghost sm" id="dbxCancel" type="button" hidden>Batalkan import</button>
+              </div>
+              <div class="dbx-msg mono" id="dbxMsg" hidden></div>
+            </div>
+          </div>
+        </article>
+
         <!-- UPDATE -->
         <article class="card glass update-card span-12 reveal">
           <div class="card-head">

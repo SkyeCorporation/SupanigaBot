@@ -297,6 +297,43 @@ export function startWeb() {
     }
   });
 
+  // ---- Import/Export database ----
+  app.get("/api/database/export", requireAuth, noStore, async (_req, res) => {
+    const t = await import("./dbTransfer.js");
+    const { getDb } = await import("./database.js");
+    let file = "";
+    try {
+      file = await t.exportSnapshot(getDb);
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+      res.download(file, `supaniga-${stamp}.db`, (err) => {
+        fs.rm(file, { force: true }, () => {});
+        if (err && !res.headersSent) res.status(500).json({ ok: false, error: "Export gagal dikirim." });
+      });
+    } catch (error) {
+      if (file) fs.rm(file, { force: true }, () => {});
+      res.status(500).json({ ok: false, error: `Export gagal: ${String(error.message || error).slice(0, 120)}` });
+    }
+  });
+  app.get("/api/database/import", requireAuth, noStore, async (_req, res) => {
+    res.json({ ok: true, ...(await import("./dbTransfer.js")).pendingInfo() });
+  });
+  app.post("/api/database/import", requireAuth, requireSameOrigin, noStore, express.raw({ type: () => true, limit: "200mb" }), async (req, res) => {
+    const t = await import("./dbTransfer.js");
+    const out = t.stageImport(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+    if (!out.ok) return res.status(out.status || 400).json({ ok: false, error: out.error });
+    log.warn(`Import database disiapkan dari dashboard (${out.users} user); diterapkan saat restart`);
+    res.json({ ok: true, users: out.users, bytes: out.bytes, pending: true });
+  });
+  app.delete("/api/database/import", requireAuth, requireSameOrigin, noStore, async (_req, res) => {
+    (await import("./dbTransfer.js")).cancelImport();
+    res.json({ ok: true });
+  });
+  app.post("/api/restart", requireAuth, requireSameOrigin, noStore, (_req, res) => {
+    log.warn("Restart dari dashboard (terapkan import database)");
+    res.json({ ok: true, restarting: true });
+    setTimeout(() => process.exit(RESTART_EXIT_CODE), 1200);
+  });
+
   app.post("/api/wa/logout", requireAuth, async (_req, res) => {
     log.warn("Logout sesi WhatsApp diminta dari dashboard");
     await logoutBot();

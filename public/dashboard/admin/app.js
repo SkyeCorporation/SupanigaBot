@@ -410,6 +410,49 @@
     } catch (error) { setBanner("err", "warn", "Pull gagal", error.message); }
     finally { upd.busy = false; $("#updCheck").disabled = false; }
   }
+
+  /* ---------- Import / Export database ---------- */
+  (() => {
+    const msg = (text, cls = "") => { const m = $("#dbxMsg"); if (!m) return; m.hidden = !text; m.className = `dbx-msg mono ${cls}`; m.textContent = text || ""; };
+    const sync = async () => {
+      const r = await api("/api/database/import");
+      const pending = !!r.data?.pending;
+      $("#dbxApply").hidden = !pending; $("#dbxCancel").hidden = !pending;
+      $("#dbxState").textContent = pending ? "import menunggu restart" : "siap";
+      if (pending) msg("Ada import yang sudah diperiksa dan menunggu restart.", "ok");
+    };
+    $("#dbxExport")?.addEventListener("click", async () => {
+      const token = getStoredToken();
+      msg("Menyiapkan snapshot database…");
+      const res = await fetch("/api/database/export", { credentials: "same-origin", headers: token ? { Authorization: `Bearer ${token}`, "X-Dashboard-Token": token } : {} });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); return msg(d.error || `Export gagal (HTTP ${res.status})`, "bad"); }
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = (res.headers.get("content-disposition") || "").match(/filename="?([^";]+)/)?.[1] || "supaniga.db";
+      document.body.appendChild(a); a.click(); a.remove();
+      msg(`Export selesai (${(blob.size / 1048576).toFixed(1)} MB).`, "ok");
+    });
+    $("#dbxUpload")?.addEventListener("click", async () => {
+      const f = $("#dbxFile").files?.[0];
+      if (!f) return msg("Pilih berkas .db dulu.", "bad");
+      if (!confirm("Database saat ini akan diganti dengan berkas ini setelah restart. Database lama dicadangkan otomatis. Lanjut?")) return;
+      msg("Mengunggah dan memeriksa…");
+      const token = getStoredToken();
+      const res = await fetch("/api/database/import", { method: "POST", credentials: "same-origin", body: f, headers: { "Content-Type": "application/octet-stream", ...(token ? { Authorization: `Bearer ${token}`, "X-Dashboard-Token": token } : {}) } });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) return msg(d.error || `Import gagal (HTTP ${res.status})`, "bad");
+      msg(`Berkas valid (${d.users} user). Tekan "Restart dan terapkan" untuk memakainya.`, "ok");
+      sync();
+    });
+    $("#dbxApply")?.addEventListener("click", async () => {
+      if (!confirm("Bot akan restart sekarang dan memakai database hasil import. Lanjut?")) return;
+      const r = await api("/api/restart", { method: "POST", body: "{}" });
+      msg(r.ok ? "Bot memulai ulang… dashboard akan tersambung kembali." : "Gagal memulai ulang.", r.ok ? "ok" : "bad");
+    });
+    $("#dbxCancel")?.addEventListener("click", async () => { await api("/api/database/import", { method: "DELETE" }); msg("Import dibatalkan.", "ok"); sync(); });
+    sync();
+  })();
   $("#updCheck")?.addEventListener("click", checkUpdate);
   $("#updPull")?.addEventListener("click", pullNow);
   $("#updBranch")?.addEventListener("keydown", (e) => { if (e.key === "Enter") checkUpdate(); });

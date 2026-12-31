@@ -33,3 +33,9 @@ esdeathVoice.json.tmp
 historyWeb.json
 historyWeb.json.tmp
 personalities/
+
+# Backup lokal dan sisa import/export database
+Backup/
+database/export-*.tmp
+database/.import-*.db
+database/supaniga.db.import

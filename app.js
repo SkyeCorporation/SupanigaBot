@@ -43,6 +43,13 @@ if (envLoadResult.loaded.length) log.info(`Environment: ${envLoadResult.applied}
 log.info(`Prefix: "${config.prefix}" • Admin: ${config.admin.length} • Moderator: ${config.moderator.length}`);
 if (config.admin.length === 0) log.warn('Belum ada nomor admin di config.json → isi "admin": ["62xxxxxxxxxx"]');
 
+try {
+  const { applyPendingImport } = await import("./core/dbTransfer.js");
+  const imported = applyPendingImport();
+  if (imported) log.warn(imported);
+} catch (error) {
+  log.warn(`Import database dilewati: ${error.message}`);
+}
 initDatabase();
 log.success(`Database SQL siap (database/supaniga.db) • engine: ${sqliteEngine}`);
 if (sqliteFallbackReason) log.warn(`better-sqlite3 tidak bisa dimuat (${sqliteFallbackReason}) → memakai node:sqlite bawaan Node.`);

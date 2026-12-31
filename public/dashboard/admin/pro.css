@@ -139,3 +139,12 @@
 .pair-status.err { color: var(--danger); }
 .pair-status.ok { color: var(--accent-3); }
 .pair-steps { margin-top: 2px; }
+
+.dbx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.dbx-box { display: grid; gap: 10px; align-content: start; padding: 16px; border: 2.5px solid rgba(255,243,220,.35); border-radius: 16px; background: rgba(255,243,220,.04); }
+.dbx-box p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+.dbx-box input[type=file] { max-width: 100%; }
+.dbx-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.dbx-msg { font-size: 13px; line-height: 1.5; padding: 10px 12px; border-radius: 12px; border: 2px dashed rgba(255,243,220,.4); }
+.dbx-msg.ok { color: var(--accent-3); } .dbx-msg.bad { color: var(--danger); }
+@media (max-width: 760px) { .dbx-grid { grid-template-columns: 1fr; } }
